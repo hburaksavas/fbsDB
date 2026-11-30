@@ -40,6 +40,11 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+        with:
+          global-json-file: global.json
+
       - name: Read release notes for this tag
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version

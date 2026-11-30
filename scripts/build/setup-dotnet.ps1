@@ -7,8 +7,10 @@ $version = (Get-Content -LiteralPath (Join-Path $repoRoot "global.json") -Raw -E
 
 Invoke-WebRequest -Uri "https://dot.net/v1/dotnet-install.ps1" -OutFile $installer
 try {
+    # dotnet-install.ps1 is a script, not a native command, so $LASTEXITCODE does not report its result.
+    # Check for the installed executable instead.
     & $installer -Version $version -InstallDir $installDir -NoPath
-    if ($LASTEXITCODE -ne 0) { throw "The workspace-local .NET SDK installation failed." }
+    if (-not (Test-Path -LiteralPath (Join-Path $installDir "dotnet.exe") -PathType Leaf)) { throw "The workspace-local .NET SDK installation failed." }
 }
 finally {
     Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
