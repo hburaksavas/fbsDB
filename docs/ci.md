@@ -51,3 +51,23 @@ Whether a hosted runner can run the desktop regression is not known yet: the `wi
 To require the workflow before merging, a repository administrator can add `Windows validation` as a required check in the repository's branch rules.
 
 Action and runner references: [setup-node](https://github.com/actions/setup-node), [setup-dotnet](https://github.com/actions/setup-dotnet), [Windows runner image](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md).
+
+## Java JAR validation
+
+`.github/workflows/java-ci.yml` builds the Windows x64 executable JAR on Windows and Linux with Java 21 and Node 24. It runs the shared bridge fixtures, real HTTP host lifecycle checks, JDBC failure checks, profile/TNS/NLS/settings tests, actual disk file/workspace checks and the JavaScript suite. The DPAPI round-trip check runs only on Windows. The Windows job uploads `fbsdb.jar` and its SHA256 file. Linux checks the HTTP host and build, not an SWT desktop window. This workflow has been added locally; a hosted run has not been observed yet.
+
+Live Java Oracle checks remain local: `scripts/test/test-java-oracle.ps1` runs service tests and its `-Desktop` switch drives the actual packaged SWT workbench with an isolated WebView2 profile. They provision and remove a temporary FREEPDB1 schema; neither is run in hosted CI or given production credentials.
+
+### Java full-process restart recovery
+
+Run `./scripts/test/test-java-desktop-restart.ps1` on Windows with Java 21 and WebView2. It builds the JAR, uses isolated settings/WebView2 data, persists an unsaved Unicode draft, requests normal SWT closure, relaunches the process and verifies the same origin and explicit draft recovery without connecting or executing SQL. Use `-SkipBuild` only after a successful current build. Reports and screenshots are under `.artifacts/java-restart/`. This test needs no Oracle account.
+
+### Java export validation
+
+`./gradlew.bat exportChecks` runs database-independent actual CSV/gzip/encoding/cancellation and XLSX ZIP/XML/precision checks. It is included in `build` on both Java CI platforms. `./scripts/test/test-java-oracle.ps1` also checks full CLOB/BLOB export, cursor consumption, cancellation, no Commit, loaded-only XLSX paging and large supplementary-Unicode CLOB input.
+
+`./scripts/test/test-java-export-picker.ps1 -Manual` is an optional interactive fixture: it starts an isolated visible app and prints a `PICKER_WAITING` destination for the real SWT Save dialog. This is not unattended CI and has not yet passed locally; hidden-process dialogs could not be targeted by the available desktop automation surface. Without `-Manual` the process remains hidden.
+
+### Java source review and scripts
+
+`./gradlew.bat sourceScriptChecks` checks source identity, Oracle quoting/comments, statement terminators, single-unit review refusal and late approval without a database; `build` includes it. HTTP lifecycle checks reject nonstreamed script requests before execution. The live Oracle suite covers source review ownership/expiry/single use/stale server/pending-work guards, compiler diagnostics/package/type/trigger, script order/binds/error policies, explicit transaction statements, review nonces, paused Rollback/cancellation and browser expiry. Java host transport tests check interrupted-script completion counts and uncertain pending state without replay. Packaged UI results and their coverage boundary are in [the checkpoint](java-migration-status.md).

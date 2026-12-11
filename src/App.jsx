@@ -576,7 +576,7 @@ export function App() {
   const schemaWarmupRef = useRef(null);
   const formatterRef = useRef(null);
   const [plscopeReport, setPlscopeReport] = useState(null);
-  if (!completionMetadataRef.current) completionMetadataRef.current = new OracleMetadataBroker(sendNativeCommand, (owner, status) => updateTabSession("completionMetadataStatus", status, owner));
+  if (!completionMetadataRef.current) completionMetadataRef.current = new OracleMetadataBroker(sendNativeCommand, (owner, status) => updateTabSession("completionMetadataStatus", status, owner), { definitionTimeoutMs: window.fbsdbJavaHost ? 65000 : 14000 });
   useEffect(()=>{setRelatedSources(null);setShowProjectRules(false);setRunConfigurations(null)},[workspace.root]);
   const activeEditorTab = tabs.find(tab => tab.id === activeTabId);
   const [largeFileOverrides,setLargeFileOverrides]=useState({});

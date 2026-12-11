@@ -1,0 +1,624 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { connectNativePage } from './nativeCdp.mjs';
+
+const [endpoint, directory] = process.argv.slice(2);
+assert.ok(process.env.FBSDB_TEST_USER && process.env.FBSDB_TEST_PASSWORD,'Dedicated test credentials required');
+const cdp = await connectNativePage(endpoint,45000,()=>true,'http://127.0.0.1:');
+const editor = `window.monaco?.editor.getEditors().find(e=>document.contains(e.getDomNode()))`;
+const checks=[];
+const expectedWorkspaceErrors=new Set();
+let status='failed',liveQueryTab;
+async function check(name,fn) {
+  await fn();
+  assert.deepEqual(await cdp.evaluate('window.__javaQa.errors'),[],'No renderer errors');
+  const workspaceErrors=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='workspace.error')`);
+  assert.deepEqual(workspaceErrors.filter(r=>!expectedWorkspaceErrors.has(r.requestId)).map(r=>r.message),[],'No unexpected workspace failures');
+  checks.push(name); console.log('PASS '+name);
+}
+async function fill(selector,value) {
+  await cdp.click(selector);
+  const target=await cdp.call('Runtime.evaluate',{expression:`document.querySelector(${JSON.stringify(selector)})`});
+  await cdp.call('Runtime.callFunctionOn',{objectId:target.result.objectId,
+    functionDeclaration:`function(value){if(this.readOnly)return;Object.getOwnPropertyDescriptor(this.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(this,value);this.dispatchEvent(new Event('input',{bubbles:true}));}`,
+    arguments:[{value}]});
+  await cdp.frame();
+}
+async function connect() {
+  if (!await cdp.evaluate(`!!document.querySelector('.auth-modal')`)) {
+    await cdp.key('o',2);
+    await cdp.until(`document.querySelector('.connection-modal')`,'Connection picker');
+    await cdp.until(`[...document.querySelectorAll('.connection-modal button')].some(b=>b.textContent.trim()==='Connect'&&!b.disabled)`,'Connection profile loaded');
+    await cdp.textClick('.connection-modal button','Connect');
+  }
+  await cdp.until(`document.querySelector('.auth-modal')`,'Oracle authentication');
+  await fill('.auth-modal input[autocomplete="username"]',process.env.FBSDB_TEST_USER);
+  await fill('.auth-modal input[type="password"]',process.env.FBSDB_TEST_PASSWORD);
+  await cdp.until(`[...document.querySelectorAll('.auth-modal button')].some(b=>b.textContent.trim()==='Connect'&&!b.disabled)`,'Credentials accepted by form');
+  const before=await count('connection.connected');
+  await cdp.textClick('.auth-modal button','Connect');
+  await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='connection.connected').length>${before}`,'Real Oracle connection');
+  await cdp.until(`!document.querySelector('.auth-modal')`,'Authentication closed');
+}
+async function count(type) { return cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type===${JSON.stringify(type)}).length`); }
+function recycledBytes(original,relative='') {
+  const probe=spawnSync('powershell',['-NoProfile','-Command',`
+    $ErrorActionPreference='Stop'
+    $original=$env:FBSDB_QA_TRASH_ORIGINAL
+    $leaf=[IO.Path]::GetFileName($original)
+    $parent=[IO.Path]::GetDirectoryName($original)
+    $shell=New-Object -ComObject Shell.Application
+    $trash=$shell.NameSpace(10)
+    $matches=@($trash.Items() | Where-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $parent -and ($_.Name -eq $leaf -or $_.Name -eq [IO.Path]::GetFileNameWithoutExtension($leaf)) })
+    if($matches.Count -ne 1){throw 'Expected exactly one isolated fixture in Recycle Bin.'}
+    $target=$matches[0].Path
+    if($env:FBSDB_QA_TRASH_RELATIVE){$target=Join-Path $target $env:FBSDB_QA_TRASH_RELATIVE}
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes($target))
+  `],{encoding:'utf8',timeout:20000,windowsHide:true,env:{...process.env,FBSDB_QA_TRASH_ORIGINAL:original,FBSDB_QA_TRASH_RELATIVE:relative}});
+  assert.equal(probe.status,0,'Recycle Bin probe: '+probe.stderr);
+  return Buffer.from(probe.stdout.trim(),'base64');
+}
+async function query(sql) {
+  const before=await count('sql.result');
+  await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(sql)});e.setPosition({lineNumber:1,column:1});e.focus()})()`);
+  await cdp.key('Enter',2);
+  await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Query result');
+  return cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1)`);
+}
+async function transaction(action) {
+  const before=await count('transaction.state');
+  await cdp.click(`[aria-label="${action}"]`);
+  await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='transaction.state').length>${before}`,'Transaction '+action);
+  assert.equal((await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='transaction.state').at(-1)`)).pending,false);
+}
+async function setSql(sql) {
+  await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(sql)});e.setPosition({lineNumber:1,column:1});e.focus()})()`);
+  await cdp.frame();
+}
+async function selectValue(selector,value) {
+  await cdp.evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await cdp.frame();
+}
+const activeId=`document.querySelector('.file-tab.active')?.dataset.editorTab`;
+async function activate(id) { await cdp.click(`[data-editor-tab="${id}"] [role="tab"]`); }
+async function observeReplies() {
+  // Only metadata identities are recorded; connection/SQL payloads can contain secrets.
+  await cdp.evaluate(`(()=>{window.__javaQa.metadataCommands=[];const host=window.fbsdbJavaHost,post=host.postMessage.bind(host);host.postMessage=body=>{const r=JSON.parse(body);if(r.command?.startsWith('schema.')||r.command?.startsWith('completion.'))window.__javaQa.metadataCommands.push({command:r.command,id:r.id,tabId:r.tabId,owner:r.payload?.owner,name:r.payload?.name,requestId:r.payload?.requestId,sentAt:Date.now()});return post(body)}})()`);
+  await cdp.evaluate(`window.fbsdbJavaHost.addEventListener('message',e=>{const r=e.data;if(r.profiles)window.__javaQa.profiles=r.profiles.map(p=>({id:p.id,name:p.name,env:p.env,hasSavedCredentials:p.hasSavedCredentials}));window.__javaQa.replies.push({receivedAt:Date.now(),error:r.error,type:r.type,tabId:r.tabId,pending:r.pending,transactionPending:r.transactionPending,rows:r.rows,hasMore:r.hasMore,offset:r.offset,complete:r.complete,unconfirmed:r.unconfirmed,connected:r.connected,requestId:r.requestId,message:r.message,profileId:r.profileId,output:r.output,outParameters:r.outParameters,outcomes:r.outcomes,operation:r.operation,success:r.success,compilationErrors:r.compilation?.errors,completed:r.completed,failed:r.failed,columnCount:r.item?.columns?.length,report:r.report});})`);
+}
+try {
+  await cdp.until(`document.readyState==='complete' && document.querySelector('#root')?.children.length>0`,'Initial workbench navigation',45000);
+  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:`window.__javaQa={errors:[],replies:[]};addEventListener('error',e=>window.__javaQa.errors.push(e.message));addEventListener('unhandledrejection',e=>window.__javaQa.errors.push(String(e.reason)));`});
+  await cdp.call('Page.reload',{ignoreCache:true});
+  await cdp.until(`${editor} && window.fbsdbJavaHost`,'Packaged SWT Monaco',45000);
+  await observeReplies();
+  if(await cdp.evaluate(`!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start working')`)) await cdp.textClick('button','Start working');
+  await check('SWT packaged workbench startup',async()=>assert.ok(await cdp.evaluate(`!!document.querySelector('.monaco-editor')`)));
+  await check('Oracle connection through authentication UI',connect);
+  await check('Schema tree and real column metadata',async()=>{
+    const sqlTab=await cdp.evaluate(activeId);
+    await fill('input[placeholder^="Search objects"]','FBSJ_UI');
+    await cdp.until(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]')`,'Real schema table');
+    await cdp.evaluate(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+    // Object analysis can acquire the shared JDBC lock first (60-second host budget).
+    // This acceptance wait includes that queue; it does not change production deadlines.
+    await cdp.until(`window.__javaQa.replies.some(r=>['schema.table','schema.object'].includes(r.type)&&r.columnCount===1)`,'Real schema columns',80000);
+    await activate(sqlTab);
+    await fill('input[placeholder^="Search objects"]','');
+  });
+  await check('Repeated object metadata refresh replies belong to the requested session',async()=>{
+    const sqlTab=await cdp.evaluate(activeId);
+    await fill('input[placeholder^="Search objects"]','FBSJ_UI');
+    await cdp.until(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]')`,'Refresh table available');
+    for(let attempt=0;attempt<3;attempt++){
+      const before=await count('schema.object');
+      await cdp.evaluate(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:160,clientY:700}))`);
+      await cdp.textClick('[role="menuitem"]','Refresh metadata');
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='schema.object').length>${before}`,'Refreshed Oracle columns '+attempt,80000);
+      const reply=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='schema.object').at(-1)`);
+      assert.equal(reply.tabId,sqlTab);assert.equal(reply.columnCount,1);
+      const command=await cdp.evaluate(`window.__javaQa.metadataCommands.find(r=>r.id===${JSON.stringify(reply.requestId)})`);
+      assert.equal(command?.command,'schema.objectDetails');assert.equal(command.tabId,sqlTab);
+    }
+    await fill('input[placeholder^="Search objects"]','');
+  });
+  await check('SELECT renders real Oracle rows',async()=>{
+    const result=await query('SELECT 42 AS UI_MARKER FROM dual');assert.equal(result.rows[0][0],'42');
+    await cdp.until(`document.querySelector('.result-presentation-layout')?.textContent.includes('42')`,'Rendered result cell');
+  });
+  await check('DML and Rollback through toolbar',async()=>{
+    const result=await query('INSERT INTO FBSJ_UI VALUES (11)');assert.equal(result.transactionPending,true);
+    await transaction('Rollback');
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI')).rows[0][0],'0');
+  });
+  await check('DML and Commit through toolbar',async()=>{
+    await query('INSERT INTO FBSJ_UI VALUES (22)');await transaction('Commit');
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI')).rows[0][0],'1');
+  });
+  await check('Bind form executes against Oracle',async()=>{
+    const before=await count('sql.result');
+    await setSql('SELECT :UI_N + 1 AS BIND_MARKER FROM dual');await cdp.key('Enter',2);
+    await cdp.until(`document.querySelector('.bind-modal')`,'Bind form');
+    await fill('.bind-modal .bind-input input','40');
+    await selectValue('.bind-modal select','NUMBER');
+    await cdp.textClick('.bind-modal button','Run statement');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Bind result');
+    assert.equal((await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1)`)).rows[0][0],'41');
+  });
+  await check('Result paging through grid controls',async()=>{
+    if(!await cdp.evaluate(`!!document.querySelector('select[aria-label="Rows per result page"]')`))await cdp.click('[aria-label="More editor actions"]');
+    await selectValue('select[aria-label="Rows per result page"]','100');
+    await cdp.key('Escape');
+    const first=await query('SELECT level AS PAGE_MARKER FROM dual CONNECT BY level <= 205');
+    assert.equal(first.rows.length,100);assert.equal(first.hasMore,true);
+    for(const [offset,size] of [[100,100],[200,5]]) {
+      const before=await count('sql.page');
+      await cdp.click('[aria-label="Next result page"]');
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.page').length>${before}`,'Fetched page');
+      const page=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.page').at(-1)`);
+      assert.equal(page.offset,offset);assert.equal(page.rows.length,size);
+    }
+  });
+  const firstId=await cdp.evaluate(activeId);
+  let secondId;
+  await check('Independent tab transactions',async()=>{
+    await query('INSERT INTO FBSJ_UI VALUES (33)');
+    await cdp.click('.editor-tabs [aria-label="New SQL file"]');
+    await cdp.until(`${activeId}!==${JSON.stringify(firstId)}`,'Second SQL tab');
+    secondId=await cdp.evaluate(activeId);
+    await connect();
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=33')).rows[0][0],'0');
+    await activate(firstId);await transaction('Commit');
+    await activate(secondId);
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=33')).rows[0][0],'1');
+  });
+  await check('Cancel blocked Oracle statement while another tab stays usable',async()=>{
+    await activate(firstId);await query('UPDATE FBSJ_UI SET n=23 WHERE n=22');
+    await activate(secondId);await setSql('UPDATE FBSJ_UI SET n=24 WHERE n=22');
+    const before=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.cancelled'&&r.complete).length`);
+    await cdp.key('Enter',2);
+    await cdp.until(`document.querySelector('[aria-label="Cancel current SQL statement"]')`,'Blocked statement running');
+    await activate(firstId);
+    assert.equal((await query('SELECT n FROM FBSJ_UI WHERE n=23')).rows[0][0],'23');
+    await activate(secondId);await cdp.click('[aria-label="Cancel current SQL statement"]');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.cancelled'&&r.complete).length>${before}`,'Oracle cancellation complete');
+    await activate(firstId);await transaction('Rollback');
+    await activate(secondId);
+    assert.equal((await query('SELECT n FROM FBSJ_UI WHERE n=22')).rows[0][0],'22');
+  });
+  await check('Reload closes old sessions and rolls back pending work',async()=>{
+    await query('INSERT INTO FBSJ_UI VALUES (99)');
+    await cdp.call('Page.reload',{ignoreCache:true});
+    await cdp.until(`${editor} && window.fbsdbJavaHost && window.__javaQa`,'Reloaded workbench',45000);
+    await observeReplies();
+    await cdp.until(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Discard recovery')`,'Recovery prompt after reload');
+    await cdp.textClick('button','Discard recovery');
+    if(await cdp.evaluate(`!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start working')`))await cdp.textClick('button','Start working');
+    await connect();
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=99')).rows[0][0],'0');
+  });
+  await check('Lost Oracle session displays uncertain Commit and permits reconnect',async()=>{
+    await query('INSERT INTO FBSJ_UI VALUES (88)');
+    const sid=(await query("SELECT SYS_CONTEXT('USERENV','SID') FROM dual")).rows[0][0];
+    assert.match(sid,/^\d+$/);
+    assert.match(process.env.FBSDB_TEST_USER,/^FBSJ_[A-F0-9]{16}$/);
+    const killed=spawnSync('sqlplus',['-L','-s','/ as sysdba'],{encoding:'utf8',timeout:15000,input:`whenever sqlerror exit failure
+set echo off feedback off
+begin
+ for s in (select sid, serial# from v$session where sid=${sid} and username='${process.env.FBSDB_TEST_USER}'
+           and con_id=(select con_id from v$pdbs where name='FREEPDB1')) loop
+  execute immediate 'alter system kill session '''||s.sid||','||s.serial#||''' immediate';
+ end loop;
+end;
+/
+exit
+`});
+    assert.equal(killed.status,0,'Kill only the isolated test session');
+    const before=await count('transaction.state');
+    await cdp.click('[aria-label="Commit"]');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='transaction.state').length>${before}`,'Failed Commit state');
+    const result=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='transaction.state').at(-1)`);
+    assert.equal(result.unconfirmed,true);assert.equal(result.connected,false);assert.equal(result.pending,false);
+    await cdp.until(`document.querySelector('[aria-label="Commit not confirmed"]')`,'Uncertain Commit dialog');
+    await cdp.textClick('[aria-label="Commit not confirmed"] button','Reconnect…');
+    await cdp.until(`document.querySelector('.connection-modal')`,'Reconnect picker');
+    await cdp.textClick('.connection-modal button','Reconnect');
+    await connect();
+    assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=88')).rows[0][0],'0');
+  });
+  await check('Save profile, encrypted credentials and connect through manager',async()=>{
+    await cdp.click('[aria-label="Manage connections"]');
+    await cdp.until(`document.querySelector('.connection-library')`,'Connection manager');
+    await cdp.textClick('.connection-library button','New connection');
+    await cdp.until(`document.querySelector('.profile-editor')`,'New profile editor');
+    await fill('.profile-editor input[placeholder="Finance · Read only"]','UI saved profile');
+    await fill('.profile-editor input[placeholder="db.example.com"]','localhost');
+    await fill('.profile-editor input[placeholder="FREEPDB1"]','FREEPDB1');
+    await fill('.profile-editor input[autocomplete="username"]',process.env.FBSDB_TEST_USER);
+    await fill('.profile-editor input[autocomplete="new-password"]',process.env.FBSDB_TEST_PASSWORD);
+    await cdp.evaluate(`(()=>{const label=[...document.querySelectorAll('.profile-editor label')].find(l=>l.firstChild.textContent==='Environment');const e=label.querySelector('select');e.value='TEST';e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    const before=await count('connection.connected');
+    await cdp.textClick('.profile-editor button','Save & connect');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='connection.connected').length>${before}`,'Saved profile connects',30000);
+    await cdp.until(`!document.querySelector('.connection-library')`,'Manager closes after connect');
+    const saved=await cdp.evaluate(`window.__javaQa.profiles.find(p=>p.name==='UI saved profile')`);
+    assert.equal(saved.env,'TEST');assert.equal(saved.hasSavedCredentials,true);
+    assert.equal((await query('SELECT 84 FROM dual')).rows[0][0],'84');
+    const settings=await readFile(process.env.FBSDB_JAVA_SETTINGS_PATH,'utf8');
+    assert.equal(settings.includes(process.env.FBSDB_TEST_PASSWORD),false,'Settings never contain plaintext credentials');
+  });
+  await check('NLS settings save and apply only after reconnect',async()=>{
+    await cdp.click('[aria-label="Settings"]');
+    await cdp.until(`document.querySelector('.settings-workspace')`,'Settings workspace');
+    await cdp.textClick('.settings-workspace button','Oracle session / NLS');
+    await cdp.until(`document.querySelector('.nls-settings')`,'NLS settings');
+    await selectValue('[aria-label="NLS_DATE_FORMAT source"]','override');
+    await fill('input[aria-label="NLS_DATE_FORMAT"]','YYYY-MM-DD');
+    await cdp.textClick('.nls-settings button','Save for new connections');
+    await cdp.until(`window.__javaQa.replies.some(r=>r.type==='connection.nls.save'&&r.success)`,'NLS saved');
+    await cdp.click('.settings-workspace [aria-label="Close"]');
+    const before=await count('connection.connected');
+    await cdp.key('o',2);await cdp.until(`document.querySelector('.connection-modal')`,'Reconnect picker');
+    await cdp.textClick('.connection-modal button','Reconnect');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='connection.connected').length>${before}`,'DPAPI reconnect without password prompt',30000);
+    assert.equal((await query("SELECT TO_CHAR(DATE '2026-12-02') FROM dual")).rows[0][0],'2026-12-02');
+  });
+  await check('Workspace file open/save and external-change conflict through UI',async()=>{
+    liveQueryTab=await cdp.evaluate(activeId);
+    const file=path.join(directory,'files','çalışma.sql');
+    await cdp.until(`document.querySelector('.workspace-tree-row[aria-label="çalışma.sql"]')`,'Workspace source file');
+    await cdp.click('.workspace-tree-row[aria-label="çalışma.sql"]');
+    await cdp.until(`${editor}?.getValue()===${JSON.stringify("SELECT 'initial file' FROM dual")}`,'Disk text in Monaco');
+    await setSql("SELECT 'saved file' FROM dual");
+    let before=await count('file.saved');await cdp.key('s',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='file.saved').length>${before}`,'Native disk save');
+    assert.equal(await readFile(file,'utf8'),"SELECT 'saved file' FROM dual");
+    await setSql("SELECT 'editor draft' FROM dual");
+    await writeFile(file,"SELECT 'external change' FROM dual");
+    const conflicts=await count('file.conflict');await cdp.key('s',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='file.conflict').length>${conflicts}`,'Disk conflict reply');
+    assert.equal(await readFile(file,'utf8'),"SELECT 'external change' FROM dual",'Conflict never overwrites external content');
+    assert.equal(await cdp.evaluate(`${editor}.getValue()`),"SELECT 'editor draft' FROM dual",'Conflict keeps unsaved editor text');
+    await cdp.until(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Keep editor')`,'Review external change');
+    await cdp.textClick('button','Keep editor');
+    before=await count('file.saved');await cdp.key('s',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='file.saved').length>${before}`,'Reviewed draft saved');
+    assert.equal(await readFile(file,'utf8'),"SELECT 'editor draft' FROM dual");
+  });
+  await check('Workspace catalog properties and pin through UI',async()=>{
+    await cdp.click('[aria-label="Manage workspaces"]');
+    await cdp.until(`document.querySelector('.workspace-manager')`,'Workspace manager');
+    await fill('[aria-label="Workspace display name"]','Reviewed workspace');
+    await cdp.click('.workspace-checkbox input');
+    let before=await count('workspace.operation');
+    await cdp.textClick('.workspace-manager button','Save properties');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.operation').length>${before}`,'Properties saved');
+    await cdp.until(`document.querySelector('.workspace-properties h3')?.textContent==='Reviewed workspace'`,'Saved display name');
+    assert.equal(await cdp.evaluate(`document.querySelector('.workspace-checkbox input').checked`),true);
+    await cdp.click('[aria-label="Close workspace manager"]');
+  });
+  await check('Save, rename and open workspace workset through UI',async()=>{
+    await cdp.paletteCommand('Manage workspace worksets');
+    await cdp.until(`document.querySelector('.workspace-worksets')`,'Worksets dialog');
+    await cdp.textClick('.workspace-worksets button','Save current tabs…');
+    await fill('[aria-label="New workset name"]','Review files');
+    let before=await count('workspace.worksets');await cdp.textClick('button','Save tabs');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.worksets').length>${before}`,'Workset saved');
+    await cdp.until(`document.querySelector('[aria-label="Rename workset Review files"]')`,'Saved workset row');
+    await cdp.click('[aria-label="Rename workset Review files"]');await fill('[aria-label="Rename workset"]','Renamed review');
+    before=await count('workspace.worksets');await cdp.textClick('button','Save name');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.worksets').length>${before}`,'Workset renamed');
+    before=await count('workspace.worksetOpened');await cdp.click('.workset-open');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.worksetOpened').length>${before}`,'Workset opened');
+    await cdp.until(`!document.querySelector('.workspace-worksets')`,'Worksets closed without skipped files');
+  });
+  await check('Reviewed workspace replacement through packaged UI preserves BOM and selection',async()=>{
+    const chosen=path.join(directory,'files','replace-chosen.sql'),omitted=path.join(directory,'files','replace-omitted.sql');
+    await writeFile(chosen,"\uFEFFSELECT 'workspace_before' FROM dual");
+    await writeFile(omitted,"SELECT 'workspace_before' FROM dual");
+    await cdp.click('[aria-label="Refresh workspace"]');
+    await cdp.until(`document.querySelector('.workspace-tree-row[aria-label="replace-chosen.sql"]')`,'Replacement fixture visible');
+    await cdp.paletteCommand('Preview replace in workspace SQL files');
+    await cdp.until(`document.querySelector('[aria-label="Preview workspace replace"]')`,'Replacement dialog');
+    await fill('.workspace-replace-inputs input:not([type="checkbox"])','workspace_before');
+    await fill('.workspace-replace-inputs textarea','workspace_after');
+    let before=await count('workspace.replacePreview');
+    await cdp.textClick('.workspace-development button','Preview changes');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.replacePreview').length>${before}`,'Reviewed replacement preview');
+    await cdp.until(`document.querySelectorAll('.workspace-dev-content nav label').length===2`,'Both candidate files');
+    assert.ok((await cdp.evaluate(`document.querySelector('.workspace-replace-diff').textContent`)).includes('workspace_after'));
+    await cdp.evaluate(`(()=>{const row=[...document.querySelectorAll('.workspace-dev-content nav label')].find(e=>e.textContent==='replace-omitted.sql');row.querySelector('input').click()})()`);
+    await cdp.frame();
+    before=await count('workspace.replaceApply');await cdp.textClick('.workspace-development button','Apply to selected files');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.replaceApply').length>${before}`,'Replacement applied');
+    assert.equal(await readFile(chosen,'utf8'),"\uFEFFSELECT 'workspace_after' FROM dual");
+    assert.equal(await readFile(omitted,'utf8'),"SELECT 'workspace_before' FROM dual");
+    await cdp.until(`[...document.querySelectorAll('.feedback-notification')].some(e=>e.textContent.includes('Replace completed')&&e.textContent.includes('1 files updated.'))`,'Applied count shown');
+    await cdp.textClick('.workspace-development button','Close');
+  });
+  await check('Workspace move through destination dialog preserves file contents',async()=>{
+    const folder=path.join(directory,'files','moved-sources'),source=path.join(directory,'files','replace-omitted.sql');
+    await mkdir(folder,{recursive:true});await cdp.click('[aria-label="Refresh workspace"]');
+    await cdp.until(`document.querySelector('.workspace-tree-row[aria-label="moved-sources"]')`,'Destination visible');
+    await cdp.evaluate(`document.querySelector('.workspace-tree-row[aria-label="replace-omitted.sql"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+    await cdp.textClick('[role="menuitem"]','Move to folder…');
+    await cdp.until(`document.querySelector('[aria-label="Move to folder"]')`,'Move dialog');
+    await cdp.until(`[...document.querySelectorAll('.workspace-destinations button')].some(e=>e.textContent==='moved-sources')`,'Destination loaded');
+    await cdp.textClick('.workspace-destinations button','moved-sources');
+    const before=await count('workspace.changed');await cdp.textClick('.workspace-entry-dialog button','Move to folder');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.changed').length>${before}`,'File moved');
+    await cdp.until(`!document.querySelector('.workspace-entry-dialog')`,'Move dialog closed');
+    assert.equal(await readFile(path.join(folder,'replace-omitted.sql'),'utf8'),"SELECT 'workspace_before' FROM dual");
+    await assert.rejects(readFile(source),{code:'ENOENT'});
+    await cdp.until(`!document.querySelector('.workspace-tree-row[aria-label="replace-omitted.sql"]')`,'Old tree entry removed');
+  });
+  await check('Batch move preserves dirty open editor and remaps its next save',async()=>{
+    const root=path.join(directory,'files'),source=path.join(root,'çalışma.sql'),second=path.join(root,'batch-second.sql'),target=path.join(root,'moved-sources');
+    await writeFile(second,'SELECT 77 FROM dual');await cdp.click('[aria-label="Refresh workspace"]');
+    await cdp.until(`document.querySelector('.workspace-tree-row[aria-label="batch-second.sql"]')`,'Batch fixture visible');
+    await cdp.click('.workspace-tree-row[aria-label="çalışma.sql"]');
+    await cdp.until(`${editor}?.getValue()===${JSON.stringify("SELECT 'editor draft' FROM dual")}`,'Existing source editor');
+    const tab=await cdp.evaluate(activeId);
+    await cdp.key('o',2);await cdp.until(`document.querySelector('.connection-modal')`,'File connection picker');
+    await cdp.click('.connection-modal [aria-label="UI saved profile · TEST"]');
+    let connected=await count('connection.connected');await cdp.textClick('.connection-modal button','Connect');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='connection.connected').length>${connected}`,'File connected with saved credentials',30000);
+    let savedBefore=await count('file.saved');await cdp.key('s',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='file.saved').length>${savedBefore}`,'Connected file association saved');
+    await setSql("SELECT 'unsaved after move' FROM dual");
+    await cdp.evaluate(`document.querySelector('.workspace-tree-row[aria-label="batch-second.sql"]').dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))`);
+    await cdp.frame();
+    await cdp.until(`document.querySelector('.workspace-selection-status')?.textContent==='2 selected'`,'Two files selected');
+    await cdp.evaluate(`document.querySelector('.workspace-tree-row[aria-label="batch-second.sql"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+    await cdp.textClick('[role="menuitem"]','Move 2 items to folder…');
+    await cdp.until(`[...document.querySelectorAll('.workspace-destinations button')].some(e=>e.textContent==='moved-sources')`,'Batch destination loaded');
+    await cdp.textClick('.workspace-destinations button','moved-sources');
+    let before=await count('workspace.changed');await cdp.textClick('.workspace-entry-dialog button','Move to folder');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.changed').length>${before}`,'Batch move completed');
+    await cdp.until(`!document.querySelector('.workspace-entry-dialog')`,'Batch dialog closed');
+    await activate(tab);
+    assert.equal(await cdp.evaluate(`${editor}.getValue()`),"SELECT 'unsaved after move' FROM dual",'Dirty editor survives move');
+    assert.equal(await readFile(path.join(target,'çalışma.sql'),'utf8'),"SELECT 'editor draft' FROM dual",'Move does not save dirty content');
+    assert.equal(await readFile(path.join(target,'batch-second.sql'),'utf8'),'SELECT 77 FROM dual');
+    before=await count('file.saved');await cdp.key('s',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='file.saved').length>${before}`,'Save follows moved path');
+    assert.equal(await readFile(path.join(target,'çalışma.sql'),'utf8'),"SELECT 'unsaved after move' FROM dual");
+    await assert.rejects(readFile(source),{code:'ENOENT'});await assert.rejects(readFile(second),{code:'ENOENT'});
+  });
+  await check('Moved profile and workset references persist and reopen through UI',async()=>{
+    const root=path.join(directory,'files'),moved=path.join(root,'moved-sources','çalışma.sql');
+    const settings=JSON.parse(await readFile(path.join(root,'.fbsdb','workspace.json'),'utf8'));
+    const savedProfile=await cdp.evaluate(`window.__javaQa.profiles.find(p=>p.name==='UI saved profile').id`);
+    assert.equal(settings.fileConnections[moved],savedProfile);
+    assert.equal(settings.fileConnections[path.join(root,'çalışma.sql')],undefined);
+    const workset=settings.worksets.find(s=>s.name==='Renamed review');
+    assert.ok(workset.files.some(f=>f.path==='moved-sources/çalışma.sql'));
+    assert.equal(workset.files.some(f=>f.path==='çalışma.sql'),false);
+    const executions=await count('sql.result');
+    await cdp.paletteCommand('Manage workspace worksets');
+    await cdp.until(`document.querySelector('.workspace-worksets .workset-open')`,'Persisted workset available');
+    const before=await count('workspace.worksetOpened');await cdp.click('.workset-open');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.worksetOpened').length>${before}`,'Remapped workset reopened');
+    await cdp.until(`!document.querySelector('.workspace-worksets')`,'Reopened without missing files');
+    assert.equal(await count('sql.result'),executions,'Opening workset never executes SQL');
+    assert.ok(await cdp.evaluate(`[...document.querySelectorAll('.file-tab')].some(e=>e.textContent.includes('çalışma.sql'))`));
+  });
+  await check('Workspace replacement refuses external edits made after preview',async()=>{
+    const file=path.join(directory,'files','replace-chosen.sql');
+    await cdp.paletteCommand('Preview replace in workspace SQL files');
+    await cdp.until(`document.querySelector('[aria-label="Preview workspace replace"]')`,'Stale replacement dialog');
+    await fill('.workspace-replace-inputs input:not([type="checkbox"])','workspace_after');
+    await fill('.workspace-replace-inputs textarea','must_not_be_written');
+    let before=await count('workspace.replacePreview');await cdp.textClick('.workspace-development button','Preview changes');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.replacePreview').length>${before}`,'Stale fixture preview');
+    await cdp.until(`document.querySelectorAll('.workspace-dev-content nav label').length===1`,'One stale candidate');
+    await writeFile(file,"SELECT 'external newer version' FROM dual");
+    before=await count('workspace.replaceApply');await cdp.textClick('.workspace-development button','Apply to selected files');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.replaceApply').length>${before}`,'Stale apply reply');
+    assert.equal(await readFile(file,'utf8'),"SELECT 'external newer version' FROM dual");
+    await cdp.until(`[...document.querySelectorAll('.feedback-notification')].some(e=>e.textContent.includes('Replace completed')&&e.textContent.includes('0 files updated.')&&e.textContent.includes('File changed since preview'))`,'Stale replacement warning');
+    await cdp.textClick('.workspace-development button','Close');
+  });
+  await check('Saved routine definition omits values, reloads and runs only on explicit action',async()=>{
+    await activate(liveQueryTab);
+    await setSql('CREATE OR REPLACE PROCEDURE FBSJ_TEST_P(p_n IN NUMBER) AS BEGIN NULL; END;');
+    const executions=await count('sql.result');
+    await cdp.paletteCommand('Open procedure/function run configurations');
+    await cdp.until(`document.querySelector('[aria-label="Run configuration name"]')`,'Generated standalone routine call');
+    await fill('[aria-label="Run configuration name"]','Saved Oracle call');
+    await fill('[aria-label="Value P_N"]','987654321');
+    let before=await count('workspace.runs.saved');await cdp.textClick('.run-configurations-dialog button','Save call definition');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.runs.saved').length>${before}`,'Call definition persisted');
+    assert.equal(await count('sql.result'),executions,'Saving never executes SQL');
+    const folder=path.join(directory,'files','.fbsdb','runs'),names=await readdir(folder);
+    assert.equal(names.length,1);const text=await readFile(path.join(folder,names[0]),'utf8'),definition=JSON.parse(text);
+    assert.equal(text.includes('987654321'),false,'Input value omitted from disk');
+    assert.equal(text.includes(process.env.FBSDB_TEST_PASSWORD),false);
+    assert.equal(definition.name,'Saved Oracle call');assert.equal(definition.revision,1);
+    assert.equal(definition.parameters[0].name,'P_N');assert.equal(Object.hasOwn(definition.parameters[0],'value'),false);
+    await cdp.textClick('.run-configurations-dialog button','Close');await setSql('SELECT 1 FROM dual');
+    await cdp.paletteCommand('Open procedure/function run configurations');
+    await cdp.until(`document.querySelector('[aria-label="Saved calls"] option[value=${JSON.stringify(definition.id)}]')`,'Saved call reloaded');
+    await selectValue('[aria-label="Saved calls"]',definition.id);
+    await cdp.until(`document.querySelector('[aria-label="Value P_N"]')`,'Saved parameters restored');
+    assert.equal(await cdp.evaluate(`document.querySelector('[aria-label="Value P_N"]').value`),'','Execution value cleared');
+    assert.equal(await count('sql.result'),executions,'Reloading never executes SQL');
+    await fill('[aria-label="Value P_N"]','42');before=await count('sql.result');
+    await cdp.textClick('.run-configurations-dialog button','Run call');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Explicit saved routine execution');
+    await cdp.until(`!document.querySelector('.run-configurations-dialog .button-primary').disabled`,'Routine call finished');
+    await cdp.textClick('.run-configurations-dialog button','Close');
+  });
+  await check('PL/SQL output and large CLOB preview through rendered workbench',async()=>{
+    await activate(liveQueryTab);
+    let result=await query("BEGIN DBMS_OUTPUT.PUT_LINE('Java output verified'); END;");
+    assert.deepEqual(result.output,['Java output verified']);
+    result=await query("SELECT "+Array(6).fill("TO_CLOB(RPAD('x',4000,'x'))").join(' || ')+" AS large_value FROM dual");
+    assert.equal(result.rows[0][0].kind,'lob');assert.equal(result.rows[0][0].length,24000);
+    await cdp.until(`document.querySelector('.result-cell-value')?.textContent.includes('CLOB')`,'Rendered large CLOB preview');
+  });
+  await check('ROWID grid edit and atomic Apply without Commit through UI',async()=>{
+    await query('DELETE FROM FBSJ_UI');await query('INSERT INTO FBSJ_UI VALUES (100)');await transaction('Commit');
+    await query('SELECT n FROM FBSJ_UI');
+    await cdp.until(`document.querySelector('[aria-label="Edit rows of this result"]')&&!document.querySelector('[aria-label="Edit rows of this result"]').disabled`,'Result source metadata enables edit control');
+    const evaluated=await count('sql.evaluated');await cdp.click('[aria-label="Edit rows of this result"]');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.evaluated').length>${evaluated}`,'ROWID reread');
+    await cdp.until(`!document.querySelector('.grid-edit-note')&&!document.querySelector('.grid-edit-reasons')`,'Grid row identity ready');
+    await cdp.evaluate(`document.querySelector('.result-data-row .result-cell-value').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
+    await cdp.until(`document.querySelector('[aria-label="Cell value"]')`,'Cell editor');await fill('[aria-label="Cell value"]','101');await cdp.key('Enter');
+    await cdp.until(`document.querySelector('.grid-edit-apply')&&!document.querySelector('.grid-edit-apply').disabled`,'Apply enabled');
+    const before=await count('sql.dmlApplied');await cdp.click('.grid-edit-apply');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.dmlApplied').length>${before}`,'Grid batch applied');
+    const applied=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.dmlApplied').at(-1)`);assert.equal(applied.outcomes[0].status,'applied');assert.equal(applied.transactionPending,true,'Apply leaves transaction pending');
+    assert.equal((await query('SELECT n FROM FBSJ_UI')).rows[0][0],'101');await transaction('Rollback');assert.equal((await query('SELECT n FROM FBSJ_UI')).rows[0][0],'100');
+  });
+  await check('Reviewed source compilation through rendered comparison dialog',async()=>{
+    await setSql('CREATE OR REPLACE PROCEDURE FBSJ_UI_SOURCE AS BEGIN NULL; END;');
+    const before=await count('sql.compilation');
+    await cdp.paletteCommand('Compare and compile Oracle source');
+    await cdp.until(`document.querySelector('.source-compile-dialog input[type="checkbox"]')&&!document.querySelector('.source-compile-dialog input[type="checkbox"]').disabled`,'Source comparison loaded');
+    await cdp.click('.source-compile-dialog input[type="checkbox"]');
+    await cdp.textClick('.source-compile-dialog button','Compile reviewed source');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.compilation').length>${before}`,'Reviewed source compiled');
+    assert.deepEqual(await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.compilation').at(-1).compilationErrors`),[]);
+  });
+  await check('Script pauses for source review and resumes in order through UI',async()=>{
+    await setSql('SELECT 1 AS script_before FROM dual;\nCREATE OR REPLACE PROCEDURE FBSJ_UI_SCRIPT AS BEGIN NULL; END;\n/\nSELECT 2 AS script_after FROM dual;');
+    const before=await count('script.completed');
+    await cdp.paletteCommand('Preview / run SQL script');
+    await cdp.until(`document.querySelector('.sql-script-dialog')`,'Script preview');
+    await cdp.textClick('.sql-script-dialog button','Run script');
+    await cdp.until(`document.querySelector('[role="alertdialog"]')?.textContent.includes('Run a script containing DDL?')`,'DDL confirmation');
+    await cdp.textClick('.danger','Run script');
+    await cdp.until(`document.querySelector('.source-compile-dialog input[type="checkbox"]')`,'Script source comparison');
+    await cdp.click('.source-compile-dialog input[type="checkbox"]');
+    await cdp.textClick('.source-compile-dialog button','Compile this script source');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='script.completed').length>${before}`,'Script resumed and completed');
+    const done=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='script.completed').at(-1)`);assert.equal(done.completed,3);assert.equal(done.failed,0);
+    await cdp.textClick('.sql-script-dialog button','Close');
+  });
+  await check('Recycle Bin refuses an open workspace file without changing disk bytes',async()=>{
+    const name='recycle-open-'+path.basename(directory)+'.sql',file=path.join(directory,'files',name),content="SELECT 'keep open file' FROM dual";
+    await writeFile(file,content);await cdp.click('[aria-label="Refresh workspace"]');
+    const row='.workspace-tree-row[aria-label="'+name+'"]';
+    await cdp.until(`document.querySelector(${JSON.stringify(row)})`,'Open-file recycle fixture');
+    await cdp.click(row);await cdp.until(`${editor}?.getValue()===${JSON.stringify(content)}`,'Recycle fixture opened');
+    await cdp.evaluate(`document.querySelector(${JSON.stringify(row)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+    await cdp.textClick('[role="menuitem"]','Move to Recycle Bin…');
+    await cdp.until(`document.querySelector('[aria-label="Move to Recycle Bin"]')`,'Recycle confirmation');
+    const before=await count('workspace.error');await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').length>${before}`,'Open file refused');
+    const reply=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').at(-1)`);
+    assert.equal(reply.message,'Close all SQL tabs in the selected items first. Nothing was recycled.');
+    assert.ok(reply.requestId);expectedWorkspaceErrors.add(reply.requestId);
+    assert.equal(await readFile(file,'utf8'),content);
+    await cdp.until(`[...document.querySelectorAll('.feedback-notification')].some(e=>e.textContent.includes('Nothing was recycled'))`,'Open-file warning visible');
+    await cdp.textClick('.workspace-entry-dialog button','Cancel');
+  });
+  await check('Recycle confirmation cancels safely and confirmed file reaches Windows Recycle Bin',async()=>{
+    const name='recycle-closed-'+path.basename(directory)+'.sql',file=path.join(directory,'files',name),content="SELECT 'recycled fixture' FROM dual";
+    await writeFile(file,content);await cdp.click('[aria-label="Refresh workspace"]');
+    const row='.workspace-tree-row[aria-label="'+name+'"]';
+    await cdp.until(`document.querySelector(${JSON.stringify(row)})`,'Closed recycle fixture');
+    const openConfirmation=async()=>{
+      await cdp.evaluate(`document.querySelector(${JSON.stringify(row)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+      await cdp.textClick('[role="menuitem"]','Move to Recycle Bin…');
+      await cdp.until(`document.querySelector('[aria-label="Move to Recycle Bin"]')`,'Closed file confirmation');
+    };
+    await openConfirmation();await cdp.textClick('.workspace-entry-dialog button','Cancel');
+    assert.equal(await readFile(file,'utf8'),content,'Cancel preserves the source');
+    await openConfirmation();const before=await count('workspace.changed');
+    await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.changed').length>${before}`,'Recycle completed');
+    await cdp.until(`!document.querySelector('.workspace-entry-dialog')&&!document.querySelector(${JSON.stringify(row)})`,'Recycled source removed from tree');
+    await assert.rejects(readFile(file),{code:'ENOENT'});
+    assert.deepEqual(recycledBytes(file),Buffer.from(content));
+  });
+  await check('Batch recycle preflight preserves every selected item when a folder contains an open file',async()=>{
+    const root=path.join(directory,'files'),folderName='recycle-guard-'+path.basename(directory),folder=path.join(root,folderName),otherName='guard-sibling.sql',other=path.join(root,otherName);
+    const child=path.join(folder,'guard-child.sql');await mkdir(folder);await writeFile(child,'SELECT 901 FROM dual');await writeFile(other,'SELECT 902 FROM dual');
+    await cdp.click('[aria-label="Refresh workspace"]');
+    const row=name=>'.workspace-tree-row[aria-label="'+name+'"]';
+    await cdp.until(`document.querySelector(${JSON.stringify(row(folderName))})`,'Guard folder visible');
+    await cdp.click(row(folderName));await cdp.until(`document.querySelector(${JSON.stringify(row('guard-child.sql'))})`,'Nested guard source visible');
+    await cdp.click(row('guard-child.sql'));await cdp.until(`${editor}?.getValue()==='SELECT 901 FROM dual'`,'Nested source open');
+    await cdp.click(row(folderName));
+    await cdp.evaluate(`document.querySelector(${JSON.stringify(row(otherName))}).dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))`);await cdp.frame();
+    await cdp.until(`document.querySelector('.workspace-selection-status')?.textContent==='2 selected'`,'Folder and sibling selected');
+    await cdp.evaluate(`document.querySelector(${JSON.stringify(row(folderName))}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+    await cdp.textClick('[role="menuitem"]','Recycle 2 items…');
+    await cdp.until(`document.querySelectorAll('.workspace-operation-items li').length===2`,'Both items listed for confirmation');
+    const before=await count('workspace.error');await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').length>${before}`,'Entire selection refused');
+    const reply=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').at(-1)`);
+    assert.equal(reply.message,'Close all SQL tabs in the selected items first. Nothing was recycled.');
+    assert.ok(reply.requestId);expectedWorkspaceErrors.add(reply.requestId);
+    assert.equal(await readFile(child,'utf8'),'SELECT 901 FROM dual');assert.equal(await readFile(other,'utf8'),'SELECT 902 FROM dual');
+    await cdp.textClick('.workspace-entry-dialog button','Cancel');
+  });
+  await check('Batch recycle preserves nested Unicode bytes and a sibling file in Windows Recycle Bin',async()=>{
+    const root=path.join(directory,'files'),folderName='recycle-batch-'+path.basename(directory),folder=path.join(root,folderName),otherName='batch-trash-sibling.sql',other=path.join(root,otherName);
+    const nested=path.join('nested','unicode.sql'),content=Buffer.from("\uFEFFSELECT 'İstanbul çalışma' FROM dual"),sibling=Buffer.from('SELECT 903 FROM dual');
+    await mkdir(path.join(folder,'nested'),{recursive:true});await writeFile(path.join(folder,nested),content);await writeFile(other,sibling);
+    await cdp.click('[aria-label="Refresh workspace"]');const row=name=>'.workspace-tree-row[aria-label="'+name+'"]';
+    await cdp.until(`document.querySelector(${JSON.stringify(row(folderName))})`,'Batch recycle folder visible');
+    await cdp.click(row(folderName));await cdp.evaluate(`document.querySelector(${JSON.stringify(row(otherName))}).dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))`);await cdp.frame();
+    await cdp.until(`document.querySelector('.workspace-selection-status')?.textContent==='2 selected'`,'Closed folder and sibling selected');
+    await cdp.evaluate(`document.querySelector(${JSON.stringify(row(folderName))}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+    await cdp.textClick('[role="menuitem"]','Recycle 2 items…');
+    await cdp.until(`document.querySelectorAll('.workspace-operation-items li').length===2`,'Batch recycle confirmation');
+    const before=await count('workspace.changed');await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.changed').length>${before}`,'Batch recycled');
+    await cdp.until(`!document.querySelector('.workspace-entry-dialog')&&!document.querySelector(${JSON.stringify(row(folderName))})&&!document.querySelector(${JSON.stringify(row(otherName))})`,'Both entries removed');
+    await assert.rejects(readFile(path.join(folder,nested)),{code:'ENOENT'});await assert.rejects(readFile(other),{code:'ENOENT'});
+    assert.deepEqual(recycledBytes(folder,nested),content,'Nested BOM and Unicode bytes preserved');assert.deepEqual(recycledBytes(other),sibling);
+  });
+  await check('Independent HTTP browser session protects its file from packaged UI recycling until close',async()=>{
+    const name='cross-session-'+path.basename(directory)+'.sql',file=path.join(directory,'files',name),content='SELECT 904 FROM dual';
+    const row='.workspace-tree-row[aria-label="'+name+'"]';
+    await writeFile(file,content);await cdp.click('[aria-label="Refresh workspace"]');
+    await cdp.until(`document.querySelector(${JSON.stringify(row)})`,'Cross-session fixture visible');
+    // The peer uses the real HTTP browser protocol. Main actions use the packaged UI.
+    // Embedding another renderer is deliberately prohibited by X-Frame-Options: DENY.
+    const peer=await cdp.evaluate(`(()=>{const endpoint=new URL('./bridge/'+crypto.randomUUID(),document.baseURI).href;const current=performance.getEntriesByType('resource').find(e=>e.name.includes('/bridge/'))?.name;if(!current||current===endpoint)throw Error('Expected distinct browser endpoint');return endpoint})()`);
+    let sequence=0;
+    const secondCommand=async(command,payload={})=>{
+      const request={type:'command',id:'peer-'+(++sequence),tabId:'peer-tab',command,payload};
+      return cdp.evaluate(`(async()=>{const r=await fetch(${JSON.stringify(peer)},{method:'POST',headers:{'Content-Type':'application/json'},body:${JSON.stringify(JSON.stringify(request))}});if(!r.ok)throw Error('Peer command HTTP '+r.status);return r.json()})()`);
+    };
+    assert.equal(await cdp.evaluate(`fetch(${JSON.stringify(peer)},{method:'PUT'}).then(r=>r.status)`),204);
+    try {
+      const opened=await secondCommand('file.openPath',{path:file});assert.ok(opened.some(r=>r.type==='file.opened'));
+      await secondCommand('file.activate',{path:file});
+      const openRecycle=async()=>{
+        await cdp.evaluate(`document.querySelector(${JSON.stringify(row)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:150,clientY:250}))`);
+        await cdp.textClick('[role="menuitem"]','Move to Recycle Bin…');
+        await cdp.until(`document.querySelector('[aria-label="Move to Recycle Bin"]')`,'Cross-session recycle confirmation');
+      };
+      await openRecycle();let before=await count('workspace.error');await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').length>${before}`,'Other browser ownership refused');
+      const reply=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='workspace.error').at(-1)`);
+      assert.equal(reply.message,'Close all SQL tabs in the selected items first. Nothing was recycled.');assert.ok(reply.requestId);expectedWorkspaceErrors.add(reply.requestId);
+      assert.equal(await readFile(file,'utf8'),content);await cdp.textClick('.workspace-entry-dialog button','Cancel');
+      const closed=await secondCommand('tab.close');assert.ok(closed.some(r=>r.type==='tab.closed'));
+      await openRecycle();before=await count('workspace.changed');await cdp.textClick('.workspace-entry-dialog button','Move to Recycle Bin');
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.changed').length>${before}`,'Recycle succeeds after peer editor closes');
+      await cdp.until(`!document.querySelector('.workspace-entry-dialog')&&!document.querySelector(${JSON.stringify(row)})`,'Released source removed');
+      await assert.rejects(readFile(file),{code:'ENOENT'});assert.deepEqual(recycledBytes(file),Buffer.from(content));
+    } finally {
+      assert.equal(await cdp.evaluate(`fetch(${JSON.stringify(peer)},{method:'DELETE'}).then(r=>r.status)`),204,'Independent HTTP session cleaned up');
+    }
+  });
+  assert.deepEqual(await cdp.evaluate('window.__javaQa.errors'),[],'No renderer errors');
+  assert.equal(await cdp.evaluate(`!!document.querySelector('.modal-backdrop')`),false,'No modal blocks the finished workbench');
+  status='passed';
+} finally {
+  await mkdir(directory,{recursive:true});
+  const diagnostics=await cdp.evaluate(`({errors:window.__javaQa?.errors||[],metadataCommands:window.__javaQa?.metadataCommands||[],replies:window.__javaQa?.replies?.map(({rows,...r})=>({...r,rowCount:rows?.length})),controls:[...document.querySelectorAll('button,select')].filter(e=>e.getBoundingClientRect().width).map(e=>({label:e.getAttribute('aria-label'),text:e.textContent.trim().slice(0,80),disabled:e.disabled})),tabs:[...document.querySelectorAll('[role="tab"]')].map(e=>({text:e.textContent,selected:e.getAttribute('aria-selected'),id:e.getAttribute('data-tab-id')}))})`).catch(()=>null);
+  await writeFile(path.join(directory,'report.json'),JSON.stringify({status,checks,expectedWorkspaceErrorIds:[...expectedWorkspaceErrors],diagnostics},null,2));
+  const shot=await cdp.call('Page.captureScreenshot',{format:'png'}).catch(()=>null);
+  if(shot)await writeFile(path.join(directory,'workbench.png'),Buffer.from(shot.data,'base64'));
+  cdp.close();
+}

@@ -1,0 +1,58 @@
+name: Java JAR CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      FBSDB_JAVA_SETTINGS_PATH: ${{ github.workspace }}/.artifacts/java-ci/settings.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build executable JAR and run database-independent Java checks
+        shell: bash
+        run: bash ./gradlew build
+      - name: Run JavaScript checks
+        run: npm test
+      - name: Upload Windows JAR
+        if: matrix.os == 'windows-2025'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: fbsdb-windows-x64-jar
+          path: |
+            build/libs/fbsdb.jar
+            build/libs/fbsdb.jar.sha256
+          if-no-files-found: error
+      - name: Upload check reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: java-checks-${{ matrix.os }}
+          path: build/reports/
+          if-no-files-found: ignore

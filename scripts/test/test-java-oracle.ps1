@@ -1,0 +1,97 @@
+param([switch]$Desktop)
+$ErrorActionPreference = 'Stop'
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$testUser = 'FBSJ_' + [Guid]::NewGuid().ToString('N').Substring(0,16).ToUpperInvariant()
+$testPassword = 'T' + [Guid]::NewGuid().ToString('N') + 'a9'
+$names = @('FBSDB_TEST_USER','FBSDB_TEST_PASSWORD','FBSDB_ORACLE_HOST','FBSDB_ORACLE_PORT','FBSDB_ORACLE_SERVICE','FBSDB_JAVA_SETTINGS_PATH')
+$previous = @{}
+foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
+$created = $false
+$desktopProcess = $null
+Push-Location $repo
+try {
+    $runDirectory = Join-Path $repo ('.artifacts/' + $(if($Desktop){'java-desktop/'}else{'java-oracle/'}) + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
+    $env:FBSDB_JAVA_SETTINGS_PATH = Join-Path $runDirectory 'settings.json'
+    if($Desktop) {
+        $fileDirectory=Join-Path $runDirectory 'files'
+        New-Item -ItemType Directory -Path $fileDirectory -Force | Out-Null
+        # Windows PowerShell 5 reads BOM-less scripts with the system code page.
+        # Build the Unicode fixture explicitly so both PowerShell editions agree.
+        $unicodeFileName = [string][char]0x00e7 + 'al' + [char]0x0131 + [char]0x015f + 'ma.sql'
+        [IO.File]::WriteAllText((Join-Path $fileDirectory $unicodeFileName),"SELECT 'initial file' FROM dual")
+        $initialSettings=@{fbsdbSettingsVersion=2;lastWorkspace=$fileDirectory;recentWorkspaces=@($fileDirectory);workspaceCatalog=@(@{id="fixture-workspace";path=$fileDirectory;name="UI fixture";description="";pinned=$false})} | ConvertTo-Json -Depth 8
+        [IO.File]::WriteAllText($env:FBSDB_JAVA_SETTINGS_PATH,$initialSettings)
+    }
+    $setup = @"
+whenever sqlerror exit failure
+set echo off feedback off verify off
+declare pdb_open_mode varchar2(20);
+begin
+  select open_mode into pdb_open_mode from v`$pdbs where name = 'FREEPDB1';
+  if pdb_open_mode = 'MOUNTED' then execute immediate 'alter pluggable database FREEPDB1 open'; end if;
+end;
+/
+alter session set container = FREEPDB1;
+create user $testUser identified by "$testPassword" default tablespace USERS quota 16M on USERS;
+grant create session, create table, create procedure, create type, create trigger to $testUser;
+create table $testUser.FBSJ_UI (n number);
+create procedure $testUser.FBSJ_TEST_P(p_n in number) as begin null; end;
+/
+exit
+"@
+    # Keep generated credentials out of tool output, including SQL*Plus error excerpts.
+    $setupResult = $setup | & sqlplus -L -s '/ as sysdba' 2>&1
+    $created = $true
+    if ($LASTEXITCODE -ne 0) { throw 'Could not provision the isolated FREEPDB1 test schema using local SYSDBA.' }
+    $env:FBSDB_TEST_USER = $testUser
+    $env:FBSDB_TEST_PASSWORD = $testPassword
+    $env:FBSDB_ORACLE_HOST = 'localhost'
+    $env:FBSDB_ORACLE_PORT = '1521'
+    $env:FBSDB_ORACLE_SERVICE = 'FREEPDB1'
+    if ($Desktop) {
+        & .\gradlew.bat build
+        if ($LASTEXITCODE -ne 0) { throw 'Java build failed.' }
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+        $listener.Start()
+        $debugPort = $listener.LocalEndpoint.Port
+        $listener.Stop()
+        $jarPath = Join-Path $repo 'build/libs/fbsdb.jar'
+        $profilePath = Join-Path $runDirectory 'webview2'
+        $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList @(
+            ('"-Dorg.eclipse.swt.browser.EdgeDataDir=' + $profilePath + '"'),
+            ('-Dorg.eclipse.swt.browser.EdgeArgs=--remote-debugging-port=' + $debugPort),
+            '-jar', ('"' + $jarPath + '"')) -WindowStyle Hidden -PassThru
+        & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory
+    } else {
+        & .\gradlew.bat oracleSmoke
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Java live Oracle regression failed.' }
+} finally {
+    try {
+        if ($desktopProcess -and !$desktopProcess.HasExited) {
+            Stop-Process -Id $desktopProcess.Id
+            $desktopProcess.WaitForExit(10000) | Out-Null
+        }
+        if ($created) {
+            $cleanup = @"
+whenever sqlerror exit failure
+set echo off feedback off
+alter session set container = FREEPDB1;
+begin
+  execute immediate 'drop user $testUser cascade';
+exception when others then
+  if sqlcode != -1918 then raise; end if;
+end;
+/
+exit
+"@
+            $cleanupResult = $cleanup | & sqlplus -L -s '/ as sysdba' 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "Could not remove isolated test schema $testUser. Cleanup detail: $cleanupResult" }
+            Write-Host 'Isolated Oracle test schema removed.'
+        }
+    } finally {
+        foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$previous[$name],'Process') }
+        Pop-Location
+    }
+}
