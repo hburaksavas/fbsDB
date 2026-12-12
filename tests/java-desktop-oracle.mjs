@@ -451,9 +451,13 @@ exit
     await cdp.until(`!document.querySelector('.run-configurations-dialog .button-primary').disabled`,'Routine call finished');
     await cdp.textClick('.run-configurations-dialog button','Close');
   });
+  const callsSpec=`CREATE OR REPLACE PACKAGE FBSJ_CALLS AS
+    FUNCTION twice(p_n IN NUMBER) RETURN NUMBER;
+    FUNCTION twice(p_text IN VARCHAR2, p_suffix IN VARCHAR2 DEFAULT '!') RETURN VARCHAR2;
+  END;`;
   await check('Saved package function reloads and returns the Oracle result on explicit execution',async()=>{
     await activate(liveQueryTab);
-    await setSql('CREATE OR REPLACE PACKAGE FBSJ_CALLS AS FUNCTION twice(p_n IN NUMBER) RETURN NUMBER; END;');
+    await setSql(callsSpec);
     const executions=await count('sql.result'),folder=path.join(directory,'files','.fbsdb','runs');
     const existing=new Set(await readdir(folder));
     await cdp.paletteCommand('Open procedure/function run configurations');
@@ -478,6 +482,48 @@ exit
     await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${executions}`,'Package function executed');
     assert.equal(await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1).outParameters[0].value`),'42');
     await cdp.until(`!document.querySelector('.run-configurations-dialog .button-primary').disabled`,'Package call finished');
+    await cdp.textClick('.run-configurations-dialog button','Close');
+  });
+  await check('Saved text overload uses Oracle default and accepts an explicit override',async()=>{
+    await activate(liveQueryTab);
+    await setSql(callsSpec);
+    const executions=await count('sql.result'),folder=path.join(directory,'files','.fbsdb','runs');
+    const existing=new Set(await readdir(folder));
+    await cdp.paletteCommand('Open procedure/function run configurations');
+    const signatures='[aria-label="Source call signature"]';
+    await cdp.until(`document.querySelector('${signatures}')?.options.length===3`,'Both overloads available');
+    await selectValue(signatures,'1');
+    const suffix='[aria-label="Value P_SUFFIX"]';
+    await cdp.until(`document.querySelector('${suffix}')?.disabled`,'Optional input omitted');
+    await fill('[aria-label="Run configuration name"]','Double text');
+    const before=await count('workspace.runs.saved');
+    await cdp.textClick('.run-configurations-dialog button','Save call definition');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='workspace.runs.saved').length>${before}`,'Text overload saved');
+    const added=(await readdir(folder)).filter(name=>!existing.has(name));
+    assert.equal(added.length,1);
+    const definition=JSON.parse(await readFile(path.join(folder,added[0]),'utf8'));
+    assert.equal(definition.returnBindType,'VARCHAR2');
+    assert.deepEqual(definition.parameters.map(p=>[p.name,p.optional,p.useDefault]),[['P_TEXT',false,false],['P_SUFFIX',true,true]]);
+    await cdp.textClick('.run-configurations-dialog button','Close');
+    await setSql('SELECT 1 FROM dual');
+    await cdp.paletteCommand('Open procedure/function run configurations');
+    await cdp.until(`document.querySelector('[aria-label="Saved calls"] option[value=${JSON.stringify(definition.id)}]')`,'Text overload reloaded');
+    await selectValue('[aria-label="Saved calls"]',definition.id);
+    await cdp.until(`document.querySelector('${suffix}')?.disabled`,'Omission restored');
+    await fill('[aria-label="Value P_TEXT"]','ab');
+    assert.equal(await count('sql.result'),executions);
+    async function runText(expected){
+      const results=await count('sql.result');
+      await cdp.textClick('.run-configurations-dialog button','Run call');
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${results}`,'Text overload executed');
+      assert.equal(await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1).outParameters[0].value`),expected);
+      await cdp.until(`!document.querySelector('.run-configurations-dialog .button-primary').disabled`,'Text call finished');
+    }
+    await runText('abab!');
+    await cdp.click('.run-configuration-fields input[type="checkbox"]:checked');
+    await cdp.until(`document.querySelector('${suffix}')?.disabled===false`,'Override enabled');
+    await fill(suffix,'?');
+    await runText('abab?');
     await cdp.textClick('.run-configurations-dialog button','Close');
   });
   await check('Stale saved call cannot overwrite a newer disk revision',async()=>{

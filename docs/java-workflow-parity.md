@@ -157,7 +157,7 @@ This inventory accounts for all 130 commands in the shared bridge contract. An e
 
 ## Packaged acceptance update (2026-12-12)
 
-All 35 scenarios passed, including saved package function execution, stale definition refusal, batch and folder recycling, and open-file protection from an independent HTTP session. Two native windows remain untested. See the [current checkpoint](java-migration-status.md) for the report.
+All 36 scenarios passed, including saved numeric and text overloads, Oracle default argument omission and override, stale definition refusal, batch and folder recycling, and open-file protection from an independent HTTP session. Two native windows remain untested. See the [current checkpoint](java-migration-status.md) for the report.
 
 ## Completion gates
 

@@ -40,10 +40,13 @@ create procedure $testUser.FBSJ_TEST_P(p_n in number) as begin null; end;
 /
 create package $testUser.FBSJ_CALLS as
   function twice(p_n in number) return number;
+  function twice(p_text in varchar2, p_suffix in varchar2 default '!') return varchar2;
 end;
 /
 create package body $testUser.FBSJ_CALLS as
   function twice(p_n in number) return number is begin return p_n * 2; end;
+  function twice(p_text in varchar2, p_suffix in varchar2 default '!') return varchar2 is
+  begin return p_text || p_text || p_suffix; end;
 end;
 /
 exit
