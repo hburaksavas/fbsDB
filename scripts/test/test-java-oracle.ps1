@@ -38,6 +38,14 @@ grant create session, create table, create procedure, create type, create trigge
 create table $testUser.FBSJ_UI (n number);
 create procedure $testUser.FBSJ_TEST_P(p_n in number) as begin null; end;
 /
+create package $testUser.FBSJ_CALLS as
+  function twice(p_n in number) return number;
+end;
+/
+create package body $testUser.FBSJ_CALLS as
+  function twice(p_n in number) return number is begin return p_n * 2; end;
+end;
+/
 exit
 "@
     # Keep generated credentials out of tool output, including SQL*Plus error excerpts.

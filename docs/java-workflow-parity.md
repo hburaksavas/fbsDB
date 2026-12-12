@@ -155,6 +155,10 @@ This inventory accounts for all 130 commands in the shared bridge contract. An e
 - The Java transport streams progress and terminal acknowledgements in framed responses; ordinary JSON-array clients still work except script.execute, which requires streaming (HTTP 406 otherwise). Stream loss is reported without replay; script progress ends with known step counts and conservatively pending work, and export cursor state is invalidated. Packaged UI evidence is recorded in the checkpoint.
 - Full SWT process restart has a separate passing recovery check. Hosted CI, versioned distribution/upgrade/rollback, 20-sample performance measurements and a human pilot remain acceptance work. No release/default-download change is authorized by a local test passing.
 
+## Packaged acceptance update (2026-12-12)
+
+All 35 scenarios passed, including saved package function execution, stale definition refusal, batch and folder recycling, and open-file protection from an independent HTTP session. Two native windows remain untested. See the [current checkpoint](java-migration-status.md) for the report.
+
 ## Completion gates
 
 1. Replace every pending/no-op row and resolve the partial boundaries or obtain an explicit approved scope difference.
