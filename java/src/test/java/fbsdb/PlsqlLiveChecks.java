@@ -14,7 +14,24 @@ final class PlsqlLiveChecks {
                 result=tab.dispatch("sql.execute",object("sql","BEGIN :counter := :counter + 1; END;","parameters",List.of(object("name","counter","type","NUMBER","direction","IN OUT","value","5"))));require(text(result.getAsJsonArray("outParameters").get(0).getAsJsonObject(),"value","").equals("6"),"repeated-name IN OUT binds");
                 result=tab.dispatch("sql.execute",object("sql","BEGIN :text := N'Unicode'; :date_value := DATE '2026-12-03'; END;","parameters",List.of(object("name","text","type","NVARCHAR2","direction","OUT"),object("name","date_value","type","DATE","direction","OUT"))));require(result.getAsJsonArray("outParameters").size()==2&&result.getAsJsonArray("outParameters").get(1).getAsJsonObject().getAsJsonObject("value").get("kind").getAsString().equals("temporal"),"national text and DATE output binds");
                 tab.dispatch("sql.execute",object("sql","CALL FBSJ_TEST_P(:n)","parameters",List.of(object("name","n","type","NUMBER","value","1"))));
-                tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (1); END;"));require(tab.pending,"PL/SQL DML reports pending work");tab.dispatch("transaction.rollback",object());
+                String fail="RAISE_APPLICATION_ERROR(-20043,'Expected failure'); END;";
+                for(String prefix:List.of("","INSERT INTO "+table+" VALUES (1); ","COMMIT; ")) {
+                    if(prefix.startsWith("INSERT")) {
+                        tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (0); END;"));
+                        require(tab.pending,"PL/SQL DML reports pending work");
+                    }
+                    try {
+                        tab.dispatch("sql.execute",object("sql","BEGIN "+prefix+fail));
+                        throw new AssertionError("Expected Oracle call failure");
+                    } catch(SQLException expected) {
+                        require(expected.getErrorCode()==20043,"original PL/SQL error preserved");
+                    }
+                    require(tab.pending==prefix.startsWith("INSERT"),"transaction state after failing block: "+prefix);
+                    if(tab.pending)try(var rows=ddl.executeQuery("SELECT n FROM "+table)) {
+                        require(rows.next()&&rows.getInt(1)==0&&!rows.next(),"only earlier uncommitted work survives");
+                    }
+                }
+                tab.dispatch("transaction.rollback",object());
                 tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (2); COMMIT; END;"));require(!tab.pending,"explicit block Commit refreshes actual transaction state");
                 tab.dispatch("transaction.autoCommit",object("enabled",true));tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (3); END;"));require(!tab.pending,"auto commit applies to PL/SQL DML");tab.dispatch("transaction.autoCommit",object("enabled",false));
                 System.out.println("Passed live PL/SQL blocks, DBMS_OUTPUT, NUMBER/NVARCHAR2/DATE OUT and repeated-name IN OUT binds, pending work and explicit/automatic Commit state.");

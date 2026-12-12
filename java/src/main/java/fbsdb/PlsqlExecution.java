@@ -30,7 +30,18 @@ final class PlsqlExecution {
                     else switch(type){case "NUMBER"->statement.setBigDecimalAtName(name,new BigDecimal(text));case "DATE","TIMESTAMP"->statement.setTimestampAtName(name,Timestamp.valueOf(text.length()==10?text+" 00:00:00":text.replace('T',' ')));case "CLOB"->statement.setClobAtName(name,new java.io.StringReader(text),text.length());case "NVARCHAR2"->statement.setNStringAtName(name,text);default->statement.setStringAtName(name,text);}
                 }
             }
-            tab.active=statement;tab.checkScriptCancellation();tab.pending=true;statement.execute();
+            tab.active=statement;tab.checkScriptCancellation();tab.pending=true;
+            try {
+                statement.execute();
+            } catch(SQLException failure) {
+                // A failed call can leave earlier work pending or have committed it internally.
+                // Keep the conservative flag if the session cannot confirm its state.
+                if(failure.getErrorCode()!=1013&&!tab.connectionLost(failure)) {
+                    try { tab.refreshPending(); }
+                    catch(SQLException probe) { tab.pending=true;failure.addSuppressed(probe); }
+                }
+                throw failure;
+            }
             var out=new JsonArray();for(var value:parameters){var item=value.getAsJsonObject();if(text(item,"direction","IN").equals("IN"))continue;String name=text(item,"name","").replaceFirst("^:",""),type=text(item,"type","VARCHAR2").toUpperCase(Locale.ROOT);int index=positions.get(name.toUpperCase(Locale.ROOT));Object result=switch(type){case "NUMBER"->{var number=statement.getBigDecimal(index);yield number==null?null:number.toPlainString();}case "DATE","TIMESTAMP"->{var date=statement.getTimestamp(index);yield date==null?null:object("kind","temporal","oracleType",type,"value",java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(date.toLocalDateTime()));}case "NVARCHAR2"->statement.getNString(index);default->statement.getString(index);};out.add(object("name",text(item,"originalName",name),"type",type,"value",result));}
             tab.refreshPending();
             try(var read=tab.connection.prepareCall("BEGIN DBMS_OUTPUT.GET_LINE(?,?); END;")) {

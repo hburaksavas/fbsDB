@@ -526,6 +526,40 @@ exit
     await runText('abab?');
     await cdp.textClick('.run-configurations-dialog button','Close');
   });
+  for(const [kind,name,error,output] of [
+    ['procedure','Saved Oracle call','ORA-20041: Negative procedure input','Procedure accepted'],
+    ['function','Double number','ORA-20042: Negative function input','Return value (NUMBER) = 14']
+  ])await check(`Saved ${kind} shows Oracle failure and retries in the same dialog`,async()=>{
+    await activate(liveQueryTab);
+    const folder=path.join(directory,'files','.fbsdb','runs');
+    const definitions=await Promise.all((await readdir(folder)).filter(f=>f.endsWith('.json')).map(async f=>JSON.parse(await readFile(path.join(folder,f),'utf8'))));
+    const definition=definitions.find(d=>d.name===name);
+    assert.ok(definition,name);
+    const file=path.join(folder,definition.id+'.json'),original=await readFile(file);
+    const successes=await count('sql.result'),failures=await count('host.error');
+    await cdp.paletteCommand('Open procedure/function run configurations');
+    await cdp.until(`document.querySelector('[aria-label="Saved calls"] option[value=${JSON.stringify(definition.id)}]')`,'Saved numeric call available');
+    await selectValue('[aria-label="Saved calls"]',definition.id);
+    const input='[aria-label="Value P_N"]',run='.run-configurations-dialog .button-primary';
+    await fill(input,'-1');
+    await cdp.click(run);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='host.error').length>${failures}`,'Oracle rejected negative input');
+    const failure=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='host.error').at(-1)`);
+    assert.equal(failure.tabId,liveQueryTab);assert.ok(failure.requestId);
+    assert.ok(failure.message.includes(error),failure.message);
+    assert.equal(failure.transactionPending,false);
+    await cdp.until(`document.querySelector('.run-configuration-output')?.textContent.includes(${JSON.stringify(error)}) && !document.querySelector('${run}').disabled`,'Error visible and retry enabled');
+    assert.equal(await count('sql.result'),successes);
+    assert.equal(await cdp.evaluate(`document.querySelector('${input}').value`),'-1');
+    await fill(input,'7');
+    await cdp.click(run);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${successes} && document.querySelector('.run-configuration-output')?.textContent===${JSON.stringify(output)}`,'Successful retry replaces error');
+    const retry=await cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1)`);
+    assert.equal(retry.tabId,liveQueryTab);assert.notEqual(retry.requestId,failure.requestId);
+    assert.equal(await count('host.error'),failures+1);
+    assert.deepEqual(await readFile(file),original);
+    await cdp.textClick('.run-configurations-dialog button','Close');
+  });
   await check('Stale saved call cannot overwrite a newer disk revision',async()=>{
     const executions=await count('sql.result'),folder=path.join(directory,'files','.fbsdb','runs');
     const file=path.join(folder,(await readdir(folder)).find(name=>name.endsWith('.json')));

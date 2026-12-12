@@ -36,7 +36,11 @@ alter session set container = FREEPDB1;
 create user $testUser identified by "$testPassword" default tablespace USERS quota 16M on USERS;
 grant create session, create table, create procedure, create type, create trigger to $testUser;
 create table $testUser.FBSJ_UI (n number);
-create procedure $testUser.FBSJ_TEST_P(p_n in number) as begin null; end;
+create procedure $testUser.FBSJ_TEST_P(p_n in number) as
+begin
+  if p_n < 0 then raise_application_error(-20041, 'Negative procedure input'); end if;
+  dbms_output.put_line('Procedure accepted');
+end;
 /
 create package $testUser.FBSJ_CALLS as
   function twice(p_n in number) return number;
@@ -44,7 +48,11 @@ create package $testUser.FBSJ_CALLS as
 end;
 /
 create package body $testUser.FBSJ_CALLS as
-  function twice(p_n in number) return number is begin return p_n * 2; end;
+  function twice(p_n in number) return number is
+  begin
+    if p_n < 0 then raise_application_error(-20042, 'Negative function input'); end if;
+    return p_n * 2;
+  end;
   function twice(p_text in varchar2, p_suffix in varchar2 default '!') return varchar2 is
   begin return p_text || p_text || p_suffix; end;
 end;
