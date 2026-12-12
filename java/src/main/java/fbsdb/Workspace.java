@@ -252,7 +252,8 @@ final class Workspace {
                 String template=text(data,"template","blank");if(!Set.of("blank","oracle-package","migrations").contains(template))throw new IOException("Unknown workspace template.");
                 Path parent=WindowsDesktop.pickDirectory("Choose parent folder for new workspace");if(parent==null)return state();
                 String name=WindowsDesktop.workspaceName();if(name==null)return state();
-                if(name.isBlank()||name.matches(".*[<>:\"/\\\\|?*\\p{Cntrl}].*")||name.endsWith(".")||name.endsWith(" ")||name.equals("..")||name.equals("."))throw new IOException("Enter a valid workspace folder name.");
+                String error=WorkspaceTemplates.folderNameError(name);
+                if(!error.isEmpty())throw new IOException(error);
                 Path target=parent.resolve(name);WorkspaceTemplates.create(target,template,defaultRules());setRoot(target);return state();
             }
             case "workspace.open" -> {Path selected=WindowsDesktop.pickDirectory("Open Oracle workspace");if(selected!=null)setRoot(selected);return state();}

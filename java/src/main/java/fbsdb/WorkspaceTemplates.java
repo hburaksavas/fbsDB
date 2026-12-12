@@ -6,6 +6,15 @@ import java.util.*;
 import static fbsdb.Contract.*;
 
 final class WorkspaceTemplates {
+    static String folderNameError(String name) {
+        if(name.isBlank())return "Enter a folder name.";
+        if(name.length()>255)return "Use at most 255 characters.";
+        if(name.endsWith(".")||name.endsWith(" "))return "Remove the trailing space or period.";
+        if(name.chars().anyMatch(c->c<32||"<>:\"/\\|?*".indexOf(c)>=0))return "Remove control characters and these symbols: < > : \" / \\ | ? *";
+        String base=name.split("\\.",2)[0].stripTrailing();
+        return base.matches("(?i)CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(?:COM|LPT)[1-9¹²³]")
+            ?"Windows reserves this device name. Choose another name.":"";
+    }
     static void create(Path path,String template,com.google.gson.JsonObject rules)throws IOException {
         if(!Set.of("blank","oracle-package","migrations").contains(template))throw new IOException("Unknown workspace template.");
         path=path.toAbsolutePath().normalize();Files.createDirectory(path);

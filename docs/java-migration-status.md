@@ -8,7 +8,8 @@ This is the latest continuation checkpoint. Command-by-command scope is recorded
 - Revalidated today: `gradlew.bat build`, all **802 JavaScript tests**, bridge typecheck and undefined-name checks passed.
 - Fixed stale transaction state after a failed PL/SQL execution. Java checks the same Oracle session for pending work and preserves the original error. Cancellation, lost connections and unsuccessful state checks retain conservative handling. The full live Oracle suite passed, including failure on a clean session, preservation of earlier uncommitted DML and an internal Commit followed by failure.
 - Oracle-backed packaged SWT acceptance passed **38 scenarios** on 2026-12-12 after a successful Gradle build. The new tests saved and reloaded FBSJ_CALLS.TWICE, verified that only explicit execution returned 42 for input 21, and confirmed that a stale save displayed a conflict without executing SQL or changing the newer file. The saved VARCHAR2 overload returned `abab!` with the optional suffix omitted and `abab?` after an explicit override. Saved procedure and function calls showed ORA-20041 and ORA-20042 respectively, retained the input and succeeded after correction without modifying the saved definitions. Four expected workspace refusals were matched by request ID. The temporary schema was removed. Local evidence: `.artifacts/java-desktop/339fcc5653c447e5ab0f9c6c37668eef/report.json`.
-- Still open: native template/export/SQL-save dialogs, two-renderer/native multi-window acceptance, remaining metadata/grid parity, debugger/profiler, native integrations and release gates. The intermittent metadata delay has additional diagnostics and a queue-aware test wait; its root cause is not confirmed or claimed fixed.
+- Windows workspace names now show inline validation before submission. The separate interactive `./gradlew.bat workspaceDialogChecks build` run passed with real SWT controls, cancellation, window close, correction and Unicode names for all three templates. The test supplies a temporary parent and passes the dialog result to the template writer. The 38-scenario Oracle run predates this dialog change.
+- Still open: native parent-folder/export/SQL-save pickers, two-renderer/native multi-window acceptance, remaining metadata/grid parity, debugger/profiler, native integrations and release gates. The intermittent metadata delay has additional diagnostics and a queue-aware test wait; its root cause is not confirmed or claimed fixed.
 - WinUI remains the default release. No push, hosted CI, pilot or release publication was performed.
 
 ## Agreed target
@@ -72,8 +73,8 @@ This is the latest continuation checkpoint. Command-by-command scope is recorded
 
 ## Current artifact and commands
 
-- JAR: `build/libs/fbsdb.jar` — 19,866,964 bytes.
-- SHA256: `f913ff9625b96a51ef2c51e33921a0df6c4f07e814dbf953bdaa60b29de77134`.
+- JAR: `build/libs/fbsdb.jar` — 19,868,420 bytes.
+- SHA256: `977b9e89ae53b10b5031ade3ec67e0220232b144f10b6a95057e660b76c5f851`.
 - Checksum file: `build/libs/fbsdb.jar.sha256`.
 - Build: `./gradlew.bat build`.
 - Launch: `java -jar build/libs/fbsdb.jar`.
@@ -87,7 +88,7 @@ This is the latest continuation checkpoint. Command-by-command scope is recorded
 
 ## Remaining work, in continuation order
 
-1. Finish workspace acceptance: native template dialogs and two-renderer/native-window recycle acceptance; broader legacy-settings cases. Packaged single/batch moves, dirty open-editor/next-save remapping, selected-file replacement with BOM preservation and stale replacement refusal passed on 2026-12-07. Competing project-rule/run revisions and stale-root save/move/workset/replacement have dedicated host/disk checks. Host implementations and other disk checks exist; full process-restart recovery is verified.
+1. Finish workspace acceptance: end-to-end template creation through the Windows folder picker and two-renderer/native-window recycle acceptance; broader legacy-settings cases. Packaged single/batch moves, dirty open-editor/next-save remapping, selected-file replacement with BOM preservation and stale replacement refusal passed on 2026-12-07. Competing project-rule/run revisions and stale-root save/move/workset/replacement have dedicated host/disk checks. Host implementations and other disk checks exist; full process-restart recovery is verified.
 2. Finish metadata acceptance: rich per-object schema detail panels, permission/failure mapping and workflow regression coverage. Object analysis, type fields and PL/Scope now have live checks.
 3. Finish result/write parity: native export/SQL-save picker acceptance, related/constraint/primary-key helper commands, complex-query source provenance, full temporal fidelity, executed cursor plans and broader script/DDL workflow acceptance. Script execution, DDL pending-work guards and source review are now implemented with live checks. CSV/gzip/XLSX export engines, LOB chunks, evaluation, estimated Explain, auto-commit and atomic grid Apply are implemented and checked.
 4. Port debugger and profiler with the accepted behavior. Compare-and-compile/source review, scripts and explicit PL/SQL execution/output/binds are implemented and checked; expand source-kind and failure-path UI coverage.

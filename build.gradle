@@ -103,6 +103,12 @@ tasks.register('workspaceConcurrencyChecks', JavaExec) {
     mainClass = 'fbsdb.WorkspaceConcurrencyChecks'
 }
 check.dependsOn workspaceConcurrencyChecks
+tasks.register('workspaceDialogChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.WorkspaceDialogChecks'
+}
 tasks.register('exportChecks', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath

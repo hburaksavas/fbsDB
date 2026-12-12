@@ -41,11 +41,48 @@ final class WindowsDesktop {
         Display display=desktopDisplay;if(display==null||display.isDisposed())throw new IllegalStateException("Workspace creation requires the desktop window.");
         var result=new java.util.concurrent.CompletableFuture<String>();
         display.asyncExec(()->{try {
-            var dialog=new Shell(owner(display),SWT.DIALOG_TRIM|SWT.APPLICATION_MODAL);dialog.setText("Create SQL workspace");dialog.setLayout(new org.eclipse.swt.layout.GridLayout(2,false));
-            var input=new org.eclipse.swt.widgets.Text(dialog,SWT.BORDER);input.setText("sql-workspace");var layout=new org.eclipse.swt.layout.GridData(SWT.FILL,SWT.CENTER,true,false,2,1);layout.widthHint=320;input.setLayoutData(layout);
-            var create=new org.eclipse.swt.widgets.Button(dialog,SWT.PUSH);create.setText("Create workspace");create.addListener(SWT.Selection,event->{result.complete(input.getText().strip());dialog.dispose();});
-            var cancel=new org.eclipse.swt.widgets.Button(dialog,SWT.PUSH);cancel.setText("Cancel");cancel.addListener(SWT.Selection,event->dialog.close());dialog.setDefaultButton(create);dialog.addListener(SWT.Dispose,event->result.complete(null));dialog.pack();dialog.open();input.selectAll();input.setFocus();
+            openWorkspaceName(owner(display),result);
         }catch(Exception e){result.completeExceptionally(e);}});return result.get();
+    }
+    static Shell openWorkspaceName(Shell parent,java.util.concurrent.CompletableFuture<String> result) {
+        var dialog=new Shell(parent,SWT.DIALOG_TRIM|SWT.APPLICATION_MODAL);
+        dialog.setText("Create SQL workspace");
+        dialog.setLayout(new org.eclipse.swt.layout.GridLayout(2,false));
+        var label=new org.eclipse.swt.widgets.Label(dialog,SWT.NONE);
+        label.setText("Workspace folder name");
+        label.setLayoutData(new org.eclipse.swt.layout.GridData(SWT.FILL,SWT.CENTER,true,false,2,1));
+        var input=new org.eclipse.swt.widgets.Text(dialog,SWT.BORDER);
+        input.setText("sql-workspace");
+        var layout=new org.eclipse.swt.layout.GridData(SWT.FILL,SWT.CENTER,true,false,2,1);
+        layout.widthHint=340;
+        input.setLayoutData(layout);
+        var hint=new org.eclipse.swt.widgets.Label(dialog,SWT.WRAP);
+        var hintLayout=new org.eclipse.swt.layout.GridData(SWT.FILL,SWT.CENTER,true,false,2,1);
+        hintLayout.widthHint=340;
+        hintLayout.heightHint=input.getLineHeight()*2;
+        hint.setLayoutData(hintLayout);
+        var create=new org.eclipse.swt.widgets.Button(dialog,SWT.PUSH);
+        create.setText("Create workspace");
+        var cancel=new org.eclipse.swt.widgets.Button(dialog,SWT.PUSH);
+        cancel.setText("Cancel");
+        input.addListener(SWT.Modify,event->{
+            String error=WorkspaceTemplates.folderNameError(input.getText());
+            create.setEnabled(error.isEmpty());
+            hint.setText(error);
+        });
+        create.addListener(SWT.Selection,event->{
+            if(!create.isEnabled())return;
+            result.complete(input.getText());
+            dialog.dispose();
+        });
+        cancel.addListener(SWT.Selection,event->dialog.close());
+        dialog.setDefaultButton(create);
+        dialog.addListener(SWT.Dispose,event->result.complete(null));
+        dialog.pack();
+        dialog.open();
+        input.selectAll();
+        input.setFocus();
+        return dialog;
     }
     private static Path pickFile(boolean save,String title,String name,String[] extensions) throws Exception {
         Display display=desktopDisplay;if(display==null||display.isDisposed())throw new IllegalStateException("The TNS file picker requires the Windows desktop window.");
