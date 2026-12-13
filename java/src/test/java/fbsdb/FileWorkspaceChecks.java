@@ -14,14 +14,18 @@ public final class FileWorkspaceChecks {
     private static void git(Path root,String... args)throws Exception {
         var command=new ArrayList<>(List.of("git","-C",root.toString()));command.addAll(List.of(args));var process=new ProcessBuilder(command).redirectErrorStream(true).start();String output=new String(process.getInputStream().readAllBytes(),StandardCharsets.UTF_8);if(!process.waitFor(15,TimeUnit.SECONDS)||process.exitValue()!=0)throw new AssertionError("Temporary Git fixture failed: "+output);
     }
+    private static Path fixtureDirectory()throws Exception {
+        Path directory=Files.createTempDirectory("fbsdb-files-");
+        if(java.io.File.separatorChar!='\\')return directory;
+        // Exercise the whole fixture, including stage/diff/commit, under the runner's 8.3 path form.
+        char[] shortPath=new char[32768];
+        int length=com.sun.jna.platform.win32.Kernel32.INSTANCE.GetShortPathName(directory.toString(),shortPath,shortPath.length);
+        require(length>0&&length<shortPath.length,"Windows workspace path");
+        return Path.of(new String(shortPath,0,length));
+    }
     public static void main(String[] args)throws Exception {
-        Path directory=Files.createTempDirectory("fbsdb-files-");Path root=Files.createDirectories(directory.resolve("Türkçe çalışma alanı"));
-        if(java.io.File.separatorChar=='\\'){
-            char[] shortPath=new char[32768];
-            int length=com.sun.jna.platform.win32.Kernel32.INSTANCE.GetShortPathName(root.toString(),shortPath,shortPath.length);
-            require(length>0&&length<shortPath.length,"Windows workspace path");
-            RunConfigurations.list(Path.of(new String(shortPath,0,length)));
-        }else{
+        Path directory=fixtureDirectory();Path root=Files.createDirectories(directory.resolve("Türkçe çalışma alanı"));
+        if(java.io.File.separatorChar!='\\'){
             Path linked=Files.createSymbolicLink(directory.resolve("linked"),root);
             refuse(()->RunConfigurations.list(linked));
         }

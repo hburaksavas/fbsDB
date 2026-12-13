@@ -126,17 +126,17 @@ final class Workspace {
                     if(command.equals("workspace.git"))return object("type",command,"state",gitState());
                     if(command.equals("workspace.gitDiff")) {
                         Path file=safe(Path.of(text(data,"path","")),false);if(!source(file))throw new IOException("Choose a workspace source file.");
-                        var staged=git(15,"diff","--cached","--no-ext-diff","--no-textconv","--",file.toString());var unstaged=git(15,"diff","--no-ext-diff","--no-textconv","--",file.toString());
-                        var combined=git(15,"diff","--no-ext-diff","--no-textconv","HEAD","--",file.toString());String all=combined.code==0?combined.text:staged.text+unstaged.text;
-                        if(all.isBlank()&&Files.exists(file)&&git(15,"ls-files","--error-unmatch","--",file.toString()).code!=0){if(Files.size(file)>2*1024*1024)throw new IOException("SQL file exceeds the diff limit.");String content=text(SourceFiles.read(file),"content","");all="@@ untracked source @@\n+"+content.replace("\n","\n+");unstaged=new GitResult(0,all);}
-                        var log=git(15,"log","-1","--format=%h%n%an%n%aI%n%s","--",file.toString());
+                        var staged=git(15,"diff","--cached","--no-ext-diff","--no-textconv","--",root.relativize(file).toString());var unstaged=git(15,"diff","--no-ext-diff","--no-textconv","--",root.relativize(file).toString());
+                        var combined=git(15,"diff","--no-ext-diff","--no-textconv","HEAD","--",root.relativize(file).toString());String all=combined.code==0?combined.text:staged.text+unstaged.text;
+                        if(all.isBlank()&&Files.exists(file)&&git(15,"ls-files","--error-unmatch","--",root.relativize(file).toString()).code!=0){if(Files.size(file)>2*1024*1024)throw new IOException("SQL file exceeds the diff limit.");String content=text(SourceFiles.read(file),"content","");all="@@ untracked source @@\n+"+content.replace("\n","\n+");unstaged=new GitResult(0,all);}
+                        var log=git(15,"log","-1","--format=%h%n%an%n%aI%n%s","--",root.relativize(file).toString());
                         return object("type",command,"diff",object("path",file.toString(),"diff",all,"staged",staged.code==0?staged.text:"","unstaged",unstaged.code==0?unstaged.text:"","commit",log.code==0?log.text:"No commit for this SQL file."));
                     }
                     if(command.equals("workspace.gitStage")||command.equals("workspace.gitUnstage")) {
                         var paths=data.getAsJsonArray("paths");if(paths.isEmpty())throw new IOException("Choose at least one source file.");var args=new ArrayList<String>();
                         boolean stage=command.equals("workspace.gitStage"),head=git(15,"rev-parse","--verify","HEAD").code==0;
                         args.add(stage?"add":head?"reset":"rm");if(stage)args.add("-A");else if(head)args.add("HEAD");else{args.add("--cached");args.add("--ignore-unmatch");}args.add("--");
-                        for(var value:paths){Path path=safe(Path.of(value.getAsString()),false);if(!source(path))throw new IOException("Only workspace source files can be staged here.");args.add(path.toString());}
+                        for(var value:paths){Path path=safe(Path.of(value.getAsString()),false);if(!source(path))throw new IOException("Only workspace source files can be staged here.");args.add(root.relativize(path).toString());}
                         var result=git(15,args.toArray(String[]::new));if(result.code!=0)throw new IOException(result.text);
                         return object("type",command,"state",gitState());
                     }
@@ -373,7 +373,7 @@ final class Workspace {
     }
     private record GitResult(int code,String text){}
     private GitResult git(int timeout,String... arguments)throws Exception {
-        var command=new ArrayList<>(List.of("git","-C",root.toString(),"-c","core.quotepath=false"));command.addAll(List.of(arguments));
+        var command=new ArrayList<>(List.of("git","-C",root.toString(),"--literal-pathspecs","-c","core.quotepath=false"));command.addAll(List.of(arguments));
         var builder=new ProcessBuilder(command).redirectErrorStream(true);builder.environment().put("GIT_TERMINAL_PROMPT","0");
         var process=builder.start();var output=new java.util.concurrent.CompletableFuture<byte[]>();
         Thread.ofVirtual().start(()->{try(var input=process.getInputStream()){byte[] bytes=input.readNBytes(4*1024*1024+1);if(bytes.length>4*1024*1024){process.destroyForcibly();output.completeExceptionally(new IOException("Git output exceeds the 4 MB limit."));}else output.complete(bytes);}catch(IOException e){output.completeExceptionally(e);}});
@@ -383,8 +383,13 @@ final class Workspace {
         }finally{if(process.isAlive()){process.descendants().forEach(ProcessHandle::destroyForcibly);process.destroyForcibly();}}
     }
     private JsonObject gitState()throws Exception {
-        var repository=git(15,"rev-parse","--show-toplevel");if(repository.code!=0)return object("repository",false,"branch","","files",List.of(),"otherStaged",List.of(),"message","Workspace is not in a Git repository.");
-        Path base=Path.of(repository.text.strip());var files=new JsonArray();var listed=new HashSet<Path>();var other=new JsonArray();
+        var repository=git(15,"rev-parse","--show-prefix");if(repository.code!=0)return object("repository",false,"branch","","files",List.of(),"otherStaged",List.of(),"message","Workspace is not in a Git repository.");
+        // Git expands Windows short names. Resolve porcelain paths using the workspace spelling.
+        Path base=root;
+        String prefix=repository.text.stripTrailing();
+        if(!prefix.isEmpty())for(int i=0;i<Path.of(prefix).getNameCount();i++)base=base.getParent();
+        if(base==null)throw new IOException("Cannot locate the Git working tree.");
+        var files=new JsonArray();var listed=new HashSet<Path>();var other=new JsonArray();
         var status=git(15,"status","--porcelain=v1","-z","--untracked-files=all","--",".");if(status.code!=0)throw new IOException(status.text);
         String[] entries=status.text.split("\0");
         for(int i=0;i<entries.length;i++) {
