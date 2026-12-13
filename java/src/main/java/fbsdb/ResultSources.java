@@ -122,6 +122,7 @@ final class ResultSources {
                 else if(from>=0&&END.contains(t.text)&&end==ts.size())end=i;
             }
             if(from<0)return List.of();
+            if(depth==0&&!hasDirectProjection(ts,select+1,from))return List.of();
             var sources=new LinkedHashMap<String,List<Field>>();
             int i=from+1;
             while(i<end) {
@@ -171,6 +172,15 @@ final class ResultSources {
                 }
             }
             return projection;
+        }
+
+        private static boolean hasDirectProjection(List<Token> ts,int start,int end) {
+            if(is(ts,start,"ALL")||is(ts,start,"DISTINCT")||is(ts,start,"UNIQUE"))start++;
+            for(int i=start;i<end;i++){
+                if(i!=start&&!(ts.get(i-1).depth==0&&is(ts,i-1,",")))continue;
+                if(is(ts,i,"*")||ts.get(i).identifier&&!is(ts,i+1,"("))return true;
+            }
+            return false;
         }
 
         private void project(List<Token> part,Map<String,List<Field>> sources,List<Field> output) {

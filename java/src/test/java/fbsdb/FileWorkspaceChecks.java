@@ -16,6 +16,15 @@ public final class FileWorkspaceChecks {
     }
     public static void main(String[] args)throws Exception {
         Path directory=Files.createTempDirectory("fbsdb-files-");Path root=Files.createDirectories(directory.resolve("Türkçe çalışma alanı"));
+        if(java.io.File.separatorChar=='\\'){
+            char[] shortPath=new char[32768];
+            int length=com.sun.jna.platform.win32.Kernel32.INSTANCE.GetShortPathName(root.toString(),shortPath,shortPath.length);
+            require(length>0&&length<shortPath.length,"Windows workspace path");
+            RunConfigurations.list(Path.of(new String(shortPath,0,length)));
+        }else{
+            Path linked=Files.createSymbolicLink(directory.resolve("linked"),root);
+            refuse(()->RunConfigurations.list(linked));
+        }
         var store=new ConnectionStore(directory.resolve("settings.json"));store.updateState(settings->{settings.addProperty("lastWorkspace",root.toString());settings.add("recentWorkspaces",new Gson().toJsonTree(List.of(root.toString())));});
         var workspace=new Workspace(store);var files=new SourceFiles(directory,workspace);
         Path file=root.resolve("örnek sorgu.sql");Files.writeString(file,"SELECT 'İstanbul' FROM dual");

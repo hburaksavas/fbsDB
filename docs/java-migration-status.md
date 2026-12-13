@@ -84,10 +84,10 @@ The Gradle build and full live Oracle suite passed. ResultKeysLiveChecks verifie
 - Explicit PL/SQL blocks and CALL, DBMS_OUTPUT, scalar OUT/IN OUT binds and actual transaction-state refresh. Repeated placeholders use generated block-local variables; comments/literals remain intact. Oracle output buffer is bounded to 2 MB and display to 10,000 lines.
 - Compare-and-compile supports procedure/function/package/body/type/body/trigger CREATE declarations and ALTER COMPILE diagnostics. Source review capabilities are single-use, bounded to 16 per tab, expire after 10 minutes and bind the exact SQL to the physical JDBC connection. The server source/context/version is reread before publication. Existing inaccessible source and unknown foreign-schema targets are refused. Pending DML blocks source and ordinary DDL; no automatic Commit is introduced.
 - Scripts execute 1-2000 supplied statements in order with binds, query timeout, stop/continue-on-error, progress and cancellation. CREATE source steps pause outside the JDBC lock for a run/index/nonce-bound review; explicit Commit/Rollback remains available during that pause. Concurrent execution/reconnection/tab-close is blocked. Session expiry cancels review waits, and transport loss ends renderer progress without replay or claiming that unknown work rolled back. Full COMMIT/ROLLBACK SQL statements are supported; SAVEPOINT/ROLLBACK TO and unrestricted SQL*Plus commands remain outside current execution scope.
-- Window-scoped close and bounded local UI/uncaught-host error logging under the Java settings area (or FBSDB_LOG_PATH). Native theme/zoom/taskbar/attention commands remain no-ops.
+- Window-scoped close, native appearance and attention handling, and bounded local UI/uncaught-host error logging under the Java settings area (or FBSDB_LOG_PATH).
 - Local Git status, staged/unstaged diffs, stage/unstage and commit. Other staged files are disclosed; hooks run and nothing is pushed.
 - The first chosen HTTP port is persisted to preserve the renderer origin between launches. `FBSDB_HTTP_PORT` overrides it.
-- Reproducible JAR settings, SHA256 output and a separate Java CI workflow. Hosted CI has not yet been observed.
+- Reproducible JAR settings, SHA256 output and a separate Java CI workflow. The [draft PR](https://github.com/hburaksavas/fbsDB/pull/2) tracks hosted checks.
 
 ## Validation evidence
 
@@ -107,12 +107,13 @@ The Gradle build and full live Oracle suite passed. ResultKeysLiveChecks verifie
 - Full packaged SWT process restart passed with the persisted origin, recovery dialog, unsaved Unicode draft and explicit restore without reconnect. Report/screenshot: `.artifacts/java-restart/fedc6321dade4962b37b7d80492ee62e/`.
 - Coverage boundary: the 2026-12-08 packaged UI run exercised all 33 scenarios against the current JAR, including successful source compilation, script pause/approval/resume, selected-file replacement and single-file move. Saved standalone routine definitions, persisted profile/workset remapping, batch move with dirty-editor/next-save remapping and stale replacement refusal now pass. The 2026-12-12 run adds a package function and stale run-definition refusal. Numeric and text overloads and an optional IN argument passed. Saved procedure and function errors and same-dialog retries passed. Compiler errors, stale reviews, pending-work refusal, paused cancellation and review expiry have live-service coverage rather than dedicated packaged UI scenarios. Export formats/cancellation/cursor behavior have disk and live-service coverage. Packaged picker tests now cover cancellation and saving loaded results. Streaming the remaining cursor still has service coverage. Actual TCP request/reply loss remains service coverage; the UI loss case terminates a dedicated Oracle session.
 - Temporary Oracle schemas were removed. `FREEPDB1` was opened for testing and remains open; other existing PDBs were not changed.
-- No hosted workflow, pilot, signing or release publication was performed.
+- These earlier local runs did not include a pilot, signing or release publication.
 
 ## Current artifact and commands
 
-- JAR: `build/libs/fbsdb.jar` — 19,945,462 bytes.
-- SHA256: `029daeadd9cafc3c548ae84002fcf34a2a328f53c311fd75c8dda5a5cb33f0bc`.
+- JAR: `build/libs/fbsdb.jar` — 19,945,843 bytes.
+- SHA256: `cab2861c816e01d9d3edf2c9014adc9a263583be0ceccaebe21aeca0d2fd3576`.
+- The initial performance sample used the earlier fd5965f build. The follow-up accepts Windows short paths without following junctions and skips unnecessary source metadata for function-only projections.
 - Checksum file: `build/libs/fbsdb.jar.sha256`.
 - Build: `./gradlew.bat build`.
 - Launch: `java -jar build/libs/fbsdb.jar`.
@@ -132,12 +133,12 @@ The Gradle build and full live Oracle suite passed. ResultKeysLiveChecks verifie
 ## Release gates
 
 1. Verify hosted CI on the final PR revision.
-2. Exercise the remaining interactive checks above during the moderated pilot. Record workflow exceptions and obtain release owner approval before publishing or changing the default download.
+2. Exercise the remaining interactive checks during the [moderated pilot](java-pilot.md). Record workflow exceptions and obtain release owner approval before publishing or changing the default download.
 3. Keep the existing Windows package available for rollback.
 
 ## Working tree and handoff notes
 
-- The Java migration implementation, tests, Gradle wrapper/CI configuration and this status are saved together in the 2026-12-12 checkpoint commit. No push or release publication was performed.
+- The Java migration is on the codex/java-workbench-parity branch. No release was published.
 - Java sources/tests are under `java/`; Gradle files/wrapper, `.github/workflows/java-ci.yml`, Java test scripts and Java UI/host tests are tracked with this checkpoint.
 - Key implementations: `Main`, `WindowsDesktop`, `BrowserSession`, `SqlTab`, `ConnectionStore`, `Credentials`, `TnsAliases`, `Nls`, `OracleMetadata`, `SourceFiles`, `Workspace`, `ResultExport`, `ResultXlsx`, `OracleSqlUnit`, `SourceReviews`, `ScriptExecution`.
 - Existing frontend edits include bridge transport priority and a configurable metadata-definition deadline. Editor titles/hover decisions were not changed.

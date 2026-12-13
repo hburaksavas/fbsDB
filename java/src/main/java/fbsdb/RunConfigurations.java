@@ -28,7 +28,18 @@ final class RunConfigurations {
     }
     private static boolean flag(JsonObject value,String name){return value.has(name)&&value.get(name).getAsBoolean();}
     private static Path folder(Path root)throws IOException {
-        Path folder=root.resolve(".fbsdb/runs");for(Path item=folder;item!=null;item=item.getParent())if(Files.isSymbolicLink(item)||Files.exists(item)&&!item.toRealPath().equals(item.toAbsolutePath().normalize()))throw new IOException("Linked run configuration folders are not supported.");return folder;
+        Path folder=root.toAbsolutePath().normalize().resolve(".fbsdb/runs");
+        for(Path item=folder;item!=null;item=item.getParent()) {
+            if(!Files.exists(item,LinkOption.NOFOLLOW_LINKS))continue;
+            // A Windows 8.3 alias can expand in toRealPath without crossing a link.
+            boolean linked=Files.isSymbolicLink(item);
+            if(java.io.File.separatorChar=='\\') {
+                int flags=(Integer)Files.getAttribute(item,"dos:attributes",LinkOption.NOFOLLOW_LINKS);
+                linked|=(flags&0x400)!=0; // FILE_ATTRIBUTE_REPARSE_POINT includes junctions
+            }
+            if(linked)throw new IOException("Linked run configuration folders are not supported.");
+        }
+        return folder;
     }
     private static JsonObject read(Path file)throws IOException {
         if(Files.isSymbolicLink(file)||Files.size(file)>1000000)throw new IOException("Linked or oversized configuration file.");return normalize(JsonParser.parseString(Files.readString(file)).getAsJsonObject());

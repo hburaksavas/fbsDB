@@ -66,7 +66,8 @@ async function query(sql) {
   const before=await count('sql.result');
   await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(sql)});e.setPosition({lineNumber:1,column:1});e.focus()})()`);
   await cdp.key('Enter',2);
-  await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Query result');
+  // A queued metadata read can take 12 seconds before the 60-second statement starts.
+  await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Query result',80000);
   return cdp.evaluate(`window.__javaQa.replies.filter(r=>r.type==='sql.result').at(-1)`);
 }
 async function transaction(action) {
