@@ -2,7 +2,7 @@
 // in the desktop process; the tab's documents, session view state and fetched
 // results travel as transfer text from one window's page to another's.
 import { reviveOracleTemporal } from './oracleTemporal.js';
-import { parseDraftSnapshot } from './draftRecovery.js';
+import { draftSnapshot, parseDraftSnapshot } from './draftRecovery.js';
 
 export const TRANSFER_VERSION = 1;
 
@@ -71,24 +71,48 @@ export function parseTabTransfer(text) {
   };
 }
 
-export const windowDraftKey = windowId => windowId === 'main' ? 'fbsdb.sqlDrafts' : `fbsdb.sqlDrafts.${windowId}`;
+export const windowDraftKey = (windowId, group) => windowId === 'main' ? 'fbsdb.sqlDrafts'
+  : `fbsdb.sqlDrafts.${group ? group+'.' : ''}${windowId}`;
 
 // Unsaved SQL of other windows is saved under their own keys. At start-up the
 // main window folds them into its own recovery offer, once, without duplicates.
-export function collectWindowDrafts(storage) {
-  const keys = [];
-  for (let index = 0; index < storage.length; index++) { const key = storage.key(index); if (key?.startsWith('fbsdb.sqlDrafts.')) keys.push(key); }
-  const files = [], seen = new Set();
+export function collectWindowDrafts(storage, liveGroup) {
+  const main = windowDraftKey('main');
+  const keys = [main];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (!key?.startsWith(main+'.') || (liveGroup && key.startsWith(main+'.'+liveGroup+'.'))) continue;
+    keys.push(key);
+  }
+  const files = new Map(), consumed = new Map();
   let activeTabId = null, savedAt = 0;
-  for (const key of ['fbsdb.sqlDrafts', ...keys]) {
-    let data; try { data = JSON.parse(storage.getItem(key)); } catch { data = null; }
+  for (const key of keys) {
+    const raw = storage.getItem(key);
+    let data; try { data = JSON.parse(raw); } catch { continue; }
     if (data?.version !== 1 || !Array.isArray(data.files)) continue;
-    for (const file of data.files) if (file?.id && !seen.has(file.id)) { seen.add(file.id); files.push(file); }
-    activeTabId ??= data.activeTabId; savedAt = Math.max(savedAt, Number(data.savedAt) || 0);
+    const time = Number.isFinite(data.savedAt) ? data.savedAt : 0;
+    let valid = true;
+    for (const file of data.files) {
+      if (typeof file?.id !== 'string' || typeof file.name !== 'string' || typeof file.content !== 'string') {
+        valid = false; continue;
+      }
+      if (key !== main && !file.dirty && !file.path && !file.content.trim()) continue;
+      const previous = files.get(file.id);
+      if (!previous || time > previous.time || (time === previous.time && file.dirty && !previous.file.dirty))
+        files.set(file.id, {file,time});
+    }
+    if (key !== main && valid) consumed.set(key,raw);
+    activeTabId ??= data.activeTabId;
+    savedAt = Math.max(savedAt,time);
   }
-  if (keys.length) {
-    for (const key of keys) storage.removeItem(key);
-    if (files.length) storage.setItem('fbsdb.sqlDrafts', JSON.stringify({ version: 1, savedAt, activeTabId, files }));
+  if (!consumed.size) return parseDraftSnapshot(storage.getItem(main));
+  const merged = JSON.stringify(draftSnapshot([...files.values()].map(entry=>entry.file),activeTabId,null,savedAt));
+  // A quota failure must leave the source snapshots recoverable on the next launch.
+  try {
+    storage.setItem(main,merged);
+    for (const [key,raw] of consumed) if (storage.getItem(key) === raw) storage.removeItem(key);
+  } catch {
+    // Still offer all readable drafts in memory.
   }
-  return parseDraftSnapshot(storage.getItem('fbsdb.sqlDrafts'));
+  return parseDraftSnapshot(merged);
 }

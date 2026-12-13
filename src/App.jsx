@@ -206,6 +206,9 @@ function getBindNames(sql) {
 
 // A window opened by moving a tab starts with that tab instead of an empty query.
 const bootTransfer = (() => { try { return hostWindow.initialTransfer ? parseTabTransfer(hostWindow.initialTransfer) : null; } catch { return null; } })();
+// A previous launch may still have this window's first query in the main recovery offer.
+const initialTabId = hostWindow.secondary
+  ? [hostWindow.id,hostWindow.draftGroup,'tab-1'].filter(Boolean).join('-') : 'tab-1';
 
 export function App() {
   const [monaco, setMonaco] = useState(null);
@@ -240,7 +243,16 @@ export function App() {
     return unsubscribe;
   },[]);
   useEffect(()=>{try{persistLocal(localStorage, 'fbsdb.queryTimeout',String(queryTimeout))}catch{}},[queryTimeout]);
-  const [recovery,setRecovery]=useState(()=>{if(hostWindow.secondary)return null;try{return collectWindowDrafts(localStorage)}catch{try{return parseDraftSnapshot(localStorage.getItem('fbsdb.sqlDrafts'))}catch{return null}}});
+  const [recovery,setRecovery]=useState(()=>{
+    try {
+      if (!hostWindow.secondary) return collectWindowDrafts(localStorage,hostWindow.draftGroup);
+      if (!hostWindow.draftGroup) return null;
+      return parseDraftSnapshot(localStorage.getItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)));
+    } catch {
+      try { return parseDraftSnapshot(localStorage.getItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup))); }
+      catch { return null; }
+    }
+  });
   const layout = resolveSetting(settings, 'ui.layout').value;
   const workbenchDensity = resolveSetting(settings, 'ui.density').value;
   const viewScale = resolveSetting(settings, 'ui.scale').value;
@@ -313,7 +325,7 @@ export function App() {
 
   function setMaxRows(value){updateTabSession("pageSizePreference",value);}
   const { documents, tabs, activeTabId, sql, fileName, filePath, fileDirty, fileConnectionProfileId } = useDocumentSessions(
-    () => bootTransfer ? bootTransfer.documents : [{ id: "tab-1", name: isNativeHost ? "Query 1" : "monthly-invoices.sql", path: null, content: isNativeHost ? "" : initialSql,savedContent:isNativeHost?"":initialSql, dirty: false }]);
+    () => bootTransfer ? bootTransfer.documents : [{ id: initialTabId, name: isNativeHost ? "Query 1" : "monthly-invoices.sql", path: null, content: isNativeHost ? "" : initialSql,savedContent:isNativeHost?"":initialSql, dirty: false }]);
   const setTabs = documents.setTabs;
   const setFileDirty = dirty => documents.patch(documents.activeId, { dirty });
   useEffect(() => { setActiveObject(''); setObjectTabActive(false); if(schemaRequestRef.current){sendNativeCommand('schema.cancel',{requestId:schemaRequestRef.current});schemaRequestRef.current=null;} }, [activeTabId]);
@@ -576,7 +588,7 @@ export function App() {
   const schemaWarmupRef = useRef(null);
   const formatterRef = useRef(null);
   const [plscopeReport, setPlscopeReport] = useState(null);
-  if (!completionMetadataRef.current) completionMetadataRef.current = new OracleMetadataBroker(sendNativeCommand, (owner, status) => updateTabSession("completionMetadataStatus", status, owner));
+  if (!completionMetadataRef.current) completionMetadataRef.current = new OracleMetadataBroker(sendNativeCommand, (owner, status) => updateTabSession("completionMetadataStatus", status, owner), { definitionTimeoutMs: window.fbsdbJavaHost ? 65000 : 14000 });
   useEffect(()=>{setRelatedSources(null);setShowProjectRules(false);setRunConfigurations(null)},[workspace.root]);
   const activeEditorTab = tabs.find(tab => tab.id === activeTabId);
   const [largeFileOverrides,setLargeFileOverrides]=useState({});
@@ -931,7 +943,7 @@ export function App() {
   }
   useEffect(()=>{
     if(recovery)return;
-    const save=()=>{if(!windowClosingRef.current)persistLocal(localStorage, windowDraftKey(hostWindow.id),JSON.stringify(draftSnapshot(documents.tabs,documents.activeId)))};
+    const save=()=>{if(!windowClosingRef.current)persistLocal(localStorage, windowDraftKey(hostWindow.id,hostWindow.draftGroup),JSON.stringify(draftSnapshot(documents.tabs,documents.activeId)))};
     const timer=setTimeout(save,700);window.addEventListener('pagehide',save);
     return()=>{clearTimeout(timer);window.removeEventListener('pagehide',save)};
   },[tabs,sql,fileDirty,filePath,fileConnectionProfileId,activeTabId,recovery]);
@@ -1334,22 +1346,33 @@ export function App() {
       activateTab, closedTabsRef, documents, draftsConfirmedRef, operations, rememberEditorPosition, results, sessionsRef, setTabSessions
     }, transfer);
   }
+  function tabsToReturn() {
+    return documents.tabs.filter(tab => tab.dirty || tab.path || tab.readOnly || String(tab.content || '').trim() ||
+      !['No connection', 'Disconnected', undefined].includes(sessionsRef.current[tab.metadataOriginTabId || tab.id]?.activeConnection?.id));
+  }
   windowMessageRef.current = message => {
     if (message.type === 'window.list') { setAppWindows({ current: message.current, label: message.label, windows: message.windows || [] }); return; }
     if (message.type === 'window.closeRequested') {
+      if (window.fbsdbJavaHost && (recovery || windowClosingRef.current || pendingWindowMovesRef.current.size)) return;
       // Empty, unconnected scratch queries are not worth handing back.
-      const keep = documents.tabs.filter(tab => tab.dirty || tab.path || tab.readOnly || String(tab.content || '').trim() || !['No connection', 'Disconnected', undefined].includes(sessionsRef.current[tab.metadataOriginTabId || tab.id]?.activeConnection?.id));
-      moveTabsToWindow(keep.map(tab => tab.id), 'main', true);
+      moveTabsToWindow(tabsToReturn().map(tab => tab.id), 'main', true);
       return;
     }
     if (message.type === 'window.incoming') {
+      if (window.fbsdbJavaHost && (recovery || windowClosingRef.current || pendingWindowMovesRef.current.size)) return false;
       let transfer; try { transfer = parseTabTransfer(message.transfer); } catch (error) { notifyFeedback({ kind: 'error', title: 'Tab not received', message: error.message }); return; }
+      if (window.fbsdbJavaHost && transfer.documents.some(item => documents.tabs.some(tab => tab.id === item.id))) return false;
+      const initial = window.fbsdbJavaHost && hostWindow.id.startsWith('window-') && documents.tabs.length === 1
+        ? documents.tabs[0] : null;
       adoptTransfer(transfer);
+      if (initial?.id === initialTabId && !initial.dirty && !initial.path && !initial.content &&
+          ['No connection','Disconnected',undefined].includes(sessionsRef.current[initial.id]?.activeConnection?.id))
+        setTabs(current => current.filter(tab => tab.id !== initial.id));
       const names = transfer.documents.filter(tab => !tab.readOnly).map(tab => tab.name);
       notifyFeedback({ kind: 'info', title: `${names[0] || 'Tab'}${names.length > 1 ? ` and ${names.length - 1} more` : ''} moved here`, message: `From ${message.fromLabel}. Its database session, transaction and results came along and now belong to ${hostWindow.label}.`, scope: transfer.sessionIds[0] });
       // Save at once: the application may be closing right after other windows hand their tabs back.
-      if (!windowClosingRef.current) try { const tabs = [...documents.tabs.filter(tab => !transfer.documents.some(item => item.id === tab.id)), ...transfer.documents]; persistLocal(localStorage, windowDraftKey(hostWindow.id), JSON.stringify(draftSnapshot(tabs, transfer.activeId))); } catch {}
-      return;
+      if (!windowClosingRef.current) try { const tabs = [...documents.tabs.filter(tab => !transfer.documents.some(item => item.id === tab.id)), ...transfer.documents]; persistLocal(localStorage, windowDraftKey(hostWindow.id,hostWindow.draftGroup), JSON.stringify(draftSnapshot(tabs, transfer.activeId))); } catch {}
+      return true;
     }
     const pending = pendingWindowMovesRef.current.get(message.requestId);
     if (!pending) return;
@@ -1360,14 +1383,32 @@ export function App() {
     // A window left without tabs closes; its unsaved SQL now lives in the other window.
     if (pending.closeWindow || hostWindow.secondary && !documents.tabs.some(tab => !pending.ids.includes(tab.id))) {
       windowClosingRef.current = true;
-      try { localStorage.removeItem(windowDraftKey(hostWindow.id)); } catch {}
-      if (!pending.closeWindow) sendNativeCommand('window.close', {});
+      try { localStorage.removeItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)); } catch {}
+      if (!pending.closeWindow || window.fbsdbJavaHost) sendNativeCommand('window.close', {});
       return;
     }
     detachTabs(pending.ids, pending.sessionIds);
     notifyFeedback({ kind: 'success', title: `${name} moved to ${message.label}`, message: `Its database session, transaction and results now belong to ${message.label}.`, actions: [{ label: `Show ${message.label}`, onClick: () => sendNativeCommand('window.focus', { target: message.target }) }] });
   };
-  useEffect(() => { if (isNativeHost) sendNativeCommand('window.state', {}); }, []);
+  useLayoutEffect(() => {
+    const host = window.fbsdbJavaHost;
+    if (!host) return;
+    host.canReleaseTransfer = requestId => {
+      const pending = pendingWindowMovesRef.current.get(requestId);
+      if (pending?.closeWindow && tabsToReturn().some(tab => !pending.ids.includes(tab.id))) return false;
+      return !!pending && pending.snapshot.every(saved => {
+        const current = documents.tabs.find(tab => tab.id === saved.id);
+        return current && current.content === saved.content && current.path === saved.path && current.dirty === saved.dirty;
+      });
+    };
+    return () => { delete host.canReleaseTransfer; };
+  }, [documents.tabs]);
+  useEffect(() => {
+    const host = window.fbsdbJavaHost;
+    if (host) host.receiveTransfer = message => windowMessageRef.current?.(message) === true;
+    if (isNativeHost) sendNativeCommand('window.state', {});
+    return () => { if (host) delete host.receiveTransfer; };
+  }, []);
   useLayoutEffect(() => { if (bootTransfer) adoptTransfer(bootTransfer); }, []);
   const otherWindows = appWindows.windows.filter(item => item.id !== hostWindow.id);
   const windowTargets = isNativeHost ? [{ id: 'new', label: 'Move to New Window' }, ...otherWindows.map(item => ({ id: item.id, label: `Move to ${item.label}` }))] : [];

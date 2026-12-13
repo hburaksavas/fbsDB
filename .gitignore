@@ -26,3 +26,6 @@ docs/ux-improvements.md
 !native/FbsDb/Assets/StoreLogo.png
 !native/FbsDb/Assets/Wide310x150Logo.scale-200.png
 scripts/dev/
+
+.gradle/
+/build/

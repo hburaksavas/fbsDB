@@ -80,6 +80,35 @@ The UI and the Oracle service talk through a tab-aware WebView2 message bridge g
 
 ## Build from source
 
+### Java Windows desktop preview
+
+Build the executable Windows x64 JAR with JDK 21, Node.js and npm. Gradle installs the locked frontend dependencies, builds the existing React/Monaco workbench and packages it with SWT and the Oracle JDBC Thin driver.
+
+```powershell
+.\gradlew.bat build
+java -jar build/libs/fbsdb.jar
+```
+
+The JAR needs Windows x64, Java 21 x64 or later and Microsoft Edge WebView2 Runtime. It opens its own SWT desktop window with the existing React/Monaco interface, served by an in-process private loopback host. SWT native libraries are inside the JAR; no .NET installation is needed. Closing the window stops the host and closes its JDBC sessions, rolling back uncommitted work. WebView2 data lives under `%LOCALAPPDATA%/fbsDB/java-webview2`. The first selected port is saved for later launches; set `FBSDB_HTTP_PORT` to override it.
+
+Run `java -jar build/libs/fbsdb.jar --desktop-smoke` to open the packaged window, wait up to 60 seconds for Monaco and the Java host ready handshake, then close and return a nonzero exit code on failure. Use `--no-browser` for the HTTP-only host; it prints a URL to open manually and stops with Ctrl+C.
+
+The Java connection manager supports saved Basic (service name or SID), TNS and custom-descriptor profiles, environment labels, folders and groups. With no saved definitions it offers `localhost:1521/FREEPDB1`; `FBSDB_ORACLE_HOST`, `FBSDB_ORACLE_PORT` and `FBSDB_ORACLE_SERVICE` override that initial profile. Definitions are stored atomically in `%LOCALAPPDATA%/fbsDB/java/settings.json`; set `FBSDB_JAVA_SETTINGS_PATH` for an isolated installation. On first use, existing WinUI profile definitions can be read from `%LOCALAPPDATA%/fbsDB/settings.json` without changing that file. Re-enter credentials when moving from WinUI: Java's credential directory is separate. Remembered passwords use Windows current-user DPAPI and are never stored in settings or returned to the renderer. Editing or deleting a target is refused while any host tab uses it.
+
+TNS aliases are discovered through `TNS_ADMIN`, `ORACLE_HOME`, Windows Oracle registry entries and files added with the SWT picker. Nested IFILE includes, multiple aliases and duplicate sources are supported. NLS overrides can be saved or tested on a separate connection; they apply only to new physical sessions. The settings screen shows initial and effective values for the current tab. The Java host also supplies schema objects, dictionary columns and routine parameters for completion, synonym resolution and object-source/DDL navigation. Keyword catalog access is optional and falls back to the bundled reference when Oracle denies it.
+
+Java file services support SQL open/save with SWT pickers, UTF BOM decoding, an 8 MB limit, external-change polling, version-checked writes and previous disk-version history. Workspace services load existing folders, list/search/create source files, preserve file-to-profile mappings, discover bounded source snapshots and read/save project rules with revision checks. Shared bind forms omit execution values and sensitive defaults. Git supports status, staged/unstaged diffs, stage/unstage and local commits; hooks run and nothing is pushed. Hidden/generated paths are excluded and workspace operations cannot follow links outside the selected root. SQL history and draft recovery continue to use renderer storage. The first launch records its selected HTTP port so later launches retain the same browser origin; an explicit `FBSDB_HTTP_PORT` takes priority. Advanced workspace management, bulk changes and full migration acceptance remain in progress.
+
+The Java host supports tab-local connections, SELECT and DML with IN binds, cursor paging, cancellation, Commit and Rollback. Closing or reloading the browser page ends its sessions and rolls back pending changes. The renderer sends a heartbeat every 15 seconds; after 120 seconds without a heartbeat or command, the host expires that browser session on its next sweep (within 5 seconds), aborts its JDBC work and releases cursors. Other browser sessions stay independent. After expiry, reload and reconnect; SQL and transactions are never replayed automatically. A lost Commit response is reported as an unknown outcome, and the broken connection is discarded so the tab can reconnect. Grid edits, LOB results, DDL execution and PL/SQL development tools still require the WinUI desktop build.
+
+Run `.\scripts\test\test-java-oracle.ps1` to provision a temporary test schema using local SQL*Plus SYSDBA, run the Java live regression and remove the schema afterwards. This opens `FREEPDB1` if it is mounted and leaves it open. The schema has CREATE SESSION, CREATE TABLE, CREATE PROCEDURE and a 16 MB USERS quota; generated credentials are not saved. Alternatively, supply `FBSDB_TEST_USER` and `FBSDB_TEST_PASSWORD` for a dedicated local test schema and run `gradlew.bat oracleSmoke`. The suite creates and removes one uniquely named test table and covers binds, paging, tab isolation, cancellation, expiry with blocked work, and real TCP loss of Commit/Rollback requests and replies. Its metadata-only report is `.artifacts/java-oracle/report.json`.
+
+See the [Java migration plan](docs/product-and-release.md#java-migration-plan) for preview validation, feature parity and release criteria.
+
+For the packaged SWT UI regression, run `.\scripts\test\test-java-oracle.ps1 -Desktop`. It builds the JAR, launches a separate WebView2 profile with a temporary debugging port and drives the real Monaco editor, authentication dialog, bind form, paging and transaction controls against the temporary Oracle schema. It also tests tab isolation, cancellation under row contention, rollback after renderer reload, uncertain-Commit/reconnect, schema columns, persisted profiles/DPAPI, NLS settings and actual Unicode workspace file open/save/conflicts. Reports and a final screenshot are under `.artifacts/java-desktop/<run>/`. The runner stops only its own application process and removes the test schema even on failure. `gradlew.bat build` also writes `build/libs/fbsdb.jar.sha256`.
+
+### Windows desktop
+
 You need Windows, Node.js with npm and WebView2 Runtime. No .NET installation is needed: `global.json` names the oldest .NET SDK that works (any newer one is accepted too), and when the machine has none the build and test scripts download it into `.tools/dotnet/` on first use.
 
 ```powershell

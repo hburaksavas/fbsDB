@@ -1,0 +1,134 @@
+import java.security.MessageDigest
+
+plugins { id 'java' }
+
+repositories { mavenCentral() }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+sourceSets.main.resources.srcDirs = ['java/src/main/resources']
+sourceSets.main.java.srcDirs = ['java/src/main/java']
+
+dependencies {
+    implementation 'net.java.dev.jna:jna-platform:5.19.1'
+    implementation('org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:3.135.0') { transitive = false }
+    implementation 'com.google.code.gson:gson:2.13.2'
+    implementation 'com.oracle.database.jdbc:ojdbc11:23.26.4.0.0'
+}
+
+def npm = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
+tasks.register('installFrontend', Exec) {
+    commandLine npm, 'ci'
+    inputs.files('package.json', 'package-lock.json', '.npmrc')
+    outputs.file('node_modules/.package-lock.json')
+    outputs.upToDateWhen { file('node_modules/vite/bin/vite.js').isFile() }
+}
+tasks.register('buildFrontend', Exec) {
+    dependsOn 'installFrontend'
+    commandLine npm, 'run', 'build'
+    inputs.files('index.html', 'vite.config.mjs', 'package-lock.json')
+    inputs.files('src', 'contracts', 'scripts/generate')
+    outputs.dir('dist/client')
+}
+tasks.named('processResources') {
+    dependsOn 'buildFrontend'
+    from('dist/client') { into 'web' }
+    from('contracts/native-bridge.json')
+    from('src/themePalettes.json')
+    from('native/FbsDb/Assets/AppIcon.ico')
+}
+tasks.named('jar') {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    archiveFileName = 'fbsdb.jar'
+    manifest { attributes 'Main-Class': 'fbsdb.Main', 'Multi-Release': 'true' }
+    from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
+        exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', '**/module-info.class'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+tasks.register('jarChecksum') {
+    dependsOn 'jar'
+    def archive = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file(archive)
+    outputs.file(layout.buildDirectory.file('libs/fbsdb.jar.sha256'))
+    doLast {
+        def digest = MessageDigest.getInstance('SHA-256').digest(archive.get().asFile.bytes).encodeHex().toString()
+        layout.buildDirectory.file('libs/fbsdb.jar.sha256').get().asFile.text = digest + '  fbsdb.jar\n'
+    }
+}
+tasks.named('assemble') { dependsOn 'jarChecksum' }
+sourceSets.test.java.srcDirs = ['java/src/test/java']
+tasks.register('bridgeFixtures', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.BridgeFixtures'
+    args file('contracts/bridge-fixtures.json')
+}
+check.dependsOn bridgeFixtures
+
+tasks.register('reliabilityChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.ReliabilityChecks'
+}
+check.dependsOn reliabilityChecks
+
+tasks.register('hostLifecycleChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.HostLifecycleChecks'
+}
+check.dependsOn hostLifecycleChecks
+
+tasks.register('connectionStoreChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.ConnectionStoreChecks'
+}
+check.dependsOn connectionStoreChecks
+
+tasks.register('fileWorkspaceChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.FileWorkspaceChecks'
+}
+check.dependsOn fileWorkspaceChecks
+tasks.register('workspaceConcurrencyChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.WorkspaceConcurrencyChecks'
+}
+check.dependsOn workspaceConcurrencyChecks
+tasks.register('workspaceDialogChecks', JavaExec) {
+    timeout = java.time.Duration.ofSeconds(60)
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.WorkspaceDialogChecks'
+}
+tasks.register('exportChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.ExportChecks'
+}
+check.dependsOn exportChecks
+tasks.register('sourceScriptChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.SourceScriptChecks'
+}
+check.dependsOn sourceScriptChecks
+tasks.register('oracleSmoke', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.OracleSmoke'
+}

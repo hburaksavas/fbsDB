@@ -3,3 +3,6 @@ scripts/generate/generate-bridge-contract.mjs text eol=lf
 src/bridge/contract.generated.js text eol=lf
 src/bridge/contract.generated.d.ts text eol=lf
 native/FbsDb/Bridge/NativeBridgeContract.g.cs text eol=lf
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+gradle/wrapper/gradle-wrapper.jar binary

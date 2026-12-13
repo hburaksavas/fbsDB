@@ -84,7 +84,11 @@ export function adoptTransfer(ctx, transfer) {
     setTabSessions(current => ({ ...current, ...transfer.sessions }));
     rememberEditorPosition();
     for (const tab of transfer.documents) documents.open(tab);
-    requestAnimationFrame(() => activateTab(transfer.activeId, false));
+    const lastOpened = documents.activeId;
+    requestAnimationFrame(() => {
+      // A user may already have switched tabs while the destination was rendering.
+      if (documents.activeId === lastOpened) activateTab(transfer.activeId, false);
+    });
   }
 
 export function worksetSnapshot(ctx) {
@@ -158,7 +162,7 @@ export function moveTabsToWindow(ctx, ids, target, closeWindow) {
     const sessionIds = [...new Set(ids.map(id => documents.tabs.find(tab => tab.id === id)).filter(Boolean).map(tab => tab.metadataOriginTabId || tab.id))];
     const refuse = message => { notifyFeedback({ kind: 'warning', title: closeWindow ? 'Window not closed' : 'Tab not moved', message, scope: sessionIds[0] }); if (closeWindow) sendNativeCommand('window.closeCancelled', {}); return false; };
     if (!sessionIds.length) {
-      if (closeWindow) { windowClosingRef.current = true; try { localStorage.removeItem(windowDraftKey(hostWindow.id)); } catch {} sendNativeCommand('window.close', {}); }
+      if (closeWindow) { windowClosingRef.current = true; try { localStorage.removeItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)); } catch {} sendNativeCommand('window.close', {}); }
       return false;
     }
     for (const id of sessionIds) {
@@ -170,7 +174,9 @@ export function moveTabsToWindow(ctx, ids, target, closeWindow) {
     catch (error) { return refuse(error.message); }
     const movedIds = documents.tabs.filter(tab => sessionIds.includes(tab.metadataOriginTabId || tab.id)).map(tab => tab.id);
     const request = sendNativeCommand('window.moveTab', { tabId: sessionIds[0], tabIds: sessionIds, target, transfer, closeWindow });
-    pendingWindowMovesRef.current.set(request, { ids: movedIds, sessionIds, closeWindow });
+    const snapshot = documents.tabs.filter(tab => movedIds.includes(tab.id))
+      .map(({id, content, path, dirty}) => ({id, content, path, dirty}));
+    pendingWindowMovesRef.current.set(request, { ids: movedIds, sessionIds, closeWindow, snapshot });
     return true;
   }
 

@@ -75,3 +75,61 @@ test('unsaved SQL of other windows joins the main window recovery once, without 
   assert.equal(storage.getItem('fbsdb.other'), 'kept');
   assert.deepEqual(collectWindowDrafts(storage).files.map(item => item.id), ['a', 'b']);
 });
+
+const snapshot=(id,content,savedAt)=>JSON.stringify({
+  version:1,savedAt,activeTabId:id,
+  files:[{id,name:id+'.sql',dirty:true,content,session:{password:'not-a-draft-field'}}]
+});
+
+test('main reload ignores live siblings but recovers previous launches and legacy keys',()=>{
+  const live=windowDraftKey('second','running');
+  const storage=memoryStorage({
+    [live]:snapshot('active','still editing',10),
+    [windowDraftKey('second','old')]:snapshot('old','recover me',9),
+    [windowDraftKey('w3')]:snapshot('legacy','legacy draft',8)
+  });
+  assert.deepEqual(collectWindowDrafts(storage,'running').files.map(f=>f.id),['old','legacy']);
+  assert.equal(storage.getItem(live),snapshot('active','still editing',10));
+  assert.equal(storage.getItem(windowDraftKey('main')).includes('not-a-draft-field'),false);
+});
+
+test('a moved tab uses its newest saved text regardless of which window wrote it',()=>{
+  for(const latest of ['main','second']){
+    const storage=memoryStorage(Object.fromEntries(['main','second'].map(id=>[
+      windowDraftKey(id),snapshot('same-tab',id,id===latest?20:10)
+    ])));
+    const result=collectWindowDrafts(storage);
+    assert.deepEqual(result.files.map(f=>f.content),[latest]);
+    assert.equal(collectWindowDrafts(storage).files[0].content,latest);
+  }
+});
+
+test('quota failure returns a recovery offer without dropping either original snapshot',()=>{
+  const storage=memoryStorage({
+    [windowDraftKey('main')]:snapshot('a','one',10),
+    [windowDraftKey('second')]:snapshot('b','two',20)
+  });
+  const before=[...storage.map];
+  storage.setItem=()=>{throw Error('Quota exceeded');};
+  assert.deepEqual(collectWindowDrafts(storage).files.map(f=>f.content),['one','two']);
+  assert.deepEqual([...storage.map],before);
+});
+
+test('cleanup preserves malformed drafts and any snapshot changed during the merge',()=>{
+  const child=windowDraftKey('second'),invalid=windowDraftKey('other');
+  const storage=memoryStorage({[child]:snapshot('x','first',1),[invalid]:'{'});
+  const write=storage.setItem;
+  storage.setItem=(key,value)=>{write(key,value);write(child,snapshot('x','edited',2));};
+  collectWindowDrafts(storage);
+  assert.equal(storage.getItem(child),snapshot('x','edited',2));
+  assert.equal(storage.getItem(invalid),'{');
+});
+
+test('a blank peer created while recovery is pending does not replace or add a draft',()=>{
+  const storage=memoryStorage({
+    [windowDraftKey('main')]:snapshot('old-id','unsaved SQL',10),
+    [windowDraftKey('second','previous')]:JSON.stringify({version:1,savedAt:20,files:
+      ['old-id','new-id'].map(id=>({id,name:'Query 1',content:'',path:null,dirty:false}))})
+  });
+  assert.deepEqual(collectWindowDrafts(storage,'current').files.map(f=>f.content),['unsaved SQL']);
+});

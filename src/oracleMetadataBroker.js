@@ -2,7 +2,7 @@ export const completionObjectKey = object => JSON.stringify([object.owner || '',
 
 // Cache ownership is a physical tab session, including reconnects to the same profile.
 export class OracleMetadataBroker {
-  constructor(send, onStatus = () => {}) { this.send = send; this.onStatus = onStatus; this.sessions = new Map(); this.pending = new Map(); }
+  constructor(send, onStatus = () => {}, { definitionTimeoutMs = 14000 } = {}) { this.send = send; this.onStatus = onStatus; this.definitionTimeoutMs = definitionTimeoutMs; this.sessions = new Map(); this.pending = new Map(); }
   session(tabId) {
     if (!this.sessions.has(tabId)) this.sessions.set(tabId, { epoch: 0, cacheRevision: 0, cache: new Map(), jobs: new Map() });
     return this.sessions.get(tabId);
@@ -34,7 +34,7 @@ export class OracleMetadataBroker {
       const id = this.send(`completion.${kind}`, { tabId, owner: target.owner || '', name: target.name || '', objectType: target.type, member: target.member, body: !!target.body, epoch: session.epoch });
       if (!id) return Promise.resolve(null);
       job = { id, tabId, key, epoch: session.epoch, consumers: new Set() };
-      job.timer = setTimeout(() => { this.onStatus(tabId, 'Metadata request timed out. Use Refresh Oracle metadata to retry.'); this.cancel(job); }, 14000);
+      job.timer = setTimeout(() => { this.onStatus(tabId, 'Metadata request timed out. Use Refresh Oracle metadata to retry.'); this.cancel(job); }, ['definition','objectAnalysis'].includes(kind) ? this.definitionTimeoutMs : 14000);
       session.jobs.set(key, job); this.pending.set(id, job); this.onStatus(tabId, 'Loading Oracle metadata…');
     }
     return new Promise(resolve => {

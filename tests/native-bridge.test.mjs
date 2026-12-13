@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+test('Java transport owns commands and replies when SWT also exposes chrome.webview', async () => {
+ const original=globalThis.window, posted=[], received=[], handlers=new Set();
+ const internal=()=>{throw new Error('SWT internal transport must not receive workbench messages');};
+ globalThis.window={chrome:{webview:{postMessage:internal,addEventListener:internal,removeEventListener:internal}},
+  fbsdbJavaHost:{postMessage:value=>posted.push(JSON.parse(value)),addEventListener:(_,handler)=>handlers.add(handler),removeEventListener:(_,handler)=>handlers.delete(handler)}};
+ try {
+  const source=(await readFile(new URL('../src/nativeBridge.js',import.meta.url),'utf8'))
+   .replace("'./oracleTemporal.js'",JSON.stringify(new URL('../src/oracleTemporal.js',import.meta.url).href))
+   .replace("'./bridge/validation.js'",JSON.stringify(new URL('../src/bridge/validation.js',import.meta.url).href));
+  const bridge=await import('data:text/javascript;base64,'+Buffer.from(source+'\n// SWT transport fixture').toString('base64'));
+  const unsubscribe=bridge.subscribeNativeMessages(message=>received.push(message));
+  bridge.announceUiReady();
+  bridge.sendNativeCommand('connection.list');
+  assert.equal(posted[0].type,'ui.ready');
+  assert.equal(posted[1].command,'connection.list');
+  for(const handler of handlers) handler({data:{type:'host.ready'}});
+  assert.equal(received[0].type,'host.ready');
+  unsubscribe();assert.equal(handlers.size,0);
+ } finally {globalThis.window=original;}
+});
 test('native commands retain their explicit SQL-tab scope', async () => {
  const original=globalThis.window, messages=[];
  globalThis.window={chrome:{webview:{postMessage:value=>messages.push(JSON.parse(value)),addEventListener(){},removeEventListener(){}}}};

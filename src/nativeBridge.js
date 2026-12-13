@@ -1,6 +1,6 @@
 import { validateNativeCommand, validateNativeReply } from './bridge/validation.js';
 import { reviveOracleTemporal } from './oracleTemporal.js';
-const webViewHost = window.chrome?.webview ?? null;
+const webViewHost = window.fbsdbJavaHost ?? window.chrome?.webview ?? null;
 const temporalMessages=new WeakMap();
 let nextId = 1;
 let currentTabId = "tab-1";

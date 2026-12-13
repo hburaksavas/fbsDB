@@ -7,5 +7,6 @@ export const hostWindow = Object.freeze({
   id: typeof boot?.id === 'string' ? boot.id : 'main',
   label: typeof boot?.label === 'string' ? boot.label : 'Main Window',
   secondary: typeof boot?.id === 'string' && boot.id !== 'main',
+  draftGroup: typeof window !== 'undefined' ? window.fbsdbJavaHost?.draftGroup : undefined,
   initialTransfer: typeof boot?.transfer === 'string' ? boot.transfer : null,
 });
