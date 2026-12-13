@@ -11,7 +11,13 @@ final class BrowserSession {
     private final SourceFiles files;
     private final Workspace workspace;
     BrowserSession(){this(new ConnectionStore());}
-    BrowserSession(ConnectionStore store){this.store=store;this.workspace=new Workspace(store);this.files=new SourceFiles(store.path.getParent(),workspace);}
+    final String windowToken;
+    final UUID clientId;
+    BrowserSession(ConnectionStore store){this(store,null,UUID.randomUUID());}
+    BrowserSession(ConnectionStore store,String token,UUID client){this.clientId=client;this.windowToken=token;this.store=store;this.workspace=new Workspace(store);this.files=new SourceFiles(store.path.getParent(),workspace);}
+    private final Map<String,Integer> inFlight=new HashMap<>();
+    private final Map<String,Integer> completions=new HashMap<>();
+    private final Set<String> movedAway=new HashSet<>();
     private final Map<String, SqlTab> tabs = new ConcurrentHashMap<>();
     private final Map<String,OracleMetadata.Operation> metadataRequests=new ConcurrentHashMap<>();
     private volatile boolean closed;
@@ -32,6 +38,67 @@ final class BrowserSession {
     JsonArray handle(JsonObject message) {var collected=new JsonArray();var result=handle(message,collected::add);collected.addAll(result);return collected;}
 
     JsonArray handle(JsonObject message,java.util.function.Consumer<JsonObject> progress) {
+        if(windowToken==null||!(message.get("tabId") instanceof JsonPrimitive tabId)||
+            !(message.get("command") instanceof JsonPrimitive command)||command.getAsString().startsWith("window."))
+            return dispatch(message,progress);
+        String id=tabId.getAsString();
+        var activity=command.getAsString().startsWith("completion.")?completions:inFlight;
+        synchronized(this){
+            if(movedAway.contains(id)){
+                var replies=new JsonArray();
+                var error=object("type","host.error","message","This tab has moved to another window.");
+                tag(message,error);replies.add(error);return replies;
+            }
+            activity.merge(id,1,Integer::sum);
+        }
+        try{return dispatch(message,progress);}
+        finally{synchronized(this){
+            activity.compute(id,(k,n)->n==1?null:n-1);
+            if(activity==completions)notifyAll();
+        }}
+    }
+
+    // Editor suggestions can still be reading metadata after SQL has completed.
+    // Wait only for those reads, never for writes and never on the SWT thread.
+    synchronized void awaitCompletions(List<String> ids) {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        while(!closed&&ids.stream().noneMatch(inFlight::containsKey)&&ids.stream().anyMatch(completions::containsKey)){
+            long remaining=deadline-System.nanoTime();
+            if(remaining<=0)break;
+            try{TimeUnit.NANOSECONDS.timedWait(this,remaining);}
+            catch(InterruptedException interrupted){
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Tab transfer interrupted.");
+            }
+        }
+    }
+
+    // Moves are serialized by the SWT thread. Prevent commands and expiry from
+    // acquiring either session until the destination accepts the documents.
+    void transferTo(BrowserSession destination,List<String> ids,java.util.function.BooleanSupplier accept) {
+        if(destination==this)throw new IllegalStateException("Choose another window.");
+        synchronized(this){synchronized(destination){
+            if(closed||destination.closed)throw new IllegalStateException("A window session has closed.");
+            for(String id:ids){
+                if(movedAway.contains(id))throw new IllegalStateException("This tab has already moved.");
+                if(inFlight.containsKey(id)||destination.inFlight.containsKey(id)||
+                    completions.containsKey(id)||destination.completions.containsKey(id))
+                    throw new IllegalStateException("Wait for the tab's current operation to finish.");
+                if(destination.tabs.containsKey(id)||destination.files.activePath(id)!=null)
+                    throw new IllegalStateException("A tab with this ID already exists in the destination.");
+            }
+            if(!accept.getAsBoolean())throw new IllegalStateException("The destination could not accept the tabs.");
+            for(String id:ids){
+                SqlTab tab=tabs.remove(id);
+                if(tab!=null)destination.tabs.put(id,tab);
+                files.transferTo(id,destination.files);
+                movedAway.add(id);
+                destination.movedAway.remove(id);
+            }
+        }}
+    }
+
+    private JsonArray dispatch(JsonObject message,java.util.function.Consumer<JsonObject> progress) {
         java.util.function.Consumer<JsonObject> publish=reply->{tag(message,reply);progress.accept(reply);};
         var replies = new JsonArray();
         try {
@@ -56,12 +123,15 @@ final class BrowserSession {
                     try{result=workspace.dispatch(cmd,payload);}catch(Exception e){result=object("type","workspace.error","message",e.getMessage());}
                 }else result=switch (cmd) {
                     case "connection.list" -> profiles();
-                    case "window.close" -> {WindowsDesktop.closeWindow();yield null;}
-                    case "window.state" -> object("type","window.list","current","main","label","Main Window",
-                            "windows",List.of(object("id","main","label","Main Window")));
-                    case "system.locale" -> object("type","system.locale","uiLanguage",Locale.getDefault().toLanguageTag());
-                    case "ui.setTheme","ui.setZoom","ui.setTaskbarProgress",
-                         "ui.requestAttention" -> null;
+                    case "result.openUrl" -> {ResultLinks.open(text(payload,"url",""));yield null;}
+                    case "window.close" -> {WindowsDesktop.closeWindow(windowToken);yield null;}
+                    case "window.focus" -> {WindowsDesktop.focusWindow(windowToken,text(payload,"target",""));yield null;}
+                    case "window.state" -> WindowsDesktop.windowList(this);
+                    case "window.moveTab" -> WindowsDesktop.move(this,tabId,identity(message,"id"),payload);
+                    case "window.closeCancelled" -> null;
+                    case "system.locale" -> DesktopAppearance.locale();
+                    case "ui.setTheme","ui.setZoom","ui.setTaskbarProgress","ui.requestAttention" ->
+                        WindowsDesktop.appearance(windowToken,cmd,payload);
                     case "ui.logError" -> {DiagnosticLog.ui(payload);yield null;}
                     case "ui.openLogFolder" -> {java.nio.file.Files.createDirectories(DiagnosticLog.directory());new ProcessBuilder("explorer.exe",DiagnosticLog.directory().toString()).start();yield null;}
                     case "schema.cancel","completion.cancel" -> {var operation=metadataRequests.get(tabId+":"+text(payload,"requestId",""));if(operation!=null)operation.cancel();yield null;}
@@ -91,6 +161,10 @@ final class BrowserSession {
                             tab = tabs.computeIfAbsent(tabId, ignored -> new SqlTab());
                         }
                         if (cmd.equals("sql.cancel")) yield tab.cancel();
+                        if(Set.of("debug.continue","debug.stop","debug.values","debug.source").contains(cmd))
+                            yield tab.debugger.command(cmd,payload);
+                        if(tab.debugger.armed()&&(cmd.startsWith("profile.")||cmd.equals("script.execute")))
+                            throw new SQLException("Stop debugging first.");
                         if(cmd.equals("sql.stopApplyDml")){tab.stopApply=true;yield null;}
                         if(cmd.equals("result.cancelExport")){tab.export.cancel(tab);yield null;}
                         if(cmd.equals("script.sourceReviewed"))yield object("type","script.reviewAccepted","accepted",tab.script.approve(tab,payload));
@@ -118,7 +192,8 @@ final class BrowserSession {
                                     if(closed)throw new SQLException("The Java host session has closed.");
                                     store.remember(profile,payload);tab.close();
                                 }catch(Exception e){if(next!=null)next.close();store.release(profileId);throw e;}
-                                tab.connection=next;tab.profileId=profileId;tab.initialNls=initial;tab.configuredNls=profile.getAsJsonObject("nls").deepCopy();tab.releaseProfile=()->store.release(profileId);
+                                tab.connection=next;tab.profileId=profileId;tab.production="PROD".equals(text(profile,"environment","UNKNOWN"));tab.initialNls=initial;tab.configuredNls=profile.getAsJsonObject("nls").deepCopy();tab.releaseProfile=()->store.release(profileId);
+                                tab.debugger.configure(store,profile,payload);
                                 replies.add(profiles());
                                 yield object("type","connection.connected","profile",profile);
                             }
@@ -196,6 +271,7 @@ if(tab.script.running()&&!cmd.startsWith("schema.")&&!cmd.startsWith("completion
     }
 
     void close() {
+        if(windowToken!=null)WindowsDesktop.detach(this);
         List<SqlTab> owned;
         synchronized (this) {
             closed = true;

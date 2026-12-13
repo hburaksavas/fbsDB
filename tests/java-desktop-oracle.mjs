@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
 import { connectNativePage } from './nativeCdp.mjs';
 
 const [endpoint, directory] = process.argv.slice(2);
 assert.ok(process.env.FBSDB_TEST_USER && process.env.FBSDB_TEST_PASSWORD,'Dedicated test credentials required');
-const cdp = await connectNativePage(endpoint,45000,()=>true,'http://127.0.0.1:');
+const transferMode=process.argv[4]==='True';
+let cdp = await connectNativePage(endpoint,45000,url=>!transferMode||new URL(url).searchParams.get('window')==='main','http://127.0.0.1:');
 const editor = `window.monaco?.editor.getEditors().find(e=>document.contains(e.getDomNode()))`;
 const checks=[];
 const expectedWorkspaceErrors=new Set();
@@ -97,6 +99,196 @@ try {
   if(await cdp.evaluate(`!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start working')`)) await cdp.textClick('button','Start working');
   await check('SWT packaged workbench startup',async()=>assert.ok(await cdp.evaluate(`!!document.querySelector('.monaco-editor')`)));
   await check('Oracle connection through authentication UI',connect);
+  if(process.argv[7]==='True'){
+    const tabId=await cdp.evaluate(activeId);
+    async function send(command,payload={}) {
+      const id='qa-'+crypto.randomUUID();
+      const body=JSON.stringify({type:'command',command,tabId,id,payload});
+      await cdp.evaluate(`window.fbsdbJavaHost.postMessage(${JSON.stringify(body)}).then(()=>true)`);
+      const reply=await cdp.evaluate(`window.__javaQa.replies.findLast(r=>r.requestId===${JSON.stringify(id)})`);
+      assert.notEqual(reply?.type,'host.error',reply?.message);
+      return reply;
+    }
+    await check('Desktop locale, palette and scale',async()=>{
+      assert.equal((await send('system.locale')).type,'system.locale');
+      for(const theme of ['light','default'])assert.equal((await send('ui.setTheme',{theme})).error,undefined);
+      for(const factor of [1.25,1]){
+        await send('ui.setZoom',{factor});
+        assert.equal(await cdp.evaluate('Number(document.documentElement.style.zoom)'),factor);
+      }
+      for(const state of ['indeterminate','error','none'])await send('ui.setTaskbarProgress',{state});
+    });
+    await check('Executed Oracle cursor plan in Explain',async()=>{
+      await query('SELECT /*+ gather_plan_statistics */ n FROM FBSJ_UI');
+      await cdp.paletteCommand('Show executed cursor plan / statistics');
+      await cdp.until("document.body.innerText.includes('Plan hash value')",'Rendered cursor plan',30000);
+    });
+    await check('Packaged bridge reads keys and constraints and returns matching SQL drafts',async()=>{
+      // Read draft replies before the renderer opens a new tab or requests credentials.
+      async function request(command,payload){
+        const body=JSON.stringify({type:'command',id:crypto.randomUUID(),command,tabId,payload});
+        const reply=await cdp.evaluate(`(async()=>{
+          const url=performance.getEntriesByType('resource').findLast(e=>e.name.includes('/bridge/')).name;
+          const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:${JSON.stringify(body)}});
+          return (await response.json()).at(-1);
+        })()`);
+        assert.equal(reply.tabId,tabId);
+        assert.notEqual(reply.type,'host.error',reply.message);
+        return reply;
+      }
+      const schema=process.env.FBSDB_TEST_USER,table='FBSJ_PARENT',target={schema,table};
+      const grid=await request('sql.execute',{sql:'SELECT id,note FROM FBSJ_PARENT'});
+      assert.equal(grid.rows[0][1],'fixture');
+      const column=grid.columns[0];
+      assert.equal((await request('result.columnDefinition',{column})).definition.name,'ID');
+      assert.equal((await request('result.primaryKey',target)).columns[0].name,'ID');
+      assert.equal((await request('result.constraintInfo',{owner:schema,name:'FBSJ_FK'})).columns[0],'PID');
+      assert.equal((await request('result.relations',target)).children[0].constraint,'FBSJ_FK');
+      const child=(await request('result.children',{column,rowValues:{ID:'7'}})).links[0];
+      assert.match(child.sql,/FBSJ_CHILD/);
+      const related=await request('result.related',{column:{sourceSchema:schema,sourceTable:'FBSJ_CHILD',sourceColumn:'PID'},value:'7'});
+      assert.equal(related.sql,(await request('result.lookupSql',{...target,values:{ID:'7'}})).sql);
+      const draft=await request('result.updateDraft',{columns:grid.columns,rows:[['7','edited']]});
+      assert.match(draft.sql,/SET "NOTE" = 'edited'/);
+      assert.equal((await request('sql.execute',{sql:'SELECT note FROM FBSJ_PARENT'})).rows[0][0],'fixture');
+    });
+    await check('Profile a stored procedure from the command palette',async()=>{
+      const compiled=await send('debug.compile',{objects:[{name:'FBSJ_TEST_P',type:'PROCEDURE'}]});
+      assert.equal(compiled.success,true,compiled.message);
+      await setSql('BEGIN FBSJ_TEST_P(42); END;');
+      await cdp.paletteCommand('Profile: Profile statement at the caret (line times with DBMS_PROFILER)');
+      await cdp.until(`document.querySelector('[aria-label="Create profiler tables"] .button-primary')`,'Profiler setup');
+      await cdp.click('[aria-label="Create profiler tables"] .button-primary');
+      await cdp.until("document.querySelector('.profile-panel')?.innerText.includes('FBSJ_TEST_P')",'Rendered profiler report',30000);
+      await cdp.paletteCommand('Profile: Close profile results');
+    });
+    await check('Interactive PL/SQL pause and continue through the debugger panel',async()=>{
+      await setSql('BEGIN FBSJ_TEST_P(42); END;');
+      await cdp.paletteCommand('Debug: Debug statement at the caret (pauses at breakpoints)');
+      await cdp.until(`document.querySelector('.debug-panel [aria-label="Continue (F8)"]:enabled')`,'Debug pause',30000);
+      await cdp.click('.debug-panel [aria-label="Continue (F8)"]');
+      await cdp.until("!document.querySelector('.debug-panel')&&window.__javaQa.replies.some(r=>r.type==='debug.ended')",'Debugger ended',30000);
+      await activate(tabId);
+      assert.equal((await query('SELECT 42 FROM dual')).rows[0][0],'42');
+    });
+  }else if(process.argv[6]==='True'){
+    const pick=(name,action,format)=>{
+      const result=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.PackagedSavePicker',
+        process.argv[5],directory,name,action,'Export result','Query 1-results.'+format],{timeout:20000,encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr);
+    };
+    async function exportLoaded(format,action,name){
+      const previous=await count('result.exportComplete');
+      if(!await cdp.evaluate("!!document.querySelector('.result-export-quick')"))
+        await cdp.click('.results-toolbar [aria-label="Export results"]');
+      await cdp.until("document.querySelector('.result-export-quick')",'Quick export menu');
+      await cdp.textClick('.result-export-quick button',format.toUpperCase());
+      pick(name,action,format);
+      await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='result.exportComplete').length>${previous}`,'Native export finished');
+      const reply=await cdp.evaluate("window.__javaQa.replies.filter(r=>r.type==='result.exportComplete').at(-1)");
+      assert.equal(reply.success,action==='save',reply.message);
+      assert.equal(reply.tabId,await cdp.evaluate(activeId));
+      await cdp.key('Escape');
+    }
+    await check('Grid export cancel preserves existing bytes and loaded CSV exports leave paging available',async()=>{
+      if(!await cdp.evaluate(`!!document.querySelector('select[aria-label="Rows per result page"]')`))await cdp.click('[aria-label="More editor actions"]');
+      await selectValue('select[aria-label="Rows per result page"]','100');
+      await cdp.key('Escape');
+      assert.equal((await query('INSERT INTO FBSJ_UI VALUES (808)')).transactionPending,true);
+      const page=await query('SELECT level AS PAGE_MARKER FROM dual CONNECT BY level <= 105');
+      assert.equal(page.rows.length,100);assert.equal(page.hasMore,true);
+      const existing=path.join(directory,'preserve.csv');
+      await writeFile(existing,'preserve me');
+      await exportLoaded('csv','cancel','preserve.csv');
+      assert.equal(await readFile(existing,'utf8'),'preserve me');
+      for(const format of ['csv','csv.gz']){
+        const name='Yüklü.'+format;
+        await exportLoaded(format,'save',name);
+        const bytes=await readFile(path.join(directory,name));
+        const lines=(format==='csv'?bytes:gunzipSync(bytes)).toString('utf8').trim().split(/\r?\n/).map(line=>line.replaceAll('"',''));
+        assert.deepEqual(lines,['PAGE_MARKER',...page.rows.map(row=>row[0])]);
+      }
+      await cdp.click('[aria-label="Next result page"]');
+      await cdp.until("window.__javaQa.replies.some(r=>r.type==='sql.page'&&r.offset===100&&r.rows.length===5)",'Remaining rows available');
+    });
+    await check('Grid XLSX preserves Unicode and precision and export does not commit Oracle work',async()=>{
+      await query(`SELECT 'İstanbul, "quoted" 😀' AS "Text", 9007199254740993 AS "Exact" FROM dual`);
+      await exportLoaded('xlsx','save','Sonuç.xlsx');
+      pick('Sonuç.xlsx','verify-xlsx','xlsx');
+      const pending=await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=808');
+      assert.equal(pending.rows[0][0],'1');
+      assert.equal(pending.transactionPending,true);
+      await transaction('Rollback');
+      assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=808')).rows[0][0],'0');
+    });
+  } else if(transferMode){
+    const main=cdp;
+    const second=await connectNativePage(endpoint,45000,url=>new URL(url).searchParams.get('window')==='second','http://127.0.0.1:');
+    try {
+      await second.until(`${editor} && window.fbsdbJavaHost?.receiveTransfer`,'Destination ready',45000);
+      await second.evaluate('window.__javaQa={errors:[],replies:[]};true');
+      cdp=second;await observeReplies();cdp=main;
+      const id=await main.evaluate(activeId);
+      const sql="SELECT SYS_CONTEXT('USERENV','SID'), COUNT(*), 'MOVE_704' AS marker FROM FBSJ_UI WHERE n=704";
+      const move=async(target,page)=>{
+        const before=await count('window.moved'),failed=await count('window.moveFailed');
+        await cdp.paletteCommand('Window: Move to '+target+' (keeps its session and results)');
+        await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='window.moved').length>${before}||window.__javaQa.replies.filter(r=>r.type==='window.moveFailed').length>${failed}`,'Transfer acknowledgement');
+        assert.equal(await count('window.moved'),before+1);
+        await page.until(`${activeId}===${JSON.stringify(id)} && ${editor}?.getValue()===${JSON.stringify(sql)}`,'Destination editor');
+        await page.until(`document.querySelector('.result-presentation-layout')?.textContent.includes('MOVE_704')`,'Transferred result rendered before re-execution');
+        await cdp.until(`![...document.querySelectorAll('.file-tab')].some(t=>t.dataset.editorTab===${JSON.stringify(id)})`,'Source detached');
+        cdp=page;
+      };
+      await check('Pending Oracle transaction follows the tab to Window 2 and back',async()=>{
+        assert.equal((await query('INSERT INTO FBSJ_UI VALUES (704)')).transactionPending,true);
+        const initial=await query(sql);
+        assert.equal(initial.rows[0][1],'1');
+        await second.evaluate('window.originalReceiver=window.fbsdbJavaHost.receiveTransfer;window.fbsdbJavaHost.receiveTransfer=()=>false;true');
+        await main.paletteCommand('Window: Move to Window 2 (keeps its session and results)');
+        await main.until(`window.__javaQa.replies.some(r=>r.type==='window.moveFailed'&&r.message.includes('could not accept'))`,'Pending call transfer refused');
+        await second.evaluate('window.fbsdbJavaHost.receiveTransfer=window.originalReceiver;true');
+        assert.deepEqual((await query(sql)).rows,initial.rows,'Source retains transaction after rejection');
+        await move('Window 2',second);
+        const stale={type:'command',id:'late-rollback',tabId:id,command:'transaction.rollback',payload:{}};
+        await main.evaluate(`window.fbsdbJavaHost.postMessage(${JSON.stringify(JSON.stringify(stale))});true`);
+        await main.until(`window.__javaQa.replies.some(r=>r.requestId==='late-rollback'&&r.type==='host.error'&&r.message.includes('moved to another window'))`,'Late Rollback refused');
+        const after=await query(sql);
+        assert.deepEqual(after.rows,initial.rows);
+        assert.equal(after.transactionPending,true);
+        await move('Main Window',main);
+        assert.deepEqual((await query(sql)).rows,initial.rows);
+        await transaction('Rollback');
+        assert.deepEqual((await query(sql)).rows,[[initial.rows[0][0],'0','MOVE_704']]);
+      });
+      await check('New native window returns pending Oracle work on close',async()=>{
+        assert.equal((await query('INSERT INTO FBSJ_UI VALUES (704)')).transactionPending,true);
+        const initial=await query(sql);
+        const before=await count('window.moved'),failed=await count('window.moveFailed');
+        await main.paletteCommand('Window: Move to New Window (keeps its session and results)');
+        await main.until(`window.__javaQa.replies.filter(r=>r.type==='window.moved').length>${before}||window.__javaQa.replies.filter(r=>r.type==='window.moveFailed').length>${failed}`,'New window acknowledgement',45000);
+        assert.equal(await count('window.moved'),before+1);
+        const child=await connectNativePage(endpoint,45000,url=>new URL(url).searchParams.get('window')==='window-3','http://127.0.0.1:');
+        try {
+          await child.until(`${activeId}===${JSON.stringify(id)} && document.querySelector('.result-presentation-layout')?.textContent.includes('MOVE_704')`,'Result in new window');
+          await child.evaluate('window.__javaQa={errors:[],replies:[]};true');
+          cdp=child;await observeReplies();
+          const moved=await query(sql);
+          assert.deepEqual(moved.rows,initial.rows);
+          assert.equal(moved.transactionPending,true);
+          cdp=main;
+          const close=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.CloseTestWindow',process.argv[5],'3'],{timeout:20000,encoding:'utf8'});
+          assert.equal(close.status,0,close.stderr);
+          await main.until(`${activeId}===${JSON.stringify(id)} && ${editor}?.getValue()===${JSON.stringify(sql)}`,'Native close returns active SQL');
+          const returned=await query(sql);
+          assert.deepEqual(returned.rows,initial.rows);
+          assert.equal(returned.transactionPending,true);
+          await transaction('Rollback');
+          assert.deepEqual((await query(sql)).rows,[[initial.rows[0][0],'0','MOVE_704']]);
+        } finally {cdp=main;child.close();}
+      });
+    } finally {cdp=main;second.close();}
+  } else {
   await check('Schema tree and real column metadata',async()=>{
     const sqlTab=await cdp.evaluate(activeId);
     await fill('input[placeholder^="Search objects"]','FBSJ_UI');
@@ -740,6 +932,7 @@ exit
       assert.equal(await cdp.evaluate(`fetch(${JSON.stringify(peer)},{method:'DELETE'}).then(r=>r.status)`),204,'Independent HTTP session cleaned up');
     }
   });
+  }
   assert.deepEqual(await cdp.evaluate('window.__javaQa.errors'),[],'No renderer errors');
   assert.equal(await cdp.evaluate(`!!document.querySelector('.modal-backdrop')`),false,'No modal blocks the finished workbench');
   status='passed';

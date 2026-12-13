@@ -104,9 +104,14 @@ public final class OracleSmoke {
                 ProfileLiveChecks.run(user,password);
                 MetadataLiveChecks.run(setup,user);
                 LobLiveChecks.run(setup);
+                try(var cells=new ConnectionStore().connect(object("id","fixture","descriptor","//"+host+":"+port+"/"+service,"nls",object()),auth)){
+                    OracleCellChecks.run(cells);
+                }
                 AnalysisLiveChecks.run(setup,user,password);
                 GridLiveChecks.run(setup,user,password);
                 PlsqlLiveChecks.run(setup);
+                if(user.matches("FBSJ_[0-9A-F]{16}"))PlsqlToolsLiveChecks.run(setup,user,password);
+                ResultKeysLiveChecks.run(setup);
                 ExportLiveChecks.run(setup,user,password);
                 SourceScriptLiveChecks.run(setup,user,password);
                 System.out.println("Passed Oracle connection, binds, paging, tab isolation, commit, rollback, cancellation and in-flight expiry rollback/cursor cleanup.");

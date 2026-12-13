@@ -13,6 +13,9 @@ final class SqlTab {
     volatile boolean pending;
     private boolean analysisReadOnly;
     boolean autoCommit;
+    boolean production;
+    private final PlsqlTools tools=new PlsqlTools(this);
+    final OracleDebugger debugger=new OracleDebugger(this);
     String profileId="jdbc";
     JsonObject configuredNls=new JsonObject(),initialNls=new JsonObject();
     Runnable releaseProfile=()->{};
@@ -23,6 +26,8 @@ final class SqlTab {
     final SourceReviews sourceReviews=new SourceReviews(this);
     private final LobStore lobs=new LobStore();
     private final Map<String, Cursor> cursors = new HashMap<>();
+    private final Map<String,Integer> executedQueries=new HashMap<>();
+    private boolean sessionViewUnavailable;
     private static final Pattern COMMAND = Pattern.compile("(?is)^(?:\\s|--[^\\r\\n]*(?:\\r?\\n|$)|/\\*.*?\\*/)*([a-z]+)\\b");
 
     JsonObject dispatch(String cmd, JsonObject data) throws SQLException {return dispatch(cmd,data,ignored->{});}
@@ -34,9 +39,19 @@ final class SqlTab {
             try{byte[] bytes=text(data,"sql","").getBytes(java.nio.charset.StandardCharsets.UTF_8);if(bytes.length>SourceFiles.MAX_BYTES)throw new java.io.IOException("SQL export exceeds the 8 MB source file limit.");var path=WindowsDesktop.pickSql(true,"merge-draft.sql");if(path!=null)ConnectionStore.atomicWrite(path,bytes);return object("type","result.sqlExported","cancelled",path==null);}
             catch(Exception e){throw new SQLException("SQL export failed: "+e.getMessage(),e);}
         }
+        if(cmd.equals("sql.runtimePlan"))return runtimePlan(text(data,"sqlId",""));
         if (connection == null) throw new SQLException("Connect this tab to Oracle first.");
         return switch (cmd) {
-            case "sql.execute" -> execute(data,progress);
+            case "debug.objects","debug.compile","profile.state","profile.createTables","profile.start","profile.finish","profile.source" ->
+                tools.dispatch(cmd,data,analysisReadOnly);
+            case "debug.start" -> {
+                if(tools.profiling()||analysisReadOnly)throw new SQLException("Finish profiling or analysis before debugging.");
+                yield debugger.start(data);
+            }
+            case "sql.execute" -> {
+                try{yield execute(data,progress);}
+                finally{debugger.finish(progress);}
+            }
             case "source.review" -> {try{yield sourceReviews.review(text(data,"sql",""));}catch(SQLException e){if(connectionLost(e))discardConnection();yield object("type","source.review.error","message",e.getMessage(),"connected",connection!=null);}}
             case "sql.applyDml" -> GridBatch.run(this,data);
             case "sql.rollbackGridBatch" -> {try{control("ROLLBACK TO SAVEPOINT fbsdb_grid_batch",30);yield object("type","sql.gridBatchRolledBack","ok",true,"transactionPending",pending);}catch(SQLException e){yield object("type","sql.gridBatchRolledBack","ok",false,"error",e.getMessage(),"transactionPending",pending);}}
@@ -44,6 +59,9 @@ final class SqlTab {
             case "sql.readLob" -> lobs.read(data);
             case "sql.evaluate" -> evaluate(data);
             case "result.editIdentity" -> new OracleMetadata(this,new OracleMetadata.Operation()).editIdentity(data);
+            case "result.primaryKey","result.lookupSql","result.relations","result.constraintInfo","result.children","result.related",
+                 "result.columnDefinition","result.updateDraft" ->
+                new ResultKeys(new OracleMetadata(this,new OracleMetadata.Operation())).dispatch(cmd,data);
             case "sql.explain" -> explain(data);
             case "analysis.begin" -> {
                 requireClean();for(String id:List.copyOf(cursors.keySet()))closeCursor(id);
@@ -129,11 +147,12 @@ final class SqlTab {
     private JsonObject execute(JsonObject data) throws SQLException {return execute(data,ignored->{});}
     private JsonObject execute(JsonObject data,java.util.function.Consumer<JsonObject> progress) throws SQLException {
         checkScriptCancellation();String raw=text(data,"sql",""),sql=OracleSqlUnit.normalize(raw),verb=OracleSqlUnit.verb(sql);
+        if(debugger.armed()&&!Set.of("BEGIN","DECLARE","CALL").contains(verb))throw new SQLException("Debug a PL/SQL block or CALL statement.");
         if(OracleSqlUnit.target(sql)!=null)return sourceReviews.compile(raw,data,progress);
         if(analysisReadOnly&&!Set.of("SELECT","WITH").contains(verb))throw new SQLException("Read-only analysis permits SELECT queries only.");
         if(OracleSqlUnit.ddl(sql)){refreshPending();requireClean();if(data.get("parameters") instanceof JsonArray params&&!params.isEmpty())throw new SQLException("Oracle DDL does not accept execution binds.");closeCursor(text(data,"previousResultId",""));stage(data,progress,"Executing DDL");long start=System.nanoTime();try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout(data,60));checkScriptCancellation();statement.execute(sql);pending=false;return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",statement.getUpdateCount(),"returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",false);}finally{active=null;}}
         if(Set.of("COMMIT","ROLLBACK").contains(verb)&&OracleSqlUnit.mask(sql,false).strip().matches("(?is)(?:COMMIT|ROLLBACK)(?:\\s+WORK)?")){var transaction=dispatch(verb.equals("COMMIT")?"transaction.commit":"transaction.rollback",data);if(transaction.has("connected")&&!transaction.get("connected").getAsBoolean())throw new SQLRecoverableException(text(transaction,"message","Transaction outcome unknown."));return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",0,"returnedRows",0,"elapsedMs",0,"transactionPending",pending);}
-        if(Set.of("BEGIN","DECLARE","CALL").contains(verb)){stage(data,progress,"Executing PL/SQL block");if(verb.equals("CALL"))sql=OracleSqlUnit.callBody(sql);return PlsqlExecution.run(this,sql,data);}
+        if(Set.of("BEGIN","DECLARE","CALL").contains(verb)){stage(data,progress,"Executing PL/SQL block");if(verb.equals("CALL"))sql=OracleSqlUnit.callBody(sql);return PlsqlExecution.run(this,sql,data,progress);}
         if (!Set.of("SELECT","WITH","INSERT","UPDATE","DELETE","MERGE").contains(verb))
             throw new SQLException("This statement type is unavailable. Use Commit or Rollback for transactions.");
         closeCursor(text(data,"previousResultId",""));
@@ -144,7 +163,7 @@ final class SqlTab {
         String cursorId=null;
         try {
             stmt.setQueryTimeout(timeout(data,60));
-            stmt.setFetchSize(Math.min(size, 200));
+            stmt.setFetchSize(10);
             if (data.has("parameters")) for (var element : data.getAsJsonArray("parameters")) bind(stmt,element.getAsJsonObject());
             active = stmt;
             checkScriptCancellation();stage(data,progress,"Executing statement");
@@ -154,6 +173,8 @@ final class SqlTab {
                 return object("type","sql.result","rowsAffected",stmt.getUpdateCount(),"columns",List.of(),"rows",List.of(),
                         "returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",pending,"autoCommit",autoCommit);
             }
+            // Capture before transaction checks and column metadata change PREV_SQL_ID.
+            String sqlId=previousQuery(sql);
             // SELECT FOR UPDATE can start a transaction even when the result is empty.
             if (!pending) {
                 pending = true;
@@ -162,8 +183,9 @@ final class SqlTab {
                     pending = state.next() && state.getString(1) != null;
                 }
             }
-            var cursor = new Cursor(stmt,sql);cursorId=cursor.id;
+            var cursor = new Cursor(stmt,sql,size);cursorId=cursor.id;
             var result = cursor.page("sql.result",size,start,pending);result.addProperty("profileId",profileId);
+            if(sqlId!=null)result.addProperty("sqlId",sqlId);
             if (cursor.more||lobs.containsResult(cursor.id)) {
                 cursors.put(cursor.id,cursor);
                 cursorOwnsStatement = true;
@@ -179,6 +201,59 @@ final class SqlTab {
         }
     }
 
+    private String previousQuery(String sql)throws SQLException {
+        if(sessionViewUnavailable)return null;
+        try(var statement=connection.createStatement()) {
+            statement.setQueryTimeout(3);
+            try(var rows=statement.executeQuery("""
+                SELECT s.prev_sql_id,s.prev_child_number,q.sql_fulltext
+                FROM sys.v_$session s JOIN sys.v_$sql q
+                  ON q.sql_id=s.prev_sql_id AND q.child_number=s.prev_child_number AND q.con_id=s.con_id
+                WHERE s.sid=TO_NUMBER(SYS_CONTEXT('USERENV','SID'))
+                """)) {
+                if(rows.next()) {
+                    String id=rows.getString(1);
+                    int child=rows.getInt(2);
+                    if(id!=null&&!rows.wasNull()&&child>=0&&sql.equals(rows.getString(3))) {
+                        executedQueries.put(id,child);
+                        return id;
+                    }
+                }
+            }
+        }catch(SQLException e) {
+            if(connectionLost(e))throw e;
+            if(e.getErrorCode()==942||e.getErrorCode()==1031)sessionViewUnavailable=true;
+        }
+        return null;
+    }
+
+    private JsonObject runtimePlan(String id)throws SQLException {
+        Integer child=executedQueries.get(id);
+        if(connection==null||child==null)return object("type","sql.runtimePlan","error","This SQL ID was not executed in the current physical tab session.");
+        String permissions="Cursor plan unavailable. DBMS_XPLAN.DISPLAY_CURSOR requires access to V$SQL, V$SESSION, V$SQL_PLAN and V$SQL_PLAN_STATISTICS_ALL. Existing query results are preserved.";
+        try(var statement=connection.prepareStatement("SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(?, ?, 'ALLSTATS LAST'))")) {
+            active=statement;
+            statement.setQueryTimeout(10);
+            statement.setString(1,id);
+            statement.setInt(2,child);
+            var lines=new ArrayList<String>();
+            try(var rows=statement.executeQuery()) {
+                while(rows.next()) {
+                    if(lines.size()==10000)throw new SQLException("The cursor plan exceeds the display limit.");
+                    lines.add(Objects.toString(rows.getString(1),""));
+                }
+            }
+            String diagnostic=String.join("\n",lines).toLowerCase(Locale.ROOT);
+            if(diagnostic.contains("no select privilege")||diagnostic.contains("insufficient privileges"))throw new SQLException(permissions);
+            if(lines.isEmpty()||diagnostic.contains("cannot fetch plan")||diagnostic.contains("cannot find plan"))
+                throw new SQLException("The executed SQL ID has no accessible cached cursor plan. Existing query results are preserved.");
+            return object("type","sql.runtimePlan","sqlId",id,"lines",lines);
+        }catch(SQLException e) {
+            if(connectionLost(e))throw e;
+            return object("type","sql.runtimePlan","error",Set.of(942,1031,6550).contains(e.getErrorCode())?permissions:e.getMessage());
+        }finally{active=null;}
+    }
+
     static void bind(OraclePreparedStatement stmt, JsonObject data) throws SQLException {
         String name = text(data,"name","");
         String type = text(data,"type","VARCHAR2").toUpperCase(Locale.ROOT);
@@ -187,6 +262,8 @@ final class SqlTab {
         int sqlType = switch (type) {
             case "NUMBER" -> Types.NUMERIC;
             case "DATE", "TIMESTAMP" -> Types.TIMESTAMP;
+            case "TIMESTAMPTZ","TIMESTAMP WITH TIME ZONE" -> Types.TIMESTAMP_WITH_TIMEZONE;
+            case "NVARCHAR2" -> Types.NVARCHAR;
             case "CLOB" -> Types.CLOB;
             case "VARCHAR2" -> Types.VARCHAR;
             default -> throw new SQLException("Unsupported bind type " + type);
@@ -194,7 +271,9 @@ final class SqlTab {
         if (value == null) stmt.setNullAtName(name,sqlType);
         else switch (type) {
             case "NUMBER" -> stmt.setBigDecimalAtName(name,new BigDecimal(value));
-            case "DATE","TIMESTAMP" -> stmt.setTimestampAtName(name,Timestamp.valueOf(value.length()==10 ? value + " 00:00:00" : value.replace('T',' ')));
+            case "DATE","TIMESTAMP" -> stmt.setObjectAtName(name,OracleCells.local(value,type),Types.TIMESTAMP);
+            case "TIMESTAMPTZ","TIMESTAMP WITH TIME ZONE" -> stmt.setObjectAtName(name,OracleCells.zoned(value),Types.TIMESTAMP_WITH_TIMEZONE);
+            case "NVARCHAR2" -> stmt.setNStringAtName(name,value);
             case "CLOB" -> stmt.setClobAtName(name,new java.io.StringReader(value),value.length());
             default -> stmt.setStringAtName(name,value);
         }
@@ -240,11 +319,14 @@ final class SqlTab {
     }
 
     void abort() {
+        debugger.abort();
         Connection db = connection;
         if (db != null) try { db.abort(Runnable::run); } catch (SQLException ignored) { }
     }
 
     void discardConnection() {
+        tools.reset();
+        executedQueries.clear();sessionViewUnavailable=false;
         script.cancel();sourceReviews.clear();
         abort();
         Connection db = connection;
@@ -263,6 +345,9 @@ final class SqlTab {
     }
 
     void close() throws SQLException {
+        debugger.abort();
+        tools.reset();
+        executedQueries.clear();sessionViewUnavailable=false;
         script.cancel();sourceReviews.clear();
         if (connection == null) {releaseOwnership();return;}
         try (var db = connection) { db.rollback(); }
@@ -288,20 +373,34 @@ final class SqlTab {
         int offset;
         boolean more;
 
-        Cursor(PreparedStatement statement,String sql) throws SQLException {
+        Cursor(PreparedStatement statement,String sql,int size) throws SQLException {
             this.statement = statement;
             rows = statement.getResultSet();
             var meta = rows.getMetaData();
+            String zone=null;
+            boolean streaming=false;
             for (int i=1; i<=meta.getColumnCount(); i++) {
-                switch (meta.getColumnType(i)) {
-                    case Types.LONGVARBINARY, Types.LONGVARCHAR ->
-                        throw new SQLException("LONG results are unavailable in the Java preview.");
+                if(meta.getColumnType(i)==Types.LONGVARCHAR||meta.getColumnType(i)==Types.LONGVARBINARY)streaming=true;
+                String type=meta.getColumnTypeName(i),temporal=OracleCells.temporal(type);
+                var column=object("name",meta.getColumnLabel(i),"type",temporal==null?type:temporal);
+                column.addProperty("size",meta.getColumnDisplaySize(i));
+                if(meta.isNullable(i)!=ResultSetMetaData.columnNullableUnknown)
+                    column.addProperty("nullable",meta.isNullable(i)==ResultSetMetaData.columnNullable);
+                if(meta.getPrecision(i)>0&&meta.getScale(i)>=-84&&meta.getScale(i)<127){
+                    column.addProperty("precision",meta.getPrecision(i));column.addProperty("scale",meta.getScale(i));
                 }
-                var column=object("name",meta.getColumnLabel(i),"type",meta.getColumnTypeName(i));
+                if(temporal!=null)column.addProperty("temporalKind",temporal);
+                if("TIMESTAMP WITH LOCAL TIME ZONE".equals(temporal)){
+                    if(zone==null)try(var s=connection.createStatement();var r=s.executeQuery("SELECT SESSIONTIMEZONE FROM dual")){
+                        if(r.next())zone=r.getString(1);
+                    }
+                    column.addProperty("sessionTimeZone",zone);
+                }
                 try{String table=meta.getTableName(i),schema=meta.getSchemaName(i),source=meta.getColumnName(i);if(table!=null&&!table.isBlank()){column.addProperty("sourceTable",table);column.addProperty("sourceSchema",schema);column.addProperty("sourceColumn",source);}}catch(SQLException ignored){/* Unsupported provenance stays unknown; grid editing must not guess a table. */}
                 columns.add(column);
             }
             ResultSources.enrich(SqlTab.this,sql,columns);
+            rows.setFetchSize(streaming?1:Math.min(size,200));
             more = rows.next();
         }
 
@@ -313,7 +412,17 @@ final class SqlTab {
             var values = new JsonArray();
             while (more && values.size() < size) {
                 var row = new JsonArray();
-                for (int i=1; i<=columns.size(); i++) {int sqlType=rows.getMetaData().getColumnType(i);if(Set.of(Types.CLOB,Types.NCLOB,Types.BLOB).contains(sqlType))row.add(lobs.cell(id,rows,i,sqlType,transientRead));else row.add(rows.getString(i));}
+                for (int i=1; i<=columns.size(); i++) {
+                    int sqlType=rows.getMetaData().getColumnType(i);
+                    var col=columns.get(i-1);
+                    if(col.has("temporalKind"))row.add(OracleCells.temporal(rows,i,col));
+                    else if(Set.of(Types.CLOB,Types.NCLOB,Types.BLOB,Types.LONGVARCHAR,Types.LONGVARBINARY).contains(sqlType))
+                        row.add(lobs.cell(id,rows,i,sqlType,transientRead));
+                    else if(sqlType==Types.BINARY||sqlType==Types.VARBINARY) {
+                        byte[] raw=rows.getBytes(i);
+                        row.add(raw==null?JsonNull.INSTANCE:object("kind","binary","base64",Base64.getEncoder().encodeToString(raw),"byteLength",raw.length));
+                    }else row.add(rows.getString(i));
+                }
                 values.add(row);
                 offset++;
                 more = rows.next();

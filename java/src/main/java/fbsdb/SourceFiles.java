@@ -19,9 +19,19 @@ final class SourceFiles {
     private final Workspace workspace;
     SourceFiles(Path directory,Workspace workspace){historyDirectory=directory.resolve("file-history");this.workspace=workspace;OWNERS.add(this);}
     void dispose(){active.clear();OWNERS.remove(this);}
-    static boolean openedUnder(Path path){for(var owner:OWNERS)for(Path file:owner.active.values())if(file.startsWith(path))return true;return false;}
-    static void remapAll(JsonArray moves){for(var owner:OWNERS)owner.active.replaceAll((tab,path)->{for(var value:moves){var move=value.getAsJsonObject();Path source=Path.of(text(move,"source",""));if(path.startsWith(source))return Path.of(text(move,"destination","")).resolve(source.relativize(path));}return path;});}
+    static synchronized boolean openedUnder(Path path){for(var owner:OWNERS)for(Path file:owner.active.values())if(file.startsWith(path))return true;return false;}
+    static synchronized void remapAll(JsonArray moves){for(var owner:OWNERS)owner.active.replaceAll((tab,path)->{for(var value:moves){var move=value.getAsJsonObject();Path source=Path.of(text(move,"source",""));if(path.startsWith(source))return Path.of(text(move,"destination","")).resolve(source.relativize(path));}return path;});}
     Path activePath(String tab){return active.get(tab);}
+    void transferTo(String tab,SourceFiles destination){
+        // A recycle check must not scan the destination before the move and the source after.
+        synchronized(SourceFiles.class){
+            Path path=active.get(tab);
+            if(path!=null){
+                destination.active.put(tab,path);
+                active.remove(tab);
+            }
+        }
+    }
     void closed(String tab){active.remove(tab);}
     static String version(byte[] bytes) {
         try{return HexFormat.of().withUpperCase().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}

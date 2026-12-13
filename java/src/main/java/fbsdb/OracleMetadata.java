@@ -56,7 +56,8 @@ final class OracleMetadata {
             result=objects;
         }else throw new SQLException(command+" is unavailable in the Java preview.");
         if(command.startsWith("schema.")) {
-            result.getAsJsonObject().addProperty("key",owner+"."+type+"."+name);result.getAsJsonObject().add("details",new JsonArray());
+            result.getAsJsonObject().addProperty("key",owner+"."+type+"."+name);
+            new SchemaDetails(this,result.getAsJsonObject()).load();
             return object("type",command.equals("schema.tableDetails")?"schema.table":"schema.object","item",result);
         }
         return object("type","completion.reply","epoch",data.has("epoch")?data.get("epoch"):new JsonPrimitive(0),"result",result);
@@ -171,7 +172,7 @@ final class OracleMetadata {
             """,List.of(owner,name,type,member),r->{if(references.size()==2000){truncated[0]=true;return;}references.add(object("owner",r.getString(1),"objectName",r.getString(2),"objectType",r.getString(3),"name",r.getString(4),"type",r.getString(5),"usage",r.getString(6),"line",r.getInt(7),"column",r.getInt(8)));});
         return object("settings",settings[0],"references",references,"truncated",truncated[0]);
     }
-    private JsonObject definition(String owner,String name,String type,boolean body)throws SQLException {
+    JsonObject definition(String owner,String name,String type,boolean body)throws SQLException {
         String sourceType=body&&Set.of("PACKAGE","TYPE").contains(type)?type+" BODY":type;
         var source=new StringBuilder();
         if(Set.of("PACKAGE","PROCEDURE","FUNCTION","TRIGGER","TYPE").contains(type))read("SELECT text FROM all_source WHERE owner=? AND name=? AND type=? ORDER BY line",List.of(owner,name,sourceType),r->{source.append(r.getString(1));if(source.length()>4_000_000)throw new SQLException("Source exceeds the navigation limit.");});

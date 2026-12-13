@@ -10,7 +10,9 @@ const content="-- Unsaved restart recovery \u0130stanbul\nSELECT 8675309 FROM du
 try {
   await cdp.until(`${editor} && window.fbsdbJavaHost`,'Packaged restart workbench',45000);
   const origin=await cdp.evaluate('location.origin');
-  if(phase==='seed') {
+  if(phase==='close') {
+    await cdp.evaluate(`window.fbsdbJavaHost.postMessage(JSON.stringify({type:'command',id:crypto.randomUUID(),tabId:'restart',command:'window.close',payload:{}}));true`).catch(()=>{});
+  } else if(phase==='seed') {
     if(await cdp.evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Start working')`))await cdp.textClick('button','Start working');
     await cdp.evaluate(`${editor}.setValue(${JSON.stringify(content)})`);
     await cdp.until(`JSON.parse(localStorage.getItem('fbsdb.sqlDrafts')||'{}').files?.some(f=>f.content===${JSON.stringify(content)}&&f.dirty)`,'Unsaved draft persisted before application exit');

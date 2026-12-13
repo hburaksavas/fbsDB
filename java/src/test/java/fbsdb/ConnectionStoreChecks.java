@@ -11,6 +11,17 @@ public final class ConnectionStoreChecks {
     interface Checked{void run()throws Exception;}
     public static void main(String[] args)throws Exception {
         Path root=Files.createTempDirectory("fbsdb-profile-checks-");Path settings=root.resolve("settings.json");
+        Path legacy=root.resolve("legacy.json"),copy=root.resolve("java/settings.json");
+        String legacyText="\uFEFF"+object("fbsdbSettingsVersion",1,"lastWorkspace",root.toString(),"recentWorkspaces",List.of(root.toString()),"unknown",object("extra","İş"));
+        Files.writeString(legacy,legacyText);
+        var migrated=new ConnectionStore(copy,legacy);
+        expect(text(migrated.state(),"lastWorkspace","").equals(root.toString())&&!Files.exists(copy),"read legacy settings without writing");
+        migrated.updateState(state->state.addProperty("lastWorkspace","new"));
+        expect(Files.readString(legacy).equals(legacyText)&&text(migrated.state(),"lastWorkspace","").equals("new")&&
+            text(migrated.state().getAsJsonObject("unknown"),"extra","").equals("İş"),"preserve legacy and unknown keys");
+        Files.writeString(copy,"{\"fbsdbSettingsVersion\":99}");
+        rejects(()->migrated.updateState(state->state.addProperty("lastWorkspace","wrong")));
+        expect(Files.readString(copy).equals("{\"fbsdbSettingsVersion\":99}"),"future settings preserved");
         var store=new ConnectionStore(settings);
         var definition=object("name","Local test","user","TEST_USER","method","basic","host","localhost","port","1521","service","FREEPDB1","targetType","service","environment","TEST");
         String id=store.manage("connection.save",definition);

@@ -9,7 +9,7 @@ import static fbsdb.Contract.*;
 
 final class PlsqlExecution {
     private static int sqlType(String type)throws SQLException {return switch(type){case "NUMBER"->Types.NUMERIC;case "VARCHAR2"->Types.VARCHAR;case "NVARCHAR2"->Types.NVARCHAR;case "DATE","TIMESTAMP"->Types.TIMESTAMP;case "CLOB"->Types.CLOB;default->throw new SQLException("Unsupported bind type "+type);};}
-    static JsonObject run(SqlTab tab,String sql,JsonObject data)throws SQLException {
+    static JsonObject run(SqlTab tab,String sql,JsonObject data,java.util.function.Consumer<JsonObject> progress)throws SQLException {
         long start=System.nanoTime();int timeout=SqlTab.timeout(data,60);
         var parameters=data.get("parameters") instanceof JsonArray a?a:new JsonArray();var output=new JsonArray();
         // Each bind occurs once on the wire. Repeated Oracle placeholders share a block-local variable.
@@ -32,7 +32,8 @@ final class PlsqlExecution {
             }
             tab.active=statement;tab.checkScriptCancellation();tab.pending=true;
             try {
-                statement.execute();
+                if(tab.debugger.armed())tab.debugger.execute(statement,progress);
+                else statement.execute();
             } catch(SQLException failure) {
                 // A failed call can leave earlier work pending or have committed it internally.
                 // Keep the conservative flag if the session cannot confirm its state.

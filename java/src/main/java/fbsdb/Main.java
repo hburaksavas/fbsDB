@@ -56,11 +56,19 @@ public final class Main implements AutoCloseable {
         System.out.println("fbsDB: " + url + "  (Ctrl+C to stop)");
         if (!List.of(args).contains("--no-browser")) {
             try {
-                WindowsDesktop.open(url, List.of(args).contains("--desktop-smoke"), () -> app.workbenchReady);
+                WindowsDesktop.open(url, List.of(args).contains("--desktop-smoke"), () -> app.workbenchReady,
+                    List.of(args).contains("--two-windows"),app::releaseWindow);
             } finally {
                 app.close();
             }
         }
+    }
+
+    private void releaseWindow(String token) {
+        browsers.forEach((id,session)->{
+            if(token.equals(session.windowToken)&&browsers.remove(id,session))
+                executor.execute(session::close);
+        });
     }
 
     URI start() {
@@ -101,7 +109,14 @@ public final class Main implements AutoCloseable {
                 try { client = UUID.fromString(file.substring(7)); }
                 catch (IllegalArgumentException e) { x.sendResponseHeaders(400,-1); return; }
                 if (x.getRequestMethod().equals("PUT")) {
-                    browsers.computeIfAbsent(client, ignored->new BrowserSession(connections));
+                    String token=x.getRequestHeaders().getFirst("X-Fbsdb-Window");
+                    if(token!=null&&!WindowsDesktop.registered(token)){x.sendResponseHeaders(410,-1);return;}
+                    var session=browsers.computeIfAbsent(client, ignored->new BrowserSession(connections,token,client));
+                    if(!Objects.equals(token,session.windowToken)){x.sendResponseHeaders(409,-1);return;}
+                    if(token!=null&&!WindowsDesktop.registered(token)){
+                        if(browsers.remove(client,session))session.close();
+                        x.sendResponseHeaders(410,-1);return;
+                    }
                     x.sendResponseHeaders(204,-1); return;
                 }
                 if (x.getRequestMethod().equals("DELETE")) {
@@ -130,7 +145,10 @@ public final class Main implements AutoCloseable {
                 };
                 java.util.function.Consumer<JsonObject> publish=reply->sendPacket.accept(Contract.object("data",reply));
                 if(streaming){x.getResponseHeaders().set("Content-Type","application/x-ndjson; charset=utf-8");x.sendResponseHeaders(200,0);}
-                var replies = streaming?browser.handle(command,publish):browser.handle(command);
+                JsonArray replies;
+                WindowsDesktop.enter(browser.windowToken);
+                try { replies=streaming?browser.handle(command,publish):browser.handle(command); }
+                finally { WindowsDesktop.leave(); }
                 if ("ui.ready".equals(command.has("type") ? command.get("type").getAsString() : "")) workbenchReady = true;
                 if(streaming){if(replies.isEmpty())sendPacket.accept(Contract.object("end",true));else for(int i=0;i<replies.size();i++)sendPacket.accept(Contract.object("data",replies.get(i),"end",i==replies.size()-1));}
                 else send(x, "application/json", replies.toString().getBytes(StandardCharsets.UTF_8));

@@ -10,7 +10,32 @@ final class LobStore {
     private final Map<String,Entry> entries=new HashMap<>();
     JsonElement cell(String resultId,ResultSet rows,int index,int sqlType)throws SQLException {return cell(resultId,rows,index,sqlType,false);}
     JsonElement cell(String resultId,ResultSet rows,int index,int sqlType,boolean transientRead)throws SQLException {
-        boolean binary=sqlType==Types.BLOB;Clob clob=binary?null:sqlType==Types.NCLOB?rows.getNClob(index):rows.getClob(index);Blob blob=binary?rows.getBlob(index):null;
+        boolean binary=sqlType==Types.BLOB||sqlType==Types.LONGVARBINARY;
+        Clob clob=null;Blob blob=null;
+        // LONG streams expire on the next JDBC column read. Spool them to temporary locators.
+        if(sqlType==Types.LONGVARCHAR||sqlType==Types.LONGVARBINARY) {
+            var db=rows.getStatement().getConnection();
+            try {
+                if(binary) {
+                    try(var in=rows.getBinaryStream(index)) {
+                        if(in==null)return JsonNull.INSTANCE;
+                        blob=db.createBlob();
+                        try(var out=blob.setBinaryStream(1)){in.transferTo(out);}
+                    }
+                }else {
+                    try(var in=rows.getCharacterStream(index)) {
+                        if(in==null)return JsonNull.INSTANCE;
+                        clob=db.createClob();
+                        try(var out=clob.setCharacterStream(1)){in.transferTo(out);}
+                    }
+                }
+            }catch(java.io.IOException|SQLException e){
+                if(blob!=null)blob.free();
+                if(clob!=null)clob.free();
+                throw new SQLException("Cannot read LONG column.",e);
+            }
+        }else if(binary)blob=rows.getBlob(index);
+        else clob=sqlType==Types.NCLOB?rows.getNClob(index):rows.getClob(index);
         if(clob==null&&blob==null)return JsonNull.INSTANCE;
         long length=binary?blob.length():clob.length();String type=binary?"BLOB":sqlType==Types.NCLOB?"NCLOB":"CLOB";
         var entry=new Entry(resultId,type,clob,blob,transientRead);

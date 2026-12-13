@@ -17,6 +17,12 @@ final class MetadataLiveChecks {
                 statement.executeUpdate("CREATE PACKAGE "+pkg+" AS TYPE rec IS RECORD(n NUMBER,v VARCHAR2(30)); TYPE items IS TABLE OF rec; PROCEDURE ping(p_n IN NUMBER); END;");
                 statement.executeUpdate("CREATE PACKAGE BODY "+pkg+" AS PROCEDURE ping(p_n IN NUMBER) IS BEGIN NULL; END; END;");
                 var target=object("owner",user,"name",table,"objectType","TABLE","epoch",1);
+                var details=metadata.dispatch("schema.tableDetails",target).getAsJsonObject("item").getAsJsonArray("details");
+                require(details.toString().contains("PRIMARY KEY")&&details.toString().contains("Index ·"),"table constraints and indexes");
+                for(String kind:List.of("TYPE","PACKAGE")){
+                    var item=metadata.dispatch("schema.objectDetails",object("owner",user,"name",kind.equals("TYPE")?type:pkg,"objectType",kind)).getAsJsonObject("item");
+                    require(item.get("details").toString().contains(kind.equals("TYPE")?"Type code":"Body"),"object properties "+kind);
+                }
                 var draft=metadata.dispatch("completion.objectDraftMetadata",target).getAsJsonObject("result");require(draft.getAsJsonArray("columns").size()==3,"draft columns");require(draft.getAsJsonArray("columns").get(0).getAsJsonObject().get("primaryKey").getAsBoolean(),"draft primary key");require(!draft.getAsJsonArray("columns").get(2).getAsJsonObject().get("writable").getAsBoolean(),"virtual column not writable");
                 var analysis=metadata.dispatch("completion.objectAnalysis",target).getAsJsonObject("result");require(text(analysis,"ddl","").contains(table),"analysis DDL");require(!analysis.get("truncated").getAsBoolean(),"analysis not truncated");
                 var objectType=metadata.dispatch("completion.metadata",object("owner",user,"name",type,"objectType","TYPE")).getAsJsonObject("result");require(objectType.getAsJsonArray("columns").size()==2,"object type attributes");

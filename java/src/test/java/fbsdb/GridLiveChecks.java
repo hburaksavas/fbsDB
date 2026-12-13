@@ -14,6 +14,17 @@ final class GridLiveChecks {
                 tab.dispatch("sql.execute",object("sql","INSERT INTO "+table+" (n,v) VALUES (1,'earlier')"));
                 var projected=tab.dispatch("sql.execute",object("sql","SELECT n AS renamed,v,n+1 AS n FROM "+table));var sourceColumns=projected.getAsJsonArray("columns");require(text(sourceColumns.get(0).getAsJsonObject(),"sourceColumn","").equals("N")&&!sourceColumns.get(2).getAsJsonObject().has("sourceColumn"),"projection aliases preserve base identity while expressions remain unknown");
                 projected=tab.dispatch("sql.execute",object("sql","SELECT calc FROM "+table));require(projected.getAsJsonArray("columns").get(0).getAsJsonObject().get("virtual").getAsBoolean(),"virtual columns cannot be edited");
+                for(String sql:List.of("WITH q AS (SELECT n AS id,v FROM "+table+") SELECT id,v FROM q",
+                    "SELECT q.id,q.v FROM (SELECT n AS id,v FROM "+table+") q",
+                    "SELECT a.n AS id,b.v FROM "+table+" a LEFT JOIN "+table+" b ON a.n=b.n")){
+                    var cols=tab.dispatch("sql.execute",object("sql",sql)).getAsJsonArray("columns");
+                    require(text(cols.get(0).getAsJsonObject(),"sourceColumn","").equals("N")&&text(cols.get(1).getAsJsonObject(),"sourceColumn","").equals("V"),"qualified result sources "+cols);
+                }
+                for(String sql:List.of("SELECT n FROM "+table+" UNION ALL SELECT 41 FROM dual",
+                    "SELECT q.id FROM (SELECT n+1 AS id FROM "+table+") q")){
+                    var col=tab.dispatch("sql.execute",object("sql",sql)).getAsJsonArray("columns").get(0).getAsJsonObject();
+                    require(!col.has("sourceTable"),"computed and union sources remain unknown");
+                }
                 projected=tab.dispatch("sql.execute",object("sql","SELECT q'[fake' FROM other_table]' AS literal,n FROM "+table));require(!projected.getAsJsonArray("columns").get(0).getAsJsonObject().has("sourceColumn")&&text(projected.getAsJsonArray("columns").get(1).getAsJsonObject(),"sourceColumn","").equals("N"),"q quoted text cannot redirect source inference");
                 var identity=new OracleMetadata(tab,new OracleMetadata.Operation()).editIdentity(object("schema",user,"table",table));Contract.reply(identity);require(identity.getAsJsonArray("columns").size()==1&&identity.getAsJsonObject("privileges").get("update").getAsBoolean(),"primary key identity and owner privileges");
                 var insert=object("sql","INSERT INTO "+target+" (\"N\",\"V\") VALUES (:N,:V)","binds",List.of(object("name","N","type","NUMBER","value","2"),object("name","V","type","VARCHAR2","value","batch")),"expectRows",1,"readColumns",List.of("\"N\"","\"V\""));

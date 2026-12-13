@@ -13,6 +13,10 @@ public final class ReliabilityChecks {
     }
 
     public static void main(String[] args) throws Exception {
+        for(String value:List.of("HTTP://example.org","https://example.org/a?q=1","mailto:user@example.org"))
+            require(ResultLinks.parse(value).isAbsolute(),"valid result link");
+        for(String value:List.of("file:///C:/test","javascript:alert(1)","//example.org","https:relative","mailto:a@example.org%0d%0aBcc:b@example.org"))
+            try{ResultLinks.parse(value);throw new AssertionError("Accepted invalid link "+value);}catch(IllegalArgumentException expected){}
         for(String sql:List.of("SELECT 1 FROM dual", "WITH q AS (SELECT 1 n FROM dual) SELECT * FROM q", "SELECT q'[update; x]' FROM dual; -- trailing comment", "SELECT \"UPDATE\" FROM t"))SelectOnlyGuard.check(sql);
         for(String sql:List.of("DELETE FROM t", "SELECT 1 FROM dual; DELETE FROM t", "WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual", "SELECT * FROM t FOR UPDATE", "SELECT 'unterminated", "SELECT 1 FROM dual /* unterminated"))try{SelectOnlyGuard.check(sql);throw new AssertionError("Unsafe SELECT accepted: "+sql);}catch(SQLException expected){}
         require(ResultSources.bindPositions("BEGIN :counter := :counter + 1; DBMS_OUTPUT.PUT_LINE(q'[:ignored]'); END;").equals(java.util.Map.of("COUNTER",1)),"bind positions ignore q quoted text and keep first occurrence");

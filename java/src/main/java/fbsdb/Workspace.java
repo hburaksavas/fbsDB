@@ -16,7 +16,18 @@ final class Workspace {
     private JsonObject cachedRules;
     private static final Set<String> EXCLUDED=Set.of("bin","obj","node_modules");
     private static final Map<Path,Object> CONFIG_GATES=new java.util.concurrent.ConcurrentHashMap<>();
-    Workspace(ConnectionStore store){this.store=store;}
+    interface CreationDialogs {
+        Path parent(String title)throws Exception;
+        String name(Path selectedParent)throws Exception;
+    }
+    private final CreationDialogs creationDialogs;
+    Workspace(ConnectionStore store){
+        this(store,new CreationDialogs(){
+            public Path parent(String title)throws Exception{return WindowsDesktop.pickDirectory(title);}
+            public String name(Path selectedParent)throws Exception{return WindowsDesktop.workspaceName(selectedParent);}
+        });
+    }
+    Workspace(ConnectionStore store,CreationDialogs dialogs){this.store=store;this.creationDialogs=dialogs;}
     private void load()throws IOException {cachedRules=null;String path=text(store.state(),"lastWorkspace","");root=path.isBlank()?null:Path.of(path).toAbsolutePath().normalize();}
     private JsonObject config()throws IOException {
         if(root==null)return new JsonObject();Path file=settingsPath();
@@ -250,8 +261,8 @@ final class Workspace {
             }
             case "workspace.create" -> {
                 String template=text(data,"template","blank");if(!Set.of("blank","oracle-package","migrations").contains(template))throw new IOException("Unknown workspace template.");
-                Path parent=WindowsDesktop.pickDirectory("Choose parent folder for new workspace");if(parent==null)return state();
-                String name=WindowsDesktop.workspaceName();if(name==null)return state();
+                Path parent=creationDialogs.parent("Choose parent folder for new workspace");if(parent==null)return state();
+                String name=creationDialogs.name(parent);if(name==null)return state();
                 String error=WorkspaceTemplates.folderNameError(name);
                 if(!error.isEmpty())throw new IOException(error);
                 Path target=parent.resolve(name);WorkspaceTemplates.create(target,template,defaultRules());setRoot(target);return state();

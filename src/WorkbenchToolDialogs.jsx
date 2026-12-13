@@ -1,3 +1,5 @@
+import {hostWindow} from './hostWindow.js';
+import {windowDraftKey} from './tabTransfer.js';
 // Workspace, bind lookup, comparison, history, run console, session and script dialogs of the workbench.
 import { Suspense } from "react";
 import { resolveSetting } from './settingsModel';
@@ -41,6 +43,6 @@ export function renderToolDialogs(ctx) {
     {showSessionInspector&&<Suspense fallback={<div role="status">Loading…</div>}><SessionInspectorDialog tabId={metadataOriginTabId} connection={activeConnection} epoch={completionMetadataRef.current.session(metadataOriginTabId).epoch} initialContext={tabSession.sessionContext} transactionPending={transactionPending} autoCommit={Boolean(tabSession.autoCommit)} executing={executing||fetchingPage} result={queryResult} rowsLoaded={queryResult?.rows?.length||0} generation={tabSession.connectionGeneration} onClose={()=>setShowSessionInspector(false)}/></Suspense>}
     {connectionDiagnostics&&<Suspense fallback={<div role="status">Loading…</div>}><ConnectionDiagnosticsDialog report={connectionDiagnostics} onClose={()=>setConnectionDiagnostics(null)}/></Suspense>}
     {scriptDialog&&!sourceCompile?.scriptRequestId&&<Suspense fallback={<div role="status">Loading…</div>}><SqlScriptDialog projectVariables={projectOptions(workspace.projectRules).variables} defaultContinueOnError={projectOptions(workspace.projectRules).run.continueOnError} key={scriptDialog.tabId} source={scriptDialog.source} run={tabSessions[scriptDialog.tabId]?.scriptRun} timeout={queryTimeout} autoCommit={Boolean(tabSessions[scriptDialog.tabId]?.autoCommit)} onTimeout={setQueryTimeout} onClose={()=>setScriptDialog(null)} onCancel={()=>sendNativeCommand('sql.cancel',{tabId:scriptDialog.tabId})} onReviewSource={()=>reviewPausedScript(scriptDialog.tabId)} onStart={startScript} disabled={!isNativeHost||!tabSessions[scriptDialog.tabId]?.activeConnection||['No connection','Disconnected'].includes(tabSessions[scriptDialog.tabId]?.activeConnection?.id)||tabSessions[scriptDialog.tabId]?.connecting||tabSessions[scriptDialog.tabId]?.executing||tabSessions[scriptDialog.tabId]?.fetchingPage}/></Suspense> }
-    {recovery&&<Suspense fallback={<div role="status">Loading…</div>}><DraftRecoveryDialog snapshot={recovery} onDiscard={()=>{try{localStorage.removeItem('fbsdb.sqlDrafts')}catch{}setRecovery(null)}} onRestore={restoreDrafts}/></Suspense>}
+    {recovery&&<Suspense fallback={<div role="status">Loading…</div>}><DraftRecoveryDialog snapshot={recovery} onDiscard={()=>{try{localStorage.removeItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup))}catch{}setRecovery(null)}} onRestore={restoreDrafts}/></Suspense>}
   </>;
 }

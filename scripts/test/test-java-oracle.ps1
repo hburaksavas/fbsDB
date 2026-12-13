@@ -1,4 +1,11 @@
-param([switch]$Desktop)
+param([switch]$Desktop,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[ValidateRange(0,100)][int]$Samples=0)
+if($Samples){
+    if($RuntimePlan -or $ExportPicker -or $WindowTransfer){throw 'Collect performance samples separately.'}
+    $Desktop=$true
+}
+if($WindowTransfer -and $ExportPicker){throw 'Run the transfer and export fixtures separately.'}
+if($WindowTransfer -or $ExportPicker){$Desktop=$true}
+if($RuntimePlan -and ($WindowTransfer -or $ExportPicker)){throw 'Run cursor plan checks separately from transfer and export fixtures.'}
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $testUser = 'FBSJ_' + [Guid]::NewGuid().ToString('N').Substring(0,16).ToUpperInvariant()
@@ -23,6 +30,15 @@ try {
         $initialSettings=@{fbsdbSettingsVersion=2;lastWorkspace=$fileDirectory;recentWorkspaces=@($fileDirectory);workspaceCatalog=@(@{id="fixture-workspace";path=$fileDirectory;name="UI fixture";description="";pinned=$false})} | ConvertTo-Json -Depth 8
         [IO.File]::WriteAllText($env:FBSDB_JAVA_SETTINGS_PATH,$initialSettings)
     }
+    $planGrants = if($RuntimePlan) {
+        ('session','sql','sql_plan','sql_plan_statistics_all' | ForEach-Object { 'grant select on sys.v_$' + $_ + " to $testUser;" }) -join [Environment]::NewLine
+        "create table $testUser.FBSJ_PARENT (id number primary key, note varchar2(40));"
+        "create table $testUser.FBSJ_CHILD (pid number, constraint FBSJ_FK foreign key(pid) references $testUser.FBSJ_PARENT(id));"
+        "insert into $testUser.FBSJ_PARENT values(7,'fixture');"
+        "insert into $testUser.FBSJ_CHILD values(7);"
+        "commit;"
+    }
+    $planGrants=$planGrants -join [Environment]::NewLine
     $setup = @"
 whenever sqlerror exit failure
 set echo off feedback off verify off
@@ -34,7 +50,8 @@ end;
 /
 alter session set container = FREEPDB1;
 create user $testUser identified by "$testPassword" default tablespace USERS quota 16M on USERS;
-grant create session, create table, create procedure, create type, create trigger to $testUser;
+grant create session, create table, create sequence, create procedure, create type, create trigger, debug connect session to $testUser;
+$planGrants
 create table $testUser.FBSJ_UI (n number);
 create procedure $testUser.FBSJ_TEST_P(p_n in number) as
 begin
@@ -77,11 +94,35 @@ exit
         $listener.Stop()
         $jarPath = Join-Path $repo 'build/libs/fbsdb.jar'
         $profilePath = Join-Path $runDirectory 'webview2'
-        $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList @(
+        $arguments = @(
             ('"-Dorg.eclipse.swt.browser.EdgeDataDir=' + $profilePath + '"'),
             ('-Dorg.eclipse.swt.browser.EdgeArgs=--remote-debugging-port=' + $debugPort),
-            '-jar', ('"' + $jarPath + '"')) -WindowStyle Hidden -PassThru
-        & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory
+            '-jar', ('"' + $jarPath + '"'))
+        if($WindowTransfer){$arguments+='--two-windows'}
+        if($Samples) {
+            $measurements=@()
+            $javaPath=(Get-Command java).Source
+            for($i=1;$i -le $Samples;$i++){
+                $start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $desktopProcess=Start-Process -FilePath $javaPath -ArgumentList $arguments -WindowStyle Hidden -PassThru
+                $sample=& node tests/java-performance.mjs "http://127.0.0.1:$debugPort" $start
+                if($LASTEXITCODE -ne 0){throw "Measurement failed at launch $i."}
+                $measurements+=($sample | ConvertFrom-Json)
+                Write-Host "Launch $i $sample"
+                if(!$desktopProcess.WaitForExit(10000)){throw 'Performance fixture did not exit.'}
+            }
+            $p95=@{}
+            foreach($metric in 'editorMs','connectAndSelectMs','schemaMs'){
+                $p95[$metric]=@($measurements.$metric | Sort-Object)[[Math]::Ceiling($Samples*0.95)-1]
+            }
+            $report=@{samples=$measurements;p95=$p95;processors=[Environment]::ProcessorCount;cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name);os=[Environment]::OSVersion.VersionString;network='localhost';profile='First launch fresh, subsequent launches reuse WebView2 data';sha256=(Get-FileHash $jarPath).Hash}
+            $path=Join-Path $runDirectory 'performance.json'
+            [IO.File]::WriteAllText($path,($report | ConvertTo-Json -Depth 5))
+            Write-Host "Performance report $path"
+        } else {
+            $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
+            & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory $WindowTransfer.IsPresent $desktopProcess.Id $ExportPicker.IsPresent $RuntimePlan.IsPresent
+        }
     } else {
         & .\gradlew.bat oracleSmoke
     }

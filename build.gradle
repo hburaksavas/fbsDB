@@ -33,6 +33,7 @@ tasks.named('processResources') {
     dependsOn 'buildFrontend'
     from('dist/client') { into 'web' }
     from('contracts/native-bridge.json')
+    from('src/themePalettes.json')
 }
 tasks.named('jar') {
     preserveFileTimestamps = false
@@ -104,6 +105,7 @@ tasks.register('workspaceConcurrencyChecks', JavaExec) {
 }
 check.dependsOn workspaceConcurrencyChecks
 tasks.register('workspaceDialogChecks', JavaExec) {
+    timeout = java.time.Duration.ofSeconds(60)
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
     javaLauncher = javaToolchains.launcherFor(java.toolchain)

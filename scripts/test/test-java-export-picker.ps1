@@ -14,7 +14,8 @@ try {
     $arguments=@(('"-Dorg.eclipse.swt.browser.EdgeDataDir='+$profile+'"'),('-Dorg.eclipse.swt.browser.EdgeArgs=--remote-debugging-port='+$port),'-jar',('"'+$jar+'"'))
     $visibility=if($Manual){'Normal'}else{'Hidden'}
     $process=Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle $visibility -PassThru
-    & node tests/java-export-picker.mjs "http://127.0.0.1:$port" $directory
+    $driver=if($Manual){'manual'}else{$process.Id}
+    & node tests/java-export-picker.mjs "http://127.0.0.1:$port" $directory $driver
     if($LASTEXITCODE -ne 0){throw 'Native export picker fixture failed.'}
     Write-Output ('Native export report: '+(Join-Path $directory 'report.json'))
 } finally {

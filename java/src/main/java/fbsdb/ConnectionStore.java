@@ -21,7 +21,7 @@ final class ConnectionStore {
         this(defaultPath(),System.getenv("FBSDB_JAVA_SETTINGS_PATH")==null?Path.of(System.getenv().getOrDefault("LOCALAPPDATA",System.getProperty("user.home")),"fbsDB","settings.json"):null);
     }
     ConnectionStore(Path path) { this(path,null); }
-    private ConnectionStore(Path path,Path legacy) {
+    ConnectionStore(Path path,Path legacy) {
         this.path=path.toAbsolutePath().normalize();this.legacy=legacy;gate=LOCKS.computeIfAbsent(this.path,p->new Object());
         credentials=new Credentials(this.path.getParent().resolve("credentials"));
     }
@@ -168,6 +168,8 @@ final class ConnectionStore {
         if(saved!=null&&(user.isEmpty()||user.equalsIgnoreCase(saved[0]))){user=saved[0];password=saved[1];}
         if(user.isBlank()||password.isEmpty())throw new IllegalArgumentException("Enter an Oracle username and password.");
         var props=new Properties();props.setProperty("user",user);props.setProperty("password",password);props.setProperty("oracle.net.CONNECT_TIMEOUT","10000");props.setProperty("oracle.jdbc.ReadTimeout","120000");
+        // Dictionary and transaction probes would otherwise close a streaming LONG before the grid reads it.
+        props.setProperty(oracle.jdbc.OracleConnection.CONNECTION_PROPERTY_USE_FETCH_SIZE_WITH_LONG_COLUMN,"true");
         Connection db=DriverManager.getConnection("jdbc:oracle:thin:@"+text(profile,"descriptor",""),props);
         try {db.setAutoCommit(false);Nls.read(db).entrySet().forEach(e->initial.add(e.getKey(),e.getValue()));Nls.apply(db,profile.getAsJsonObject("nls"));return db;}
         catch(Exception e){db.close();throw e;}
