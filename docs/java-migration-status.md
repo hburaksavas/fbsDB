@@ -111,8 +111,8 @@ The Gradle build and full live Oracle suite passed. ResultKeysLiveChecks verifie
 
 ## Current artifact and commands
 
-- JAR: `build/libs/fbsdb.jar` — 19,946,006 bytes.
-- SHA256: `d24059b71b497e16c8e54a3aa4286ef411fdd9a52efa5238bc291bf8ba8b2159`.
+- JAR: `build/libs/fbsdb.jar` — 20,008,229 bytes.
+- SHA256: `38fe30db4ac4daab18e68726152849cac115ff789b6bcc5e0963f26289b4b845`.
 - The initial performance sample used the earlier fd5965f build. The follow-up accepts Windows short paths without following junctions and skips unnecessary source metadata for function-only projections.
 - Checksum file: `build/libs/fbsdb.jar.sha256`.
 - Build: `./gradlew.bat build`.

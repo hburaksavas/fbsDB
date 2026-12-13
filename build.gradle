@@ -34,6 +34,7 @@ tasks.named('processResources') {
     from('dist/client') { into 'web' }
     from('contracts/native-bridge.json')
     from('src/themePalettes.json')
+    from('native/FbsDb/Assets/AppIcon.ico')
 }
 tasks.named('jar') {
     preserveFileTimestamps = false

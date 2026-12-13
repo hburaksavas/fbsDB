@@ -10,6 +10,7 @@ import org.eclipse.swt.browser.Browser;
 import org.eclipse.swt.browser.LocationEvent;
 import org.eclipse.swt.browser.LocationListener;
 import org.eclipse.swt.layout.FillLayout;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 
@@ -239,8 +240,32 @@ final class WindowsDesktop {
         display.asyncExec(()->{try{var dialog=new org.eclipse.swt.widgets.FileDialog(owner,save?SWT.SAVE:SWT.OPEN);dialog.setText(title);dialog.setFilterExtensions(extensions);if(name!=null)dialog.setFileName(name);if(save)dialog.setOverwrite(true);String file=dialog.open();result.complete(file==null?null:Path.of(file));}catch(Exception e){result.completeExceptionally(e);}});
         return result.get();
     }
+    private static void setWindowIcons(Shell shell) {
+        // AppIcon.ico stores PNG frames. SWT's ICO decoder expects bitmap frames.
+        try (var stream = WindowsDesktop.class.getResourceAsStream("/AppIcon.ico")) {
+            if (stream == null) return;
+            byte[] bytes = stream.readAllBytes();
+            var directory = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            int count = Short.toUnsignedInt(directory.getShort(4));
+            var icons = new Image[count];
+            shell.addDisposeListener(event -> {
+                for (Image icon : icons) if (icon != null) icon.dispose();
+            });
+            for (int i = 0; i < count; i++) {
+                int entry = 6 + i * 16;
+                int length = directory.getInt(entry + 8);
+                int offset = directory.getInt(entry + 12);
+                icons[i] = new Image(shell.getDisplay(), new java.io.ByteArrayInputStream(bytes, offset, length));
+            }
+            shell.setImages(icons);
+        } catch (java.io.IOException | RuntimeException error) {
+            System.err.println("Cannot load fbsDB window icons: " + error.getMessage());
+        }
+    }
+
     private static Window createWindow(Display display,URI url,String id,String label,java.util.function.Consumer<String> release) {
         Shell shell = new Shell(display);
+        setWindowIcons(shell);
         shell.setText(id.equals("main")?"fbsDB":"fbsDB — "+label);
         shell.setLayout(new FillLayout());
         shell.setSize(1440, 960);
