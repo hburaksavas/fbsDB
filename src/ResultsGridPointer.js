@@ -120,6 +120,7 @@ export function startColumnDrag(ctx, event, index) {
     dragColumn, reorderColumn, setDropColumn, suppressColumnClick
   } = ctx;
     if(event.button!==0)return;
+    dragColumn.current?.cancel?.();
     const drag={index,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,active:false,target:null};dragColumn.current=drag;
     const move=moveEvent=>{
       if(moveEvent.pointerId!==drag.pointerId)return;
@@ -129,13 +130,37 @@ export function startColumnDrag(ctx, event, index) {
       const target=document.elementFromPoint(moveEvent.clientX,moveEvent.clientY)?.closest("th[data-column-index]");
       drag.target=target?Number(target.dataset.columnIndex):null;setDropColumn(drag.target);
     };
-    const finish=finishEvent=>{
-      if(finishEvent.pointerId!==drag.pointerId)return;
-      document.removeEventListener("pointermove",move);document.removeEventListener("pointerup",finish);document.removeEventListener("pointercancel",finish);document.body.classList.remove("column-reordering");
-      if(drag.active){suppressColumnClick.current=true;if(drag.target!=null)reorderColumn(drag.index,drag.target,finishEvent.clientX);setTimeout(()=>{suppressColumnClick.current=false},0)}
-      dragColumn.current=null;setDropColumn(null);
-    };
-    document.addEventListener("pointermove",move);document.addEventListener("pointerup",finish);document.addEventListener("pointercancel",finish);
+    function cancel(e) {
+      if(e?.pointerId != null && e.pointerId !== drag.pointerId) return;
+      document.removeEventListener("pointermove",move);
+      document.removeEventListener("pointerup",finish);
+      document.removeEventListener("pointercancel",cancel);
+      document.removeEventListener("keydown",escape,true);
+      window.removeEventListener("blur",cancel);
+      window.removeEventListener("resize",cancel);
+      document.body.classList.remove("column-reordering");
+      dragColumn.current=null;
+      setDropColumn(null);
+    }
+    function escape(e) {
+      if(e.key==="Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancel(); }
+    }
+    function finish(e) {
+      if(e.pointerId!==drag.pointerId)return;
+      if(drag.active) move(e);
+      cancel();
+      if(!drag.active)return;
+      suppressColumnClick.current=true;
+      setTimeout(()=>{suppressColumnClick.current=false},0);
+      if(drag.target!=null)reorderColumn(drag.index,drag.target,e.clientX);
+    }
+    drag.cancel=cancel;
+    document.addEventListener("pointermove",move);
+    document.addEventListener("pointerup",finish);
+    document.addEventListener("pointercancel",cancel);
+    document.addEventListener("keydown",escape,true);
+    window.addEventListener("blur",cancel);
+    window.addEventListener("resize",cancel);
   }
 
 export function reorderColumn(ctx, source, target, x) {

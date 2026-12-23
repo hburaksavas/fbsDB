@@ -1,4 +1,4 @@
-param([int]$DesktopDebugPort = 9348, [switch]$SkipBuild, [switch]$LoadTest, [switch]$ProjectRulesTest, [switch]$DragTest, [switch]$OracleFlowTest, [string]$OracleProfile = 'FBSDB_LOCAL')
+param([int]$DesktopDebugPort = 9348, [switch]$SkipBuild, [switch]$LoadTest, [switch]$ResultLayoutTest, [switch]$ProjectRulesTest, [switch]$DragTest, [switch]$OracleFlowTest, [string]$OracleProfile = 'FBSDB_LOCAL')
 $ErrorActionPreference = 'Stop'
 $regressionRepo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $regressionRoot = Join-Path $regressionRepo ('.artifacts\desktop-regression\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -51,7 +51,9 @@ try {
         [Environment]::SetEnvironmentVariable($regressionKey, $regressionEnvironment[$regressionKey], 'Process')
     }
     $regressionProcess = Start-Process -FilePath (Join-Path $regressionApp 'FbsDb.exe') -WorkingDirectory $regressionApp -WindowStyle Hidden -PassThru
-    if ($OracleFlowTest) {
+    if ($ResultLayoutTest) {
+        node tests/result-layout-native.mjs "http://127.0.0.1:$DesktopDebugPort" $regressionRoot
+    } elseif ($OracleFlowTest) {
         node tests/oracle-flow-native.mjs "http://127.0.0.1:$DesktopDebugPort" $regressionRoot $oracleRelayPort $oracleTargetPort
     } elseif ($DragTest) {
         node tests/drag-to-sql-native.mjs "http://127.0.0.1:$DesktopDebugPort" $regressionRoot
@@ -69,11 +71,11 @@ try {
         node tests/desktop-regression-native.mjs "http://127.0.0.1:$DesktopDebugPort" $regressionRoot
     }
     if ($LASTEXITCODE -ne 0) { throw "Desktop test failed. Artifacts: $regressionRoot" }
-    if (-not $LoadTest -and -not $ProjectRulesTest -and -not $DragTest -and -not $OracleFlowTest) {
+    if (-not $ResultLayoutTest -and -not $LoadTest -and -not $ProjectRulesTest -and -not $DragTest -and -not $OracleFlowTest) {
         node tests/review-improvements-native.mjs "http://127.0.0.1:$DesktopDebugPort" $regressionRoot
         if ($LASTEXITCODE -ne 0) { throw "Review improvement UI tests failed. Artifacts: $regressionRoot" }
     }
-    $regressionReportName = if ($ProjectRulesTest) { 'project-rules-report.json' } elseif ($DragTest) { 'drag-to-sql-report.json' } elseif ($OracleFlowTest) { 'oracle-flow-report.json' } else { 'report.json' }
+    $regressionReportName = if ($ResultLayoutTest) { 'result-layout-report.json' } elseif ($ProjectRulesTest) { 'project-rules-report.json' } elseif ($DragTest) { 'drag-to-sql-report.json' } elseif ($OracleFlowTest) { 'oracle-flow-report.json' } else { 'report.json' }
     Write-Output "Desktop test report: $(Join-Path $regressionRoot $regressionReportName)"
 } finally {
     foreach ($regressionKey in $regressionPreviousEnvironment.Keys) {

@@ -51,6 +51,7 @@ class ApplicationErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, details) {
+    document.getElementById('startup')?.remove();
     console.error("fbsDB application render failed", error, details.componentStack);
     reportUiError("render", error, details.componentStack);
   }

@@ -5,9 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0c1118" />
     <meta name="description" content="fbsDB — a focused Oracle SQL workspace." />
+    <link rel="icon" href="/native/FbsDb/Assets/AppIcon.ico" />
     <title>fbsDB · Oracle SQL Workspace</title>
   </head>
   <body>
+    <div id="startup" role="status">
+      <img src="/native/FbsDb/Assets/AppIcon.png" width="80" height="80" alt="" />
+      <strong>fbsDB</strong>
+      <span>Loading SQL workspace…</span>
+    </div>
+    <style>
+      #startup { position: fixed; inset: 0; z-index: 100000; display: grid; place-content: center; justify-items: center; gap: 10px; background: var(--bg, #0c1118); color: var(--foreground, #edf3fa); font: 14px "Segoe UI", sans-serif; }
+      #startup strong { font-size: 30px; }
+    </style>
+    <script>
+      setTimeout(() => document.getElementById('startup')?.remove(), 10000);
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

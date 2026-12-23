@@ -18,7 +18,8 @@
     "clean:test-output": "node scripts/test/clean-test-output.mjs",
     "typecheck:domain": "tsc -p tsconfig.domain.json",
     "check:names": "node scripts/check/check-names.mjs",
-    "test:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-release.ps1"
+    "test:release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-release.ps1",
+    "test:ui": "node tests/result-layout.ui.mjs"
   },
   "dependencies": {
     "@fontsource/dm-mono": "5.3.0",
@@ -32,6 +33,7 @@
     "vite": "6.4.2"
   },
   "devDependencies": {
+    "playwright": "1.66.1",
     "typescript": "^7.0.2"
   }
 }

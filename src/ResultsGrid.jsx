@@ -186,7 +186,7 @@ export const ResultsGrid = memo(function ResultsGrid({ rows: sourceRows, textFil
   const [dropRow, setDropRow] = useState(null);
 
   const dragColumn = useRef(null), suppressColumnClick=useRef(false), selectionDragCleanup = useRef(null);
-  useEffect(() => () => selectionDragCleanup.current?.(), []);
+  useEffect(() => () => { selectionDragCleanup.current?.(); dragColumn.current?.cancel?.(); }, []);
   useEffect(() => {
     const dismiss = event => { if (event.key !== "Escape") return; const open = document.querySelector(".result-column-menu")?.parentElement; if (open?.open) { open.open = false; event.preventDefault(); event.stopPropagation(); } };
     document.addEventListener("keydown", dismiss, true); return () => document.removeEventListener("keydown", dismiss, true);
@@ -311,7 +311,7 @@ export const ResultsGrid = memo(function ResultsGrid({ rows: sourceRows, textFil
   }
   function resize(event, i) {
     event.preventDefault(); event.stopPropagation(); const element = event.currentTarget, start = event.clientX, width = sizes[i] || autoWidths[i]; element.setPointerCapture(event.pointerId);
-    element.onpointermove = e => setSizes(previous => ({ ...previous, [i]: Math.max(70, Math.min(1200, width + e.clientX - start)) }));
+    element.onpointermove = e => setSizes(previous => ({ ...previous, [i]: Math.max(70, Math.min(1200, width + (e.clientX - start) / (element.currentCSSZoom || 1))) }));
     element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; element.onpointerup = null; element.onpointercancel = null; };
   }
   function fit(i,titleOnly=false) {

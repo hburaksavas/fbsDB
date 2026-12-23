@@ -268,8 +268,11 @@ final class WindowsDesktop {
         setWindowIcons(shell);
         shell.setText(id.equals("main")?"fbsDB":"fbsDB — "+label);
         shell.setLayout(new FillLayout());
-        shell.setSize(1440, 960);
-        shell.setMinimumSize(900, 600);
+        var area = shell.getMonitor().getClientArea();
+        int width = Math.min(1440, area.width);
+        int height = Math.min(960, area.height);
+        shell.setMinimumSize(Math.min(900, width), Math.min(600, height));
+        shell.setBounds(area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height);
         Browser browser;
         try {
             browser = new Browser(shell, SWT.EDGE);
@@ -333,7 +336,7 @@ final class WindowsDesktop {
                     @Override public void run() {
                         if (shell.isDisposed()) return;
                         try {
-                            ready[0] = hostReady.getAsBoolean() && Boolean.TRUE.equals(browser.evaluate("return !!(window.fbsdbJavaHost && document.querySelector('.monaco-editor textarea'));"));
+                            ready[0] = hostReady.getAsBoolean() && Boolean.TRUE.equals(browser.evaluate("return !!(window.fbsdbJavaHost && !document.getElementById('startup') && document.querySelector('.monaco-editor textarea'));"));
                         } catch (org.eclipse.swt.SWTException ignored) { }
                         if (ready[0] || System.nanoTime() >= deadline) {
                             if (ready[0]) System.out.println("DESKTOP_SMOKE_OK: SWT/WebView2, Java bridge and Monaco mounted");

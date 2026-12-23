@@ -13,7 +13,7 @@ export function useInspectorWidth() {
   const onPointerDown=event=>{
     if(locked||event.button!==0)return;event.preventDefault();event.stopPropagation();cleanupRef.current?.();
     const panel=event.currentTarget.closest('.result-inspector, .object-definition-view'),start=event.clientX;let next=width,frame=null;
-    const move=event=>{next=clamp(width+start-event.clientX);if(frame===null)frame=requestAnimationFrame(()=>{frame=null;panel?.style.setProperty('--inspector-width',`${next}px`)})};
+    const move=event=>{next=clamp(width+(start-event.clientX)/(panel?.currentCSSZoom||1));if(frame===null)frame=requestAnimationFrame(()=>{frame=null;panel?.style.setProperty('--inspector-width',`${next}px`)})};
     const cleanup=()=>{if(frame!==null)cancelAnimationFrame(frame);document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',finish);document.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',escape,true);window.removeEventListener('blur',cancel);cleanupRef.current=null;};
     const cancel=()=>{cleanup();panel?.style.setProperty('--inspector-width',`${width}px`)};
     const escape=event=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();cancel()}};
