@@ -25,6 +25,7 @@ Hosted runs never open the desktop window or connect to Oracle. Run these on Win
 | `npm run test:desktop` | Interface suites against the packaged JAR with simulated Oracle replies |
 | `scripts/test/test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle. `-RuntimePlan` adds executed plans, profiler and debugger |
 | `scripts/test/test-java-oracle.ps1 -WindowTransfer` | Moving tabs with open transactions between windows |
+| `scripts/test/test-java-oracle.ps1 -DatabaseTools` | Database tools and import. `-Desktop` runs them through the interface, including the script of a schema comparison |
 | `scripts/test/test-java-oracle.ps1 -Flow` | Editing, debugging, transactions and a connection lost during Commit and Rollback, through the interface |
 | `scripts/test/test-java-desktop-restart.ps1` | Closing and reopening the app with an unsaved draft. `-MultiWindowCrash` kills its own test process instead |
 | `scripts/test/test-java-windows.ps1` | Two windows and their closing order |

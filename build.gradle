@@ -130,6 +130,13 @@ tasks.register('sourceScriptChecks', JavaExec) {
     mainClass = 'fbsdb.SourceScriptChecks'
 }
 check.dependsOn sourceScriptChecks
+tasks.register('importChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    mainClass = 'fbsdb.ImportChecks'
+}
+check.dependsOn importChecks
 tasks.register('oracleSmoke', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath

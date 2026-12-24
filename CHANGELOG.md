@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Database** menu, also in Ctrl+P as `Database: …`. Its tools read through a session of their own, apart from the tab's transaction: sessions and locks (with ending a session or cancelling its statement after a confirmation), top SQL with its text and plan, invalid objects and recompiling, search in PL/SQL, views, object and column names, scheduler jobs, storage and statistics.
+- **Compare schemas** lists the differences between two schemas, also across two connections, and opens a script for the ones you choose. The script is a draft; statements that drop something are commented out.
+- **Schema diagram** draws tables and foreign keys, whole or around one table, and saves as SVG.
+- **Write DDL files** writes one file per object into a new folder.
+- **Import CSV or Excel** previews the file, matches its columns with a table and loads the rows into the open transaction. Rows that cannot be loaded are listed with their line. A `CREATE TABLE` draft can be made from the file.
+- **Chart the result** (bars, lines, area, points) and **Compare with another result** by key columns, in the result toolbar's overflow menu.
+- The editor points out UPDATE and DELETE without WHERE, `WHEN OTHERS THEN NULL`, `NOT IN` with a subquery, `LIKE '%…'`, comma joins without a condition and local variables that are never used.
+
+### Changed
+
+- The execution plan shows access and filter predicates, estimated time, temporary space and partitions, notes on costly steps, Oracle's own plan text and the changes since the previous plan of the tab. MERGE can be explained.
+
+### Fixed
+
+- The object window's errors, members and parameters are filled again; they were empty since the move to Java. Column defaults and table statistics are shown too.
+- A statement that runs longer than two minutes no longer loses its connection. The connection now waits as long as the statement timeout allows.
+- The top of tall dialogs is no longer hidden behind the menu bar.
+
 ## 0.5.0 - 2026-12-24
 
 Runs on Windows x64 with 64-bit Java 21 and Microsoft Edge WebView2 Runtime: `java -jar fbsdb.jar`. Settings, connections and saved passwords of 0.4.x stay.

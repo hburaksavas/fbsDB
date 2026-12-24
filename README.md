@@ -52,6 +52,7 @@ The Java app reads the saved connection definitions of the .NET app on first use
 - Rows are fetched in pages from the original cursor. Loaded rows can be sorted, filtered, grouped, pivoted, searched and formatted without running SQL again.
 - The toolbar shows nine actions by default; the rest are in its overflow menu and in the palette with a `Result: ` prefix.
 - Column headers offer copy, format, sort/filter, width, pin/move/hide, statistics and SQL drafts.
+- A result can be charted, or compared with a pinned result by its key columns.
 - Export to formats including CSV, JSON, SQL INSERT and XLSX, with streaming for large CSV exports.
 - CLOB, NCLOB and BLOB values up to 16,384 characters or bytes arrive with the row. Larger ones arrive as a preview and are loaded on demand from the opened cell; Export always writes whole values.
 
@@ -61,6 +62,12 @@ The Java app reads the saved connection definitions of the .NET app on first use
 - Change cells directly in the table (double-click, Enter, F2 or typing). Empty text stores NULL.
 - Four buttons: **Apply**, **Discard**, new row and delete row. Apply sends every change in one batch; if a statement fails the whole batch is rolled back and the edits stay in the grid.
 - Apply never commits. The tab's Commit and Rollback finish the work.
+
+### Database tools
+
+- The **Database** menu holds sessions and locks, top SQL, invalid objects, a search through the data dictionary, scheduler jobs, storage, schema comparison, a schema diagram and DDL files. They use a session of their own. Sessions and top SQL need `SELECT_CATALOG_ROLE`; ending a session needs `ALTER SYSTEM`.
+- Only recompiling, cancelling a statement and ending a session act directly, each after a confirmation. Everything else that would change the database opens as a draft.
+- **Import CSV or Excel** loads a file into a table inside the tab's open transaction and waits for Commit or Rollback.
 
 ### Workspace
 
@@ -120,6 +127,7 @@ java -jar build/libs/fbsdb.jar
 | `npm run test:load` | Load scenarios without a database; see [load testing](docs/load-testing.md) |
 | `.\scripts\test\test-java-oracle.ps1` | Live Oracle services |
 | `.\scripts\test\test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle |
+| `.\scripts\test\test-java-oracle.ps1 -DatabaseTools` | The database tools and the import against live Oracle; with `-Desktop` through the interface |
 | `.\scripts\test\test-java-oracle.ps1 -Flow` | Editing, debugging, transactions and lost connections through the interface against live Oracle |
 
 The desktop tests open real windows for a few minutes; leave them alone while they run. The Oracle scripts use local SQL*Plus SYSDBA access to create a temporary schema in `FREEPDB1` and drop it afterwards. Reports go to `.artifacts/`.

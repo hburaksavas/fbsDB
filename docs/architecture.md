@@ -74,6 +74,10 @@ Executed SQL, bind values and credentials are never passed to the log. **Open lo
 
 `BrowserSession` belongs to one window. It validates every command, routes file commands to `SourceFiles`, workspace commands to `Workspace`, connection definitions to `ConnectionStore` and window commands to `WindowsDesktop`. Everything else goes to the `SqlTab` of the sending tab, which owns that tab's connection, transaction, cursors and running statement. Commands of one tab run one at a time; cancel commands skip that queue.
 
+`DatabaseTools` answers the `db.*` commands of a tab through a second connection, opened on first use and closed with the dialog. `BrowserSession` handles them before the tab's queue, so a running statement does not hold them up. `SchemaSnapshot` reads a schema's structure once for the comparison and the diagram; `src/schemaCompare.js` and `src/schemaDiagram.js` do the rest without Oracle. `TableImport` is the exception: it uses the tab's own connection, because the rows belong to its transaction. It works after a savepoint, never commits, and `ImportFile` reads CSV and XLSX row by row.
+
+`SqlTab.patient` raises the socket limit to the statement timeout plus 30 seconds while a statement runs, and restores it afterwards.
+
 Moving a tab hands its `SqlTab` to the other window's session after the target accepts the documents. Reads the editor starts by itself are waited for; any other running operation refuses the move.
 
 ## Bridge contract
