@@ -91,7 +91,6 @@
 .desktop-shell[data-theme="dark"] .query-history-item pre,
 .desktop-shell[data-theme="dark"] .snippet-preview pre { background: var(--input); color: var(--text); border-color: var(--line); }
 .desktop-shell[data-theme="dark"] .workspace-search-input,
-.desktop-shell[data-theme="dark"] .connection-group-control select,
 .desktop-shell[data-theme="dark"] .group-filter select,
 .desktop-shell[data-theme="dark"] .new-group-form input,
 .desktop-shell[data-theme="dark"] .profile-fields input,
@@ -111,16 +110,6 @@
   background: var(--info-bg);
   color: var(--info);
   border-color: var(--info-border);
-}
-.desktop-shell[data-theme="dark"] .result-settings-window {
-  --settings-surface: var(--surface-raised);
-  --settings-sidebar: var(--surface-raised);
-  --settings-content: var(--surface-raised);
-  --settings-border: var(--line);
-  --settings-text: var(--foreground);
-  --settings-muted: var(--muted);
-  --settings-input: var(--input);
-  --settings-hover: var(--hover-bg);
 }
 .desktop-shell[data-theme="dark"] .dock-workbench {
   --dock-bg: var(--surface-raised);
@@ -292,7 +281,6 @@
 
 /* Explorer filters, query history, and workspace search are modal surfaces too. */
 .desktop-shell[data-theme="light"] .explorer-tabs button,
-.desktop-shell[data-theme="light"] .connection-group-control > span,
 .desktop-shell[data-theme="light"] .group-filter > span,
 .desktop-shell[data-theme="light"] .query-history-meta,
 .desktop-shell[data-theme="light"] .query-history-meta time,
@@ -303,7 +291,6 @@
 .desktop-shell[data-theme="light"] .workspace-search-result code { color: var(--muted); }
 .desktop-shell[data-theme="light"] .explorer-tabs button:hover { color: var(--text); }
 .desktop-shell[data-theme="light"] .explorer-tabs button.active { background: var(--selection-bg); color: var(--accent-text); }
-.desktop-shell[data-theme="light"] .connection-group-control select,
 .desktop-shell[data-theme="light"] .group-filter select,
 .desktop-shell[data-theme="light"] .new-group-form input,
 .desktop-shell[data-theme="light"] .workspace-search-input { background: var(--input); color: var(--text); border-color: var(--line); }
@@ -486,7 +473,6 @@
 .desktop-shell[data-theme] .panel-resizer:focus-visible,
 .desktop-shell[data-theme] .panel-resizer:active { background: var(--accent); }
 .desktop-shell[data-theme] .editor-status > span:first-child,
-.desktop-shell[data-theme] .editor-status .session-profile,
 .desktop-shell[data-theme] .editor-status .editor-position,
 .desktop-shell[data-theme] .editor-status svg,
 .desktop-shell[data-theme] .result-tabs button,
@@ -555,15 +541,15 @@
 .desktop-shell[data-theme] .file-connection-button:hover,
 .desktop-shell[data-theme] .file-connection-button.bound,
 .desktop-shell[data-theme] .format-sql-button:hover {
-  color: var(--accent-text) !important;
-  background: color-mix(in srgb, var(--accent) 11%, var(--panel)) !important;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 11%, var(--panel));
 }
 
 /* Focus and selection colors must change with the active theme. */
 .desktop-shell[data-theme] :is(button, input, select, textarea):focus-visible {
   outline-color: var(--accent);
 }
-.desktop-shell[data-theme] .profile-fields :is(input, select, textarea):focus, .desktop-shell[data-theme] .auth-fields input:focus, .desktop-shell[data-theme] .bind-row :is(input, select):focus, .desktop-shell[data-theme] .snippet-form-panel :is(input, textarea):focus, .desktop-shell[data-theme] .connection-group-control select:focus, .desktop-shell[data-theme] .group-filter select:focus, .desktop-shell[data-theme] .new-group-form input:focus {
+.desktop-shell[data-theme] .profile-fields :is(input, select, textarea):focus, .desktop-shell[data-theme] .auth-fields input:focus, .desktop-shell[data-theme] .bind-row :is(input, select):focus, .desktop-shell[data-theme] .snippet-form-panel :is(input, textarea):focus, .desktop-shell[data-theme] .group-filter select:focus, .desktop-shell[data-theme] .new-group-form input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
 }
@@ -601,10 +587,6 @@
 .desktop-shell[data-theme] .oracle-object-row:focus-visible,
 .desktop-shell[data-theme] .oracle-object-row:focus {
   outline-color: var(--accent);
-}
-.desktop-shell[data-theme="light"] .column-sort-trigger.active,
-.desktop-shell[data-theme="light"] .result-grid th .result-column-select-button.active svg {
-  color: var(--accent-text);
 }
 
 /* SQL snippets and query history keep their list, selection, and status chrome in the active palette. */

@@ -30,11 +30,9 @@
 .connection-editor-groups .connection-tag-option{display:flex;flex-direction:row;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--foreground);font-size:10px}
 .desktop-shell[data-theme] .connection-tag-option:has(input:checked){border-color:var(--accent-border);background:var(--selection-bg);color:var(--selection-text)}
 .connection-editor-groups input[type="checkbox"]{height:14px;width:14px;flex:0 0 14px;margin:0;padding:0}
-.connection-library-edit,.connection-unsaved,.connection-library-confirm{display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised);flex-shrink:0;color:var(--foreground);font-size:11px}
+.connection-library-edit{display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface-raised);flex-shrink:0;color:var(--foreground);font-size:11px}
 .connection-library-edit label,.connection-folder-editor label,.connection-live-placement label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--muted)}
-.connection-library-edit input,.connection-library-edit select,.connection-folder-editor select,.connection-live-placement select{padding:6px 8px;min-height:28px;max-width:100%}
-.connection-unsaved{align-items:center;border-color:var(--warning-border);background:var(--warning-bg)}.connection-unsaved>span{flex:1;color:var(--warning)}
-.connection-library-confirm p{width:100%;line-height:1.5;margin:0}.connection-folder-editor,.connection-manager-empty,.connection-live-placement{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px;color:var(--foreground)}
+.connection-library-edit input,.connection-library-edit select,.connection-folder-editor select,.connection-live-placement select{padding:6px 8px;min-height:28px;max-width:100%}.connection-folder-editor,.connection-manager-empty,.connection-live-placement{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px;color:var(--foreground)}
 .connection-folder-editor h3,.connection-manager-empty h3{margin:0;font-size:14px}.connection-folder-editor p,.connection-manager-empty p,.connection-live-placement p{color:var(--muted);font-size:11px;line-height:1.6;margin:0}
 .connection-live-placement{border-bottom:1px solid var(--line)}.connection-live-placement .connection-tag-option{display:flex;flex-direction:row;align-items:center}
 .connection-manager-hint{color:var(--muted);font-size:11px;line-height:1.5;padding:10px;margin:0}

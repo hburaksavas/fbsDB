@@ -18,7 +18,7 @@
 .editor-overflow-menu label{padding:8px;display:grid;gap:8px}
 .editor-overflow-menu select{color:inherit;background:var(--surface);border:1px solid var(--line);padding:6px}
 @container sql-workspace (max-width:620px){.editor-status>span:not(.editor-position):not(.execution-target-status){display:none}}
-@container sql-workspace (max-width:360px){.connection-control-mark{display:none}.connection-control-copy{max-width:150px}.connection-control-environment{max-width:38px}.commandbar{gap:4px!important}.editor-status .execution-target-status{max-width:130px}}
+@container sql-workspace (max-width:360px){.connection-control-mark{display:none}.connection-control-copy{max-width:150px}.connection-control-environment{max-width:38px}.desktop-shell .commandbar{gap:4px}.editor-status .execution-target-status{max-width:130px}}
 .ide-search-kinds{display:flex;gap:6px;padding:8px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
 .ide-search-kinds button{padding:6px 8px;font:inherit;font-size:11px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:4px}
 .ide-search-kinds button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
@@ -34,7 +34,6 @@
 .actionable-state>span{white-space:pre-wrap;max-height:180px;overflow:auto}
 .actionable-state.output-empty{align-items:center;justify-content:center}
 .result-scope{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:10px;max-height:110px;overflow:auto;flex:none}
-.result-scope-label{color:var(--muted);margin-right:4px}
 .scope-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 6px;min-height:24px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit}
 .scope-chip>span:first-child{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scope-chip.server-scope{border-color:var(--accent);color:var(--accent-text)}
@@ -46,7 +45,7 @@
 .ide-search-group{padding:8px 12px 4px;font-size:10px;font-weight:600;color:var(--muted);border-top:1px solid var(--line)}
 
 /* FI-000: left-aligned editor toolbar; overflow and maximize sit together at the far right. */
-.commandbar{justify-content:flex-start;flex-wrap:nowrap!important;overflow:hidden}.commandbar .command-left{flex:0 1 auto;flex-wrap:nowrap!important;min-width:0}.commandbar .command-end{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none}
+.editor-workspace>.commandbar{justify-content:flex-start;flex-wrap:nowrap;overflow:hidden}.commandbar .command-left{flex:0 1 auto;min-width:0}.editor-workspace>.commandbar .command-left{flex-wrap:nowrap}.commandbar .command-end{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none}
 /* FI-106: a window opened by moving a tab is a lightweight SQL window. */
 .desktop-shell[data-window=secondary] .activity-rail{display:none}
 .app-status .footer-window{flex-shrink:0;white-space:nowrap;padding:0 8px;margin-left:8px;border-left:1px solid var(--line);color:var(--muted)}
