@@ -115,13 +115,15 @@ final class SchemaSnapshot {
     }
     private JsonArray sources()throws SQLException {
         var items=new JsonArray();var text=new StringBuilder();String[] current={null,null};int[] lines={0};
-        Runnable finish=()->{if(current[0]!=null)items.add(object("name",current[0],"type",current[1],"lines",lines[0],"hash",hash(normalize(text.toString(),owner))));text.setLength(0);lines[0]=0;};
+        Runnable finish=()->{if(current[0]!=null)items.add(object("name",current[0],"type",current[1],"lines",lines[0],"hash",hash(normalize(HEADER.matcher(text).replaceFirst(""),owner))));text.setLength(0);lines[0]=0;};
         each("SELECT name,type,text FROM all_source WHERE owner=? AND type IN ('PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TRIGGER','TYPE','TYPE BODY') ORDER BY type,name,line",r->{
             if(!r.getString(1).equals(current[0])||!r.getString(2).equals(current[1])){finish.run();current[0]=r.getString(1);current[1]=r.getString(2);}
             text.append(Objects.toString(r.getString(3),""));lines[0]++;
         });
         finish.run();return items;
     }
+    // Type and name are compared on their own; how the first line spells them says nothing about the code.
+    private static final Pattern HEADER=Pattern.compile("^\\s*(?:(?:NON)?EDITIONABLE\\s+)?(?:PACKAGE\\s+BODY|TYPE\\s+BODY|PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\\s+(?:(?:\"[^\"]+\"|[\\p{L}][\\p{L}\\p{N}_$#]*)\\s*\\.\\s*)?(?:\"[^\"]+\"|[\\p{L}][\\p{L}\\p{N}_$#]*)\\s*",Pattern.CASE_INSENSITIVE);
     /** Two schemas hold the same source even when one was created with its schema name in front of the object name. */
     static String normalize(String source,String owner) {
         String text=source.replace("\r\n","\n").replaceAll("[ \\t]+(?=\\n|$)","").strip();

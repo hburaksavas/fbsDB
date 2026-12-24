@@ -22,9 +22,9 @@ test('hidden result actions are listed as overflow actions',()=>{
  const result=resultToolbarLayout(groups,99,['pin']);
  assert.ok(!result.visibleIds.has('pin'));assert.deepEqual(result.overflow.map(item=>item[0]),['pin']);
 });
-test('out of the box the result toolbar shows nine actions and keeps the other ten one step away',()=>{
+test('out of the box the result toolbar shows nine actions and keeps the other twelve one step away',()=>{
  const hidden=new Set(defaultToolbarPrefs.result),shown=resultToolItems.filter(item=>!hidden.has(item.id)).map(item=>item.id);
  assert.deepEqual(shown,['view','edit','filter','sort','find','copy','load','export','clear']);
- assert.equal(defaultHiddenResultTools.length,10);assert.deepEqual(normalizeToolbarPrefs(defaultToolbarPrefs).result,[...defaultHiddenResultTools]);
+ assert.equal(defaultHiddenResultTools.length,12);assert.deepEqual(normalizeToolbarPrefs(defaultToolbarPrefs).result,[...defaultHiddenResultTools]);
  assert.deepEqual(normalizeToolbarPrefs({result:[]}).result,[],'a user who brought every action back keeps them');
 });

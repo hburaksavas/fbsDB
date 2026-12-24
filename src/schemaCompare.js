@@ -135,7 +135,7 @@ export function syncScript(items,source,target,sourceTexts=new Map()) {
       code.push(`${sourceCreate(text,item.kind,target.owner,item.name)}\n/`);
       if(mentions(text,source.owner,target.owner))notes.push(`${item.kind} ${item.name} names the schema ${source.owner} in its text; check it.`);
     }
-    if(item.kind==='VIEW'&&mentions(wanted.text,source.owner,target.owner))notes.push(`VIEW ${item.name} names the schema ${source.owner} in its text; check it.`);
+    if(item.kind==='VIEW'&&mentions(` AS ${wanted.text}`,source.owner,target.owner))notes.push(`VIEW ${item.name} names the schema ${source.owner} in its text; check it.`);
   }
   const section=(title,statements)=>statements.length?`-- ${title}\n${statements.join('\n\n')}\n`:'';
   return [`-- Changes ${target.owner} to match ${source.owner}.\n-- Draft: nothing has been executed. Read it before you run it.`,
@@ -143,7 +143,7 @@ export function syncScript(items,source,target,sourceTexts=new Map()) {
     section('Sequences, tables and columns',early),section('Constraints, indexes and synonyms',main),section('Foreign keys',late),section('Views and PL/SQL',code),
     risky.length?`-- Only in ${target.owner}. Remove the comment marks to drop them; dropped data cannot be restored by this script.\n${risky.map(comment).join('\n')}\n`:''].filter(Boolean).join('\n\n');
 }
-function mentions(text,owner,target){return owner!==target&&new RegExp(`(?<![\\w$#"])"?${owner.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}"?\\s*\\.`,'i').test(text.slice(text.search(/\s(?:IS|AS|RETURN|BEFORE|AFTER|\()/i)))}
+function mentions(text,owner,target){return owner!==target&&new RegExp(`(?<![\\w$#"])"?${owner.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}"?\\s*\\.`,'i').test(text.slice(Math.max(0,text.search(/\s(?:IS|AS|RETURN|BEFORE|AFTER|\()/i))))}
 // ALL_SOURCE keeps the text from the type name on. The object name gets the target schema in front, replacing any earlier one.
 export function sourceCreate(text,kind,owner,name) {
   const part='(?:"[^"]+"|[\\p{L}][\\p{L}\\p{N}_$#]*)',head=new RegExp(`^\\s*(?:(?:NON)?EDITIONABLE\\s+)?${kind.replace(' ','\\s+')}\\s+(?:${part}\\s*\\.\\s*)?${part}`,'iu');

@@ -2,7 +2,7 @@ import {registerResultActions} from './resultActionBridge.js';
 import { resultToolbarLayout } from './resultToolbarLayout';
 import {useContext,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ToolbarPrefsContext} from './toolbarPrefs';
-import {Pencil,Captions,Filter,ArrowDownUp,Search,ClipboardCopy,Bookmark,Download,FileOutput,FileCode2,Pin,Database,Activity,Command,Navigation,ListTree,Highlighter,LayoutGrid,RotateCcw,TableConfig,Ellipsis} from 'lucide-react';
+import {Pencil,Captions,Filter,ArrowDownUp,Search,ClipboardCopy,Bookmark,Download,FileOutput,FileCode2,Pin,Database,Activity,Command,Navigation,ListTree,Highlighter,LayoutGrid,RotateCcw,TableConfig,Ellipsis,ChartColumn,GitCompare} from 'lucide-react';
 import {AppearancePopover} from './AppearancePopover';
 import {CalculatedColumnsPopover} from './CalculatedColumnsPopover';
 import {ResultActionPopover} from './ResultActionPopover';
@@ -26,7 +26,7 @@ export function ResultToolbar({onAction,onCommand,hasData=false,hasExecution=fal
  const groups=[
   [['view',LayoutGrid,'Table view options',!hasData],['edit',Pencil,'Edit rows of this result',!editAvailable,editing],['descriptions',Captions,'Show descriptions beside key values',!editAvailable,descriptionsOpen],['pivot',TableConfig,'Pivot options',!hasData,pivotPanelOpen||Boolean(options.pivot)],['filter',Filter,'Filters',!hasData,Boolean(options.filters?.length)],['sort',ArrowDownUp,'Sorting',!hasData,Boolean(options.sorts?.length)]],
   [['find',Search,'Find in results',!hasData],['navigation',Navigation,'Navigate to row or column',!hasData],['copy',ClipboardCopy,'Copy selection formats',!hasSelection],['marks',Bookmark,'Marks',!hasData,options.markedOnly],['highlights',Highlighter,'Highlights',!hasData,Boolean(options.rules?.length||options.highlightedOnly)]],
-  [['load',Download,'Load result rows',!hasMore||busy],['export',FileOutput,'Export results',!hasData||columns.every((_,index)=>(columnLayout.hidden||[]).includes(index))],['sql',FileCode2,'SQL generation',!hasData||viewKind!=='source'],['pin',Pin,'Pin result',!hasData],['memory',Database,'Result memory',!memoryItems.length],['explain',Activity,'Generate execution plan',busy],['commands',Command,'Result commands',!hasData],['clear',RotateCcw,'Reset result view',!hasData]]
+  [['load',Download,'Load result rows',!hasMore||busy],['export',FileOutput,'Export results',!hasData||columns.every((_,index)=>(columnLayout.hidden||[]).includes(index))],['sql',FileCode2,'SQL generation',!hasData||viewKind!=='source'],['pin',Pin,'Pin result',!hasData],['memory',Database,'Result memory',!memoryItems.length],['explain',Activity,'Generate execution plan',busy],['chart',ChartColumn,'Chart the result',!loadedRows.length||!hasData],['compare',GitCompare,'Compare with another result',!hasData||memoryItems.filter(item=>!item.result.released&&item.result.columns?.length).length<2],['commands',Command,'Result commands',!hasData],['clear',RotateCcw,'Reset result view',!hasData]]
  ];
  const {visibleIds,overflow:overflowActions}=resultToolbarLayout(groups,capacity,useContext(ToolbarPrefsContext).result),hasOverflow=overflowActions.length>0;
  const invokeRef=useRef(null),groupsRef=useRef(groups);groupsRef.current=groups;

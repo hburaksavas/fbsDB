@@ -1,4 +1,4 @@
-.connection-library{width:min(1180px,calc(100vw - 40px));height:min(820px,calc(100vh - 36px));max-height:calc(100vh - 36px)}
+.connection-library{width:min(1180px,calc(100vw - 40px));height:min(820px,calc(100vh - 80px));max-height:calc(100vh - 80px)}
 .connection-library-toolbar{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px;border-block:1px solid var(--line);background:var(--chrome);flex-shrink:0}
 .connection-library-toolbar>button{white-space:nowrap}.connection-library-toolbar .explorer-search{flex:1;min-width:180px;margin:0}
 .connection-library-body{display:grid;grid-template-columns:210px minmax(200px,280px) minmax(300px,1fr);flex:1;min-height:0;overflow:hidden}

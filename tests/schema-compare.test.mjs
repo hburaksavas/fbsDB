@@ -38,6 +38,7 @@ test('PL/SQL is created in the target schema and names of the source schema are 
   assert.equal(sourceCreate('PACKAGE BODY hr . "Pay" AS\nEND;\n','PACKAGE BODY','B','Pay'),'CREATE OR REPLACE PACKAGE BODY "B"."Pay" AS\nEND;');
   assert.equal(sourceCreate('trigger t before insert on x begin null; end;','TRIGGER','B','T'),'CREATE OR REPLACE TRIGGER "B"."T" before insert on x begin null; end;');
   const a=schema('HR',{sources:[{name:'P',type:'PROCEDURE',hash:'1'},{name:'Q',type:'PROCEDURE',hash:'2'}]}),b=schema('B'),sql=syncScript(compareSchemas(a,b),a,b,new Map([['PROCEDURE\nP','PROCEDURE hr.p IS BEGIN hr.run; END;']]));
+  const v=schema('HR',{views:[{name:'V',text:'SELECT a FROM hr.t',hash:'1',columns:['A']}]});assert.match(syncScript(compareSchemas(v,b),v,b),/VIEW V names the schema HR/);
   assert.match(sql,/CREATE OR REPLACE PROCEDURE "B"\."P" IS BEGIN hr\.run; END;\n\//);assert.match(sql,/PROCEDURE P names the schema HR/);assert.match(sql,/source of PROCEDURE Q could not be read/);
 });
 test('column definitions keep defaults, null handling and virtual expressions',()=>{

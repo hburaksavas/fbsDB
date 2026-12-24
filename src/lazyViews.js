@@ -3,6 +3,10 @@ import { lazy } from "react";
 
 export const DatabaseToolsDialog = lazy(() => import('./DatabaseToolsDialog.jsx').then(module => ({ default: module.DatabaseToolsDialog })));
 
+export const ResultChartDialog = lazy(() => import('./ResultChartDialog.jsx').then(module => ({ default: module.ResultChartDialog })));
+
+export const ResultCompareDialog = lazy(() => import('./ResultCompareDialog.jsx').then(module => ({ default: module.ResultCompareDialog })));
+
 export const ImportDialog = lazy(() => import('./ImportDialog.jsx').then(module => ({ default: module.ImportDialog })));
 
 export const CallHierarchyDialog = lazy(() => import('./CallHierarchyDialog.jsx').then(module => ({ default: module.CallHierarchyDialog })));

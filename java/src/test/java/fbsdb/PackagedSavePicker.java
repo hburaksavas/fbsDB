@@ -34,7 +34,7 @@ public final class PackagedSavePicker {
         HWND picker=find(pid,null,w->kind(w).equals("#32770")&&text(w).equals(title));
         HWND input=find(pid,picker,w->kind(w).equalsIgnoreCase("Edit")&&api.IsWindowEnabled(w)&&text(w).equals(suggestion));
         boolean cancel=args[3].equals("cancel");
-        if(!cancel&&Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new AssertionError("Expected a new file");
+        if(args[3].equals("save")&&Files.exists(target,LinkOption.NOFOLLOW_LINKS))throw new AssertionError("Expected a new file");
         fill(input,target.toString());
         api.PostMessage(picker,0x111,new WPARAM(cancel?2:1),new LPARAM(0));
     }

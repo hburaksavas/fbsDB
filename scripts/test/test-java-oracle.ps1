@@ -6,7 +6,7 @@ if($Samples){
 if($WindowTransfer -and $ExportPicker){throw 'Run the transfer and export fixtures separately.'}
 if($Flow -and ($WindowTransfer -or $ExportPicker -or $RuntimePlan -or $Samples)){throw 'Run the interface flow separately.'}
 if($WindowTransfer -or $ExportPicker -or $Flow){$Desktop=$true}
-if($DatabaseTools -and ($Desktop -or $RuntimePlan)){throw 'Run the database tools checks separately.'}
+if($DatabaseTools -and ($WindowTransfer -or $ExportPicker -or $Flow -or $RuntimePlan -or $Samples)){throw 'Run the database tools checks separately.'}
 if($RuntimePlan -and ($WindowTransfer -or $ExportPicker)){throw 'Run cursor plan checks separately from transfer and export fixtures.'}
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -48,6 +48,29 @@ try {
     # The monitor checks look at and end only sessions of this temporary user.
     if($DatabaseTools){
         $planGrants="grant select_catalog_role, alter system, create view, create job to $testUser;"
+        if($Desktop){
+            # A second schema holds the structure that the comparison brings the first one to. Nobody can log on to it.
+            $planGrants+=@"
+
+create user ${testUser}_B no authentication quota 1M on USERS;
+create table ${testUser}_B.BOSS (id number constraint BOSS_PK primary key, title varchar2(30 char) not null);
+create table ${testUser}_B.STAFF (id number constraint STAFF_PK primary key, name varchar2(60 char) not null, salary number(10,2) default 0, hired date, boss_id number constraint STAFF_BOSS_FK references ${testUser}_B.BOSS(id) on delete set null, constraint STAFF_PAY check (salary >= 0));
+create index ${testUser}_B.STAFF_HIRE on ${testUser}_B.STAFF (upper(name), hired desc);
+comment on column ${testUser}_B.STAFF.name is 'The person''s name';
+alter session set current_schema=${testUser}_B;
+create view STAFF_V as select id, name from STAFF;
+alter session set current_schema=SYS;
+create sequence ${testUser}_B.STAFF_S increment by 5 cache 40;
+create procedure ${testUser}_B.HIRE(p_id in number) as begin dbms_output.put_line(p_id); end;
+/
+grant select on ${testUser}_B.BOSS to $testUser;
+grant select on ${testUser}_B.STAFF to $testUser;
+grant select on ${testUser}_B.STAFF_V to $testUser;
+grant select on ${testUser}_B.STAFF_S to $testUser;
+grant execute on ${testUser}_B.HIRE to $testUser;
+create table $testUser.STAFF (id number, name varchar2(20 char), salary number(10,2));
+"@
+        }
         $env:FBSDB_TEST_MONITOR='true';$env:FBSDB_TEST_TOOLS_ONLY='true'
     }
     $planGrants=$planGrants -join [Environment]::NewLine
@@ -136,6 +159,9 @@ exit
             $arguments[1]='"'+$arguments[1]+' --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion"'
             $desktopProcess = Start-Process -FilePath (Get-Command javaw).Source -ArgumentList $arguments -PassThru
             & node tests/oracle-flow-native.mjs "http://127.0.0.1:$debugPort" $runDirectory $relayPort 1521
+        } elseif($DatabaseTools) {
+            $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
+            & node tests/database-tools-native.mjs "http://127.0.0.1:$debugPort" $runDirectory $desktopProcess.Id
         } else {
             $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
             & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory $WindowTransfer.IsPresent $desktopProcess.Id $ExportPicker.IsPresent $RuntimePlan.IsPresent
@@ -157,6 +183,12 @@ set echo off feedback off
 alter session set container = FREEPDB1;
 begin
   execute immediate 'drop user $testUser cascade';
+exception when others then
+  if sqlcode != -1918 then raise; end if;
+end;
+/
+begin
+  execute immediate 'drop user ${testUser}_B cascade';
 exception when others then
   if sqlcode != -1918 then raise; end if;
 end;

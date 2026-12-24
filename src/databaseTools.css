@@ -1,4 +1,4 @@
-.database-tools{width:min(1280px,calc(100vw - 32px));height:min(860px,calc(100vh - 32px));max-height:none}
+.database-tools{width:min(1280px,calc(100vw - 32px));height:min(860px,calc(100vh - 80px));max-height:none}
 .database-tools-body{display:flex;flex:1;min-height:0}
 .database-tools-body>nav{display:flex;flex-direction:column;gap:2px;flex:0 0 184px;padding:12px 8px;overflow:auto;border-right:1px solid var(--line)}
 .database-tools-body>nav button{padding:8px 10px;border:0;border-radius:4px;background:transparent;color:var(--foreground);font-size:12px;text-align:left}
@@ -46,7 +46,7 @@
 .schema-diagram text{fill:var(--foreground);font:11px 'DM Mono',monospace}.schema-diagram .diagram-name{font-weight:700;font-size:12px}.schema-diagram .diagram-key{font-weight:700}.schema-diagram .diagram-type{fill:var(--muted)}
 .schema-diagram .diagram-line :is(path,circle){fill:none;stroke:var(--muted);stroke-width:1.2}.schema-diagram .diagram-line.is-near :is(path,circle){stroke:var(--accent);stroke-width:2}.schema-diagram .is-far{opacity:.3}
 @media(max-width:760px){.database-tools-body{flex-direction:column}.database-tools-body>nav{flex:none;flex-direction:row;border-right:0;border-bottom:1px solid var(--line)}.database-tools-body>nav button{white-space:nowrap}.database-detail dl{grid-template-columns:max-content minmax(0,1fr)}}
-.import-dialog{width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+.import-dialog{width:min(1000px,calc(100vw - 32px));max-height:calc(100vh - 80px)}
 .import-body{display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;padding:14px 22px;overflow:auto;font-size:12px}
 .import-body fieldset{display:flex;flex-direction:column;gap:10px;min-width:0;padding:8px 12px 12px;border:1px solid var(--line);border-radius:4px}.import-body legend{padding:0 4px;color:var(--muted);font-size:12px}
 .import-body .database-table{flex:none;max-height:300px}.import-body .import-sample{max-height:200px}.import-body .import-sample th{padding:6px 8px;font-size:11px;white-space:nowrap}.import-body th{padding:6px 8px;color:var(--muted);font-size:11px}

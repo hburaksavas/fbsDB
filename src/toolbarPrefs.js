@@ -5,13 +5,13 @@ import {toolbarItems} from './editorToolbarModel.js';
 export const resultToolItems = [
   ['view', 'Table view options'], ['edit', 'Edit rows of this result'], ['descriptions', 'Show descriptions beside key values'], ['pivot', 'Pivot options'], ['filter', 'Filters'], ['sort', 'Sorting'],
   ['find', 'Find in results'], ['navigation', 'Navigate to row or column'], ['copy', 'Copy selection formats'], ['marks', 'Marks'], ['highlights', 'Highlights'],
-  ['load', 'Load result rows'], ['export', 'Export results'], ['sql', 'SQL generation'], ['pin', 'Pin result'], ['memory', 'Result memory'], ['explain', 'Generate execution plan'], ['commands', 'Result commands'], ['clear', 'Reset result view'],
+  ['load', 'Load result rows'], ['export', 'Export results'], ['sql', 'SQL generation'], ['pin', 'Pin result'], ['memory', 'Result memory'], ['explain', 'Generate execution plan'], ['chart', 'Chart the result'], ['compare', 'Compare with another result'], ['commands', 'Result commands'], ['clear', 'Reset result view'],
 ].map(([id, label]) => ({ id, label, fixed: id === 'view' }));
 
 export const editorToolItems = toolbarItems.map(({ id, label }) => ({ id, label }));
 // Out of the box the result toolbar shows the everyday actions; the others wait in its overflow menu and in the command palette
 // ("Result: ..."). Toolbar settings can bring any of them back.
-export const defaultHiddenResultTools = Object.freeze(['descriptions', 'pivot', 'navigation', 'marks', 'highlights', 'sql', 'pin', 'memory', 'explain', 'commands']);
+export const defaultHiddenResultTools = Object.freeze(['descriptions', 'pivot', 'navigation', 'marks', 'highlights', 'sql', 'pin', 'memory', 'explain', 'chart', 'compare', 'commands']);
 export const defaultToolbarPrefs = Object.freeze({ editor: [], result: defaultHiddenResultTools });
 
 const known = { editor: new Set(editorToolItems.map(item => item.id)), result: new Set(resultToolItems.filter(item => !item.fixed).map(item => item.id)) };

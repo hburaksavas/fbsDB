@@ -1,6 +1,7 @@
 import { lexOracle } from './oracleLexer.js';
 import { parsePlsql } from './plsqlStructure.js';
 import { isPlsqlSource } from './sqlFormatter.js';
+import { inspectOracle } from './oracleInspections.js';
 
 export function oracleDiagnostics(source) {
   const tokens = lexOracle(source), diagnostics = [], stack = [];
@@ -26,5 +27,7 @@ export function oracleDiagnostics(source) {
     // constructs stay unmarked; native compiler diagnostics are authoritative.
     if (!tree.complete && tree.errors.some(message => message === 'Missing END.')) diagnostics.push({ start: source.length, end: source.length, message: 'PL/SQL block is not closed with END.', severity: 'warning', source: 'PL/SQL structure' });
   }
+  // Half-written text would only produce noise.
+  if (!diagnostics.some(item => item.severity === 'error')) diagnostics.push(...inspectOracle(source, tokens));
   return [...new Map(diagnostics.map(item => [item.start + ':' + item.message, item])).values()].slice(0, 100);
 }

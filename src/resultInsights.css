@@ -1,0 +1,24 @@
+/* Chart colours (--chart-1 to --chart-8 in themePalettes.json) are a tested order: neighbours stay apart for colour-blind readers. */
+.result-chart,.result-compare{width:min(1040px,calc(100vw - 32px));max-height:calc(100vh - 80px)}
+.result-chart-body{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;padding:14px 22px;overflow:auto;font-size:12px}
+.result-chart-body p{margin:0;color:var(--muted);line-height:1.5}
+.result-chart-controls,.result-chart-series,.result-chart-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;flex:none}
+.result-chart-body label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.result-chart-body select{height:28px;max-width:300px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--input);color:var(--foreground);font-size:12px}
+.result-chart-body .button-secondary{min-height:28px;padding:0 12px;border:1px solid var(--line);border-radius:4px;font-size:12px}
+.result-chart-legend span{display:flex;align-items:center;gap:6px}
+.result-chart-body i{display:inline-block;flex:none;width:10px;height:10px;border-radius:2px}.result-chart-body i.is-line{width:14px;height:2px;border-radius:0}
+.result-chart-plot{position:relative;flex:none}.result-chart-plot svg{display:block;width:100%;height:auto}
+.result-chart-plot text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.chart-grid{stroke:var(--line);stroke-width:1}.chart-base,.chart-cross{stroke:var(--muted);stroke-width:1}
+.chart-fill{fill:currentColor}.chart-wash{fill:currentColor;fill-opacity:.1}.chart-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.chart-dot{fill:currentColor;stroke:var(--surface);stroke-width:2}
+.result-chart-tip{position:absolute;top:16px;display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface-raised);pointer-events:none;white-space:nowrap}
+.result-chart-tip span{display:flex;align-items:center;gap:6px;color:var(--muted)}.result-chart-tip strong{color:var(--foreground)}
+.result-chart-body summary{cursor:pointer}.result-chart-body .database-table{max-height:min(52vh,460px)}.result-chart-body .database-table th{padding:6px 8px;color:var(--muted);font-size:11px;white-space:nowrap}
+.result-compare tr[data-status=changed]>td:first-child{box-shadow:inset 3px 0 var(--warning)}.result-compare tr[data-status=removed]>td:first-child{box-shadow:inset 3px 0 var(--danger)}.result-compare tr[data-status=added]>td:first-child{box-shadow:inset 3px 0 var(--success)}
+.result-compare td.is-changed{background:color-mix(in srgb,var(--warning) 16%,transparent)}.result-compare ins{font-weight:600;text-decoration:none}.result-compare del{color:var(--muted)}
+.explain-plan-text,.explain-plan-changes{margin:0;font:12px/1.5 'DM Mono',monospace;white-space:pre}
+.explain-plan-changes div{display:grid;grid-template-columns:20px minmax(320px,1fr) 200px;gap:8px}.explain-plan-changes [data-kind=gone]{color:var(--danger)}.explain-plan-changes [data-kind=new]{color:var(--success)}
+.explain-plan-advice{flex:none;max-height:120px;margin:0;padding:8px 16px;overflow:auto;border-bottom:1px solid var(--line);list-style:none;font-size:12px;line-height:1.5}
+.explain-plan-advice button{padding:2px 0;border:0;background:transparent;color:var(--foreground);font-size:12px;text-align:left}.explain-plan-advice button:hover{text-decoration:underline}.explain-plan-advice [data-level=warning] b{color:var(--warning)}.explain-plan-advice b{color:var(--muted)}
+.explain-plan-predicate{padding:10px 0;font-size:11px;overflow-wrap:anywhere}.explain-plan-predicate span{display:block;margin-bottom:4px;color:var(--muted)}

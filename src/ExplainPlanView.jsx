@@ -1,34 +1,8 @@
 import {Feedback} from './Feedback';
 import { useMemo, useState } from "react";
-import { Activity, ChevronDown, ChevronRight, GitBranch, ListTree } from "lucide-react";
-
-function cell(row, columns, field) {
-  const index = columns.findIndex(column => String(column.name).toUpperCase() === field);
-  return index < 0 ? null : row?.[index] ?? null;
-}
-
-function makePlanTree(result) {
-  const columns = result?.columns || [];
-  const nodes = (result?.rows || []).map((row, index) => ({
-    id: cell(row, columns, "ID") ?? index,
-    parentId: cell(row, columns, "PARENT_ID"),
-    operation: String(cell(row, columns, "OPERATION") ?? "Operation").trim(),
-    options: cell(row, columns, "OPTIONS"),
-    object: cell(row, columns, "OBJECT_NAME"),
-    cost: cell(row, columns, "COST"),
-    rows: cell(row, columns, "CARDINALITY"),
-    bytes: cell(row, columns, "BYTES"),
-    children: [],
-  }));
-  const byId = new Map(nodes.map(node => [String(node.id), node]));
-  const roots = [];
-  for (const node of nodes) {
-    const parent = node.parentId == null ? null : byId.get(String(node.parentId));
-    if (parent && parent !== node) parent.children.push(node);
-    else roots.push(node);
-  }
-  return roots;
-}
+import { comparePlans, makePlanTree, planAdvice } from "./explainPlanModel.js";
+import { formatBytes, formatSeconds } from "./databaseToolsModel.js";
+import { Activity, ChevronDown, ChevronRight, FileText, GitBranch, GitCompare, ListTree } from "lucide-react";
 
 function PlanNodeCard({ node, selected, onSelect }) {
   const category = /TABLE ACCESS|INDEX|TABLE FULL|INDEX FAST/i.test(node.operation) ? "source" : /JOIN|HASH|NESTED LOOPS|MERGE JOIN/i.test(node.operation) ? "join" : "result";
@@ -58,9 +32,20 @@ function NestedStep({ node, depth, selectedId, onSelect, ancestors = new Set() }
   </details>;
 }
 
-export function ExplainPlanView({ result, loading = false, error = "", mode = "diagram", onModeChange }) {
+function PlanChanges({ difference }) {
+  if (!difference) return <p role="status">These plans are too large to compare.</p>;
+  return <div className="explain-plan-changes" aria-label="Changes since the previous plan"><p>{difference.same ? "The steps are the same as in the previous plan of this tab." : "Compared with the previous plan of this tab."} Cost {difference.costBefore ?? "—"} → {difference.costAfter ?? "—"}</p>{difference.rows.map((row, index) => <div key={index} data-kind={row.kind}><span>{row.kind === "gone" ? "−" : row.kind === "new" ? "+" : ""}</span><span>{row.text}</span><span>{row.kind === "same" ? row.before === row.after ? `cost ${row.after ?? "—"}` : `cost ${row.before ?? "—"} → ${row.after ?? "—"}` : `cost ${row.before ?? row.after ?? "—"}`}</span></div>)}</div>;
+}
+
+export function ExplainPlanView({ result, loading = false, error = "", mode = "diagram", onModeChange, previous = null }) {
   const roots = useMemo(() => makePlanTree(result), [result]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(null), [copied, setCopied] = useState(false);
+  const advice = useMemo(() => planAdvice(roots), [roots]);
+  const difference = useMemo(() => mode === "changes" && previous ? comparePlans(makePlanTree(previous), roots) : null, [mode, previous, roots]);
+  const text = result?.text?.join("\n") || "";
+  const view = mode === "text" && !text || mode === "changes" && !previous ? "diagram" : mode;
+  const modes = [["diagram", "Diagram", GitBranch], ["nested", "Nested steps", ListTree], ...(text ? [["text", "Oracle text", FileText]] : []), ...(previous ? [["changes", "Changes", GitCompare]] : [])];
+  const copy = async () => { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); };
   const nodes = useMemo(() => {
     const all = [];
     const visit = (node, ancestors = new Set()) => {
@@ -81,15 +66,17 @@ export function ExplainPlanView({ result, loading = false, error = "", mode = "d
 
   return <section className="explain-plan-view" aria-label="Execution plan">
     <header className="explain-plan-toolbar"><div><strong>Execution plan</strong><span>{nodes.length} steps · estimated cost {roots[0]?.cost ?? "—"}</span></div><div className="explain-plan-mode" role="group" aria-label="Execution plan view">
-      <button className={mode === "diagram" ? "active" : ""} onClick={() => onModeChange?.("diagram")} aria-pressed={mode === "diagram"}><GitBranch size={14} /> Diagram</button>
-      <button className={mode === "nested" ? "active" : ""} onClick={() => onModeChange?.("nested")} aria-pressed={mode === "nested"}><ListTree size={14} /> Nested steps</button>
+      {modes.map(([id, label, Icon]) => <button key={id} className={view === id ? "active" : ""} onClick={() => onModeChange?.(id)} aria-pressed={view === id}><Icon size={14} /> {label}</button>)}
+      {text && <button onClick={copy}>{copied ? "Copied" : "Copy"}</button>}
     </div></header>
-    <div className={`explain-plan-workspace ${mode === "diagram" ? "diagram-mode" : "nested-mode"}`}>
+    {advice.length > 0 && <ul className="explain-plan-advice" aria-label="Things to check in this plan">{advice.map((item, index) => <li key={index} data-level={item.level}><button onClick={() => setSelectedId(item.id)}><b>{item.level === "warning" ? "Check" : "Note"} · step {item.id}</b> {item.text}</button></li>)}</ul>}
+    <div className={`explain-plan-workspace ${view === "diagram" ? "diagram-mode" : "nested-mode"}`}>
       <div className="explain-plan-scroll">
-        {mode === "diagram" ? <div className="explain-diagram-canvas">{roots.map(root => <DiagramBranch key={root.id} node={root} selectedId={selected?.id} onSelect={setSelectedId} />)}</div> : <div className="explain-nested-list">{roots.map(root => <NestedStep key={root.id} node={root} depth={0} selectedId={selected?.id} onSelect={setSelectedId} />)}</div>}
+        {view === "text" ? <pre className="explain-plan-text">{text}</pre> : view === "changes" ? <PlanChanges difference={difference} /> : view === "diagram" ? <div className="explain-diagram-canvas">{roots.map(root => <DiagramBranch key={root.id} node={root} selectedId={selected?.id} onSelect={setSelectedId} />)}</div> : <div className="explain-nested-list">{roots.map(root => <NestedStep key={root.id} node={root} depth={0} selectedId={selected?.id} onSelect={setSelectedId} />)}</div>}
       </div>
       <aside className="explain-plan-details"><div className="explain-plan-details-heading"><span>SELECTED STEP</span><b>{selected.operation}</b>{selected.object && <small>{selected.object}</small>}</div>
-        <div className="explain-plan-detail-metrics"><div><span>Options</span><b>{selected.options ?? "—"}</b></div><div><span>Estimated cost</span><b>{selected.cost ?? "—"}</b></div><div><span>Estimated rows</span><b>{selected.rows ?? "—"}</b></div><div><span>Estimated bytes</span><b>{selected.bytes ?? "—"}</b></div></div>
+        <div className="explain-plan-detail-metrics"><div><span>Options</span><b>{selected.options ?? "—"}</b></div><div><span>Estimated cost</span><b>{selected.cost ?? "—"}</b></div><div><span>Estimated rows</span><b>{selected.rows ?? "—"}</b></div><div><span>Estimated size</span><b>{formatBytes(selected.bytes) || "—"}</b></div>{selected.seconds != null && <div><span>Estimated time</span><b>{formatSeconds(selected.seconds)}</b></div>}{selected.ioCost != null && <div><span>I/O cost</span><b>{selected.ioCost}</b></div>}{selected.temp != null && <div><span>Temporary space</span><b>{formatBytes(selected.temp)}</b></div>}{selected.partitionStart != null && <div><span>Partitions</span><b>{selected.partitionStart} – {selected.partitionStop}</b></div>}</div>
+        {selected.access && <div className="explain-plan-predicate"><span>Finds rows by</span><code>{selected.access}</code></div>}{selected.filter && <div className="explain-plan-predicate"><span>Then keeps rows where</span><code>{selected.filter}</code></div>}
       </aside>
     </div>
     <footer className="explain-plan-legend"><span><i className="plan-legend-source" /> Data access</span><span><i className="plan-legend-join" /> Join</span><span><i className="plan-legend-result" /> Result / other</span><small>Estimates from Oracle’s optimizer; actual runtime can differ.</small></footer>

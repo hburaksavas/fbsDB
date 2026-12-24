@@ -76,7 +76,15 @@
       "--icon-key": "var(--warning)",
       "--icon-link": "var(--info)",
       "--icon-folder": "var(--muted)",
-      "--icon-connection": "var(--accent-text)"
+      "--icon-connection": "var(--accent-text)",
+      "--chart-1": "#338ced",
+      "--chart-2": "#e76624",
+      "--chart-3": "#00a888",
+      "--chart-4": "#d28e05",
+      "--chart-5": "#e24d8b",
+      "--chart-6": "#0aac23",
+      "--chart-7": "#9887ef",
+      "--chart-8": "#eb6263"
     },
     "editor": {
       "keyword": "#6bd4c3",
@@ -180,7 +188,15 @@
       "--icon-key": "var(--warning)",
       "--icon-link": "var(--info)",
       "--icon-folder": "var(--warning)",
-      "--icon-connection": "var(--accent-text)"
+      "--icon-connection": "var(--accent-text)",
+      "--chart-1": "#338ced",
+      "--chart-2": "#e76624",
+      "--chart-3": "#00a888",
+      "--chart-4": "#d28e05",
+      "--chart-5": "#e24d8b",
+      "--chart-6": "#0aac23",
+      "--chart-7": "#9887ef",
+      "--chart-8": "#eb6263"
     },
     "editor": {
       "keyword": "#f66a93",
@@ -276,7 +292,15 @@
       "--icon-key": "var(--warning)",
       "--icon-link": "var(--accent-text)",
       "--icon-folder": "var(--warning)",
-      "--icon-connection": "var(--accent-text)"
+      "--icon-connection": "var(--accent-text)",
+      "--chart-1": "#257de0",
+      "--chart-2": "#f47230",
+      "--chart-3": "#00b894",
+      "--chart-4": "#f2a600",
+      "--chart-5": "#ee7fac",
+      "--chart-6": "#008a17",
+      "--chart-7": "#6a4ce2",
+      "--chart-8": "#ec4647"
     },
     "editor": {
       "keyword": "#16776b",

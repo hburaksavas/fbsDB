@@ -98,7 +98,7 @@ export function createQueryExecution(getPorts) {
       if (!statement?.trim()) { p.results.update(owner, 'explainMessage', 'Place the cursor in a SQL statement or select SQL to explain.'); return; }
       set(p, owner, { sqlStage: 'Building execution plan', operationStartedAt: Date.now(), executionKind: 'explain', executing: true, cancelling: false });
       p.operations.lastOwner = owner;
-      p.results.update(owner, 'explainResult', null); p.results.update(owner, 'explainMessage', '');
+      p.results.update(owner, 'previousExplainResult', earlier => p.results.tabs[owner]?.explainResult || earlier || null); p.results.update(owner, 'explainResult', null); p.results.update(owner, 'explainMessage', '');
       p.session.status('Building execution plan…', owner);
       p.operations.owners.set(p.send('sql.explain', { sql: statement, tabId: owner }), owner);
     },
