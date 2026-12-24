@@ -40,6 +40,7 @@ public final class OracleSmoke {
         String user = System.getenv("FBSDB_TEST_USER"), password = System.getenv("FBSDB_TEST_PASSWORD");
         if (user == null || password == null) throw new IllegalArgumentException("Set test credentials.");
         var auth = object("profileId","jdbc","user",user,"password",password);
+        if("true".equals(System.getenv("FBSDB_TEST_TOOLS_ONLY"))){DatabaseToolsLiveChecks.run(host+":"+port+"/"+service,user,password);return;}
         String table = "FBSJ_" + UUID.randomUUID().toString().replace("-","").substring(0,16);
         String oracleVersion;
         String jdbcVersion;
@@ -114,6 +115,7 @@ public final class OracleSmoke {
                 ResultKeysLiveChecks.run(setup);
                 ExportLiveChecks.run(setup,user,password);
                 SourceScriptLiveChecks.run(setup,user,password);
+                if(user.matches("FBSJ_[0-9A-F]{16}"))DatabaseToolsLiveChecks.run(host+":"+port+"/"+service,user,password);
                 System.out.println("Passed Oracle connection, binds, paging, tab isolation, commit, rollback, cancellation and in-flight expiry rollback/cursor cleanup.");
             } finally {
                 browser.close();

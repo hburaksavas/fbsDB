@@ -172,7 +172,11 @@ final class BrowserSession {
                             if (closed) throw new SQLException("The Java host session has closed.");
                             tab = tabs.computeIfAbsent(tabId, ignored -> new SqlTab());
                         }
-                        if (cmd.equals("sql.cancel")) yield tab.cancel();
+                        if (cmd.equals("sql.cancel")) {tab.tableImport.cancel();yield tab.cancel();}
+                        // These read through their own session, so they work while the tab's session is busy or blocked.
+                        if(cmd.startsWith("db."))yield tab.database.dispatch(cmd,payload,publish);
+                        if(cmd.equals("import.cancel")){tab.tableImport.cancel();yield null;}
+                        if(Set.of("import.open","import.preview","import.close").contains(cmd))yield tab.tableImport.prepare(cmd,payload);
                         if(Set.of("debug.continue","debug.stop","debug.values","debug.source").contains(cmd))
                             yield tab.debugger.command(cmd,payload);
                         if(tab.debugger.armed()&&(cmd.startsWith("profile.")||cmd.equals("script.execute")))

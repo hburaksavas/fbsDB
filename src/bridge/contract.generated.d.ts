@@ -770,6 +770,120 @@ export interface CommandPayloads {
   "name": string;
   "unitType": string;
 };
+  "db.close": {
+  "tabId"?: string;
+};
+  "db.cancel": {
+  "tabId"?: string;
+};
+  "db.sessions": {
+  "tabId"?: string;
+};
+  "db.endSession": {
+  "sid": number;
+  "serial": number;
+  "instance": number;
+  "mode": string;
+  "tabId"?: string;
+};
+  "db.topSql": {
+  "order"?: string;
+  "schema"?: string;
+  "text"?: string;
+  "tabId"?: string;
+};
+  "db.sqlDetails": {
+  "sqlId": string;
+  "tabId"?: string;
+};
+  "db.invalid": {
+  "owner"?: string;
+  "tabId"?: string;
+};
+  "db.recompile": {
+  "objects": Array<{
+  "owner": string;
+  "name": string;
+  "type": string;
+}>;
+  "tabId"?: string;
+};
+  "db.search": {
+  "text": string;
+  "owner"?: string;
+  "kinds": Array<string>;
+  "caseSensitive"?: boolean;
+  "wholeWord"?: boolean;
+  "tabId"?: string;
+};
+  "db.jobs": {
+  "owner"?: string;
+  "tabId"?: string;
+};
+  "db.jobRuns": {
+  "owner"?: string;
+  "name": string;
+  "tabId"?: string;
+};
+  "db.storage": {
+  "owner"?: string;
+  "tabId"?: string;
+};
+  "db.snapshot": {
+  "owner"?: string;
+  "tabId"?: string;
+};
+  "db.sources": {
+  "objects": Array<{
+  "owner": string;
+  "name": string;
+  "type": string;
+}>;
+  "tabId"?: string;
+};
+  "db.exportDdl": {
+  "owner"?: string;
+  "types": Array<string>;
+  "tabId"?: string;
+};
+  "import.open": {
+  "tabId"?: string;
+};
+  "import.close": {
+  "tabId"?: string;
+};
+  "import.cancel": {
+  "tabId"?: string;
+};
+  "import.preview": {
+  "options": {
+  "sheet"?: string;
+  "delimiter"?: string;
+  "encoding"?: string;
+  "header"?: boolean;
+};
+  "tabId"?: string;
+};
+  "import.run": {
+  "owner"?: string;
+  "table": string;
+  "options": {
+  "sheet"?: string;
+  "delimiter"?: string;
+  "encoding"?: string;
+  "header"?: boolean;
+};
+  "onError"?: string;
+  "maxErrors"?: number;
+  "columns": Array<{
+  "source": number;
+  "name": string;
+  "format"?: string | null;
+  "decimalComma"?: boolean;
+  "trim"?: boolean;
+}>;
+  "tabId"?: string;
+};
 }
 export interface ReplyMessages {
   "analysis.state": { type: "analysis.state" } & {
@@ -1104,6 +1218,7 @@ export interface ReplyMessages {
   "profileId"?: JsonValue;
   "resultId"?: string | null;
   "hasMore"?: boolean;
+  "text"?: Array<string>;
 };
   "sql.page": { type: "sql.page" } & {
   "requestId"?: string | null;
@@ -1649,6 +1764,101 @@ export interface ReplyMessages {
   "name": string;
   "unitType": string;
   "text": string;
+};
+  "db.result": { type: "db.result" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "command"?: string;
+  "error"?: string | null;
+  "cancelled"?: boolean;
+  "message"?: string;
+  "sessions"?: Array<JsonValue>;
+  "locks"?: Array<JsonValue>;
+  "lockError"?: string | null;
+  "own"?: Array<string>;
+  "production"?: boolean;
+  "statements"?: Array<JsonValue>;
+  "sqlId"?: string;
+  "sql"?: string;
+  "plan"?: Array<string>;
+  "planError"?: string | null;
+  "objects"?: Array<JsonValue>;
+  "compiled"?: number;
+  "total"?: number;
+  "failed"?: Array<JsonValue>;
+  "matches"?: Array<JsonValue>;
+  "truncated"?: boolean;
+  "jobs"?: Array<JsonValue>;
+  "name"?: string;
+  "runs"?: Array<JsonValue>;
+  "owner"?: string;
+  "segments"?: Array<JsonValue>;
+  "segmentError"?: string | null;
+  "tables"?: Array<JsonValue>;
+  "tablespaces"?: Array<JsonValue>;
+  "tablespaceError"?: string | null;
+  "recycled"?: Array<JsonValue>;
+  "unusable"?: Array<JsonValue>;
+  "views"?: Array<JsonValue>;
+  "sequences"?: Array<JsonValue>;
+  "synonyms"?: Array<JsonValue>;
+  "sources"?: Array<JsonValue>;
+  "folder"?: string;
+  "written"?: number;
+};
+  "db.progress": { type: "db.progress" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "command"?: string;
+  "done"?: number;
+  "total"?: number;
+  "message"?: string;
+};
+  "import.preview": { type: "import.preview" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "cancelled"?: boolean;
+  "error"?: string | null;
+  "fileName"?: string;
+  "bytes"?: number;
+  "format"?: string;
+  "sheets"?: Array<string>;
+  "sheet"?: string | null;
+  "delimiter"?: string | null;
+  "encoding"?: string | null;
+  "header"?: boolean;
+  "columns"?: Array<JsonValue>;
+  "rows"?: Array<JsonValue>;
+  "sampled"?: number;
+  "more"?: boolean;
+};
+  "import.progress": { type: "import.progress" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "read"?: number;
+  "inserted"?: number;
+  "failed"?: number;
+};
+  "import.completed": { type: "import.completed" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "inserted"?: number;
+  "read"?: number;
+  "failed"?: number;
+  "errors"?: Array<{
+  "line": number;
+  "message": string;
+}>;
+  "error"?: string | null;
+  "rowsLeft"?: boolean;
+  "elapsedMs"?: number;
+  "transactionPending"?: boolean;
+  "connected"?: boolean;
 };
 }
 export type NativeCommandName = keyof CommandPayloads;

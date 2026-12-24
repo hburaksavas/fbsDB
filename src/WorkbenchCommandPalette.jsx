@@ -7,11 +7,13 @@ import { paletteEditorCommand } from './editorCommands.js';
 import { activeGridActions } from './gridActionBridge';
 import { activeResultActions } from './resultActionBridge.js';
 import { relatedFileProposals } from './contextualFiles';
+import { databaseTools } from "./databaseToolList.js";
 import { prepareSelection } from "./subqueryTrial.js";
 import { isNativeHost, sendNativeCommand } from "./nativeBridge";
 
 export function renderCommandPalette(ctx) {
   const {
+    setDatabaseTool, setImportTarget,
     activeEditorTab, activeSource, activeTabReadonly, applyProjectRunDefaults, beginReadOnlyAnalysis, cancelQuery, cancelling, choosePaletteItem,
     completionObjects, connecting, dbConnections, documentOutline, documents, editorCommandRunners, editorCommandState, editorRef, executing,
     fetchingPage, filePath, finishTransaction, formatterRef, layout, moveTabsToWindow, navigateBookmark, navigateEdit, newProjectSqlFile,
@@ -77,6 +79,8 @@ export function renderCommandPalette(ctx) {
         {id:'lastExecution',label:'Return to latest executed SQL',detail:resolveSetting(settings,'editor.shortcuts').value.lastExecution,run:returnToExecution},
         {id:'layoutLock',label:layout.locked?'Unlock panel layout':'Lock panel layout',run:()=>updateLayout(current=>({...current,locked:!current.locked}))},
         {id:'structure',label:'Show file structure panel',run:()=>{setFilePanelView('structure');showDockPanel('files')}},
+        ...databaseTools.map(tool=>({id:'database.'+tool.id,label:'Database: '+tool.label,disabled:!isNativeHost||!sessionConnected,run:()=>setDatabaseTool({tool:tool.id})})),
+        {id:'database.import',label:'Database: Import CSV or Excel into a table',disabled:!isNativeHost||!sessionConnected||executing||fetchingPage,run:()=>setImportTarget({})},
         ...activeGridActions(),
         ...activeResultActions(),
         {id:'resetLayout',label:'Reset panel layout',detail:'Restores the default panel arrangement',run:resetPanelLayout},

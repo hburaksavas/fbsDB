@@ -12,10 +12,18 @@ import { trialRowLimit } from "./subqueryTrial.js";
 import { loadBindLookups, lookupParameters, lookupRowLimit, saveBindLookup } from "./bindLookup.js";
 import { InlineBindStore } from "./inlineBinds.js";
 import { isNativeHost, sendNativeCommand } from "./nativeBridge";
-import { BindLookupDialog, CompareDialog, ConnectionDiagnosticsDialog, DraftRecoveryDialog, EvaluateDialog, RelatedFileCreateDialog, RunConsoleDialog, SessionInspectorDialog, SqlScriptDialog, WorkspaceDevelopmentDialog, WorkspaceManager } from './lazyViews.js';
+import { BindLookupDialog, CompareDialog, ConnectionDiagnosticsDialog, DatabaseToolsDialog, DraftRecoveryDialog, EvaluateDialog, ImportDialog, RelatedFileCreateDialog, RunConsoleDialog, SessionInspectorDialog, SqlScriptDialog, WorkspaceDevelopmentDialog, WorkspaceManager } from './lazyViews.js';
+
+// The schemas a tab has loaded, its own first.
+function schemaOwners(session) {
+  const own=session?.schemaOwner||'',names=new Set((session?.schemaObjects||[]).map(item=>item.owner).filter(name=>name&&name!=='PUBLIC'));names.delete(own);
+  return [...(own?[own]:[]),...[...names].sort()];
+}
+const isConnected=session=>Boolean(session?.activeConnection&&!session.connectionLost&&!['No connection','Disconnected'].includes(session.activeConnection.id));
 
 export function renderToolDialogs(ctx) {
   const {
+    databaseTool, importTarget, openObjectSqlDraft, setDatabaseTool, setImportTarget, tabs,
     activeConnection, activeTabId, activeTabReadonly, applyWorkspaceReplace, bindStoreVersion, compareSources, completionMetadataRef,
     connectionDiagnostics, documents, editorRef, editorThemeName, executing, fetchingPage, filePath, inlineBindStoreRef, lookupPicker,
     metadataOriginTabId, monaco, newSqlFileNow, openWorkset, openWorkspaceFile, previewWorkspaceReplace, queryResult, queryTimeout, quickEval,
@@ -27,7 +35,11 @@ export function renderToolDialogs(ctx) {
     tabSessions, transactionPending, visibleConnection, worksetSnapshot, workspace, workspaceDev, workspaceDevMode, workspaceDevRequestsRef,
     workspaceDevelopmentCommand, workspaceReplaceScope
   } = ctx;
+  const originSession=tabSessions[metadataOriginTabId]||tabSession,originOwners=schemaOwners(originSession);
+  const openDraft=(sqlText,name,tabId=metadataOriginTabId)=>{setDatabaseTool(null);setImportTarget(null);openObjectSqlDraft(sqlText,{name},tabSessions[tabId]?.activeConnection?.id||null)};
   return <>
+    {databaseTool&&<Suspense fallback={<div role="status">Loading…</div>}><DatabaseToolsDialog initial={databaseTool} tabId={metadataOriginTabId} connectionName={originSession.activeConnection?.name||''} production={originSession.activeConnection?.environment==='PROD'} owner={originSession.schemaOwner||''} owners={originOwners} tabs={tabs.filter(tab=>isConnected(tabSessions[tab.id])).map(tab=>({id:tab.id,label:`${tabSessions[tab.id].activeConnection.name} · ${tab.name}`,owner:tabSessions[tab.id].schemaOwner||'',owners:schemaOwners(tabSessions[tab.id])}))} onDraft={openDraft} onClose={()=>setDatabaseTool(null)}/></Suspense>}
+    {importTarget&&<Suspense fallback={<div role="status">Loading…</div>}><ImportDialog initial={importTarget} tabId={metadataOriginTabId} owner={originSession.schemaOwner||''} owners={originOwners} tables={(originSession.schemaObjects||[]).filter(item=>item.type==='TABLE')} production={originSession.activeConnection?.environment==='PROD'} autoCommit={Boolean(originSession.autoCommit)} onDraft={openDraft} onClose={()=>setImportTarget(null)}/></Suspense>}
     {showOpenWorkspace&&<WorkspaceOpenPopup workspace={workspace} onClose={()=>setShowOpenWorkspace(false)}/>}
     {showWorksets&&workspace.root&&<WorkspaceWorksets root={workspace.root} getSnapshot={worksetSnapshot} onOpened={openWorkset} onClose={()=>setShowWorksets(false)}/>}
     {showWorkspaceManager&&<Suspense fallback={<div role="status">Loading…</div>}><WorkspaceManager workspace={workspace} onClose={()=>setShowWorkspaceManager(false)}/></Suspense>}

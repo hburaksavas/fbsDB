@@ -34,6 +34,8 @@ export function subscribeWorkbenchMessages(ctx) {
       if (message?.type?.startsWith("window.")) { windowMessageRef.current?.(message); return; }
       // FI-007: the debugger hook handles its own replies and events.
       if (message?.type?.startsWith("debug.")) return;
+      // The database tools read through their own session and handle their own replies.
+      if (message?.type?.startsWith("db.")) return;
       const owner = message?.tabId || operations.owners.get(message?.requestId) || documents.activeId;
       const operation=operations.running.get(owner);
       if(typeof message.connected==='boolean')updateTabSession('connectionLost',!message.connected,owner);
@@ -42,7 +44,8 @@ export function subscribeWorkbenchMessages(ctx) {
       try {
       if(typeof message?.autoCommit==='boolean')updateTabSession('autoCommit',message.autoCommit,owner);
       // Grid Apply and its undo change the session's transaction outside any query result; Commit and Rollback depend on this state.
-      if(['sql.dmlApplied','sql.gridBatchRolledBack'].includes(message?.type)&&typeof message.transactionPending==='boolean')setTransactionPending(message.transactionPending,owner);
+      if(['sql.dmlApplied','sql.gridBatchRolledBack','import.completed'].includes(message?.type)&&typeof message.transactionPending==='boolean')setTransactionPending(message.transactionPending,owner);
+      if(message?.type?.startsWith('import.'))return;
       if(message?.type==='transaction.autoCommit'){updateTabSession('autoCommitPending',false,owner);return;}
       if(['workspace.git','workspace.gitDiff','workspace.gitStage','workspace.gitUnstage','workspace.gitCommit','workspace.replacePreview','workspace.replaceApply'].includes(message?.type)) {
         if(workspaceDevRequestsRef.current.get(message.type)!==message.requestId)return;

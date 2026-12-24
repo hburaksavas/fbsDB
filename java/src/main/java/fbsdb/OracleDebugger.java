@@ -22,6 +22,13 @@ final class OracleDebugger {
     private JsonArray points;
     OracleDebugger(SqlTab tab){this.tab=tab;}
     boolean armed(){return controller!=null;}
+    /** Another physical session of the tab's profile and user, for the database tools. The caller closes it. */
+    Connection openAnother()throws SQLException {
+        var open=connector;
+        if(open==null)throw new SQLException("Connect this tab to Oracle first.");
+        try{return open.open();}
+        catch(Exception e){throw new SQLException("The database tools could not open their own session: "+e.getMessage(),e);}
+    }
 
     void configure(ConnectionStore store,JsonObject profile,JsonObject payload) {
         String user=text(payload,"user",text(profile,"user",""));

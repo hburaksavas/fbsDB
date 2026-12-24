@@ -239,6 +239,7 @@ export function App() {
     sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval,
     expressionExplanation, setExpressionExplanation, relatedSources, setRelatedSources, callHierarchy, setCallHierarchy,
     structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph,
+    databaseTool, setDatabaseTool, importTarget, setImportTarget,
     localRename, setLocalRename, changeSignature, setChangeSignature, extractProcedure, setExtractProcedure, embeddedSql, setEmbeddedSql,
     quickFix, setQuickFix, surroundMenu, setSurroundMenu, codeCell, setCodeCell
   } = useSqlToolState();
@@ -897,7 +898,7 @@ export function App() {
   function objectContextAction(action,context) {
     return contextActions.objectContextAction({
       closedTabsRef, completionMetadataRef, documents, inspectOracleObject, inspectorObject, objectTab, objectTabActive, openExplorerObject,
-      openObjectSqlDraft, requestSchemaDetails, schemaObjects, sessionsRef, setObjectFavorites
+      openObjectSqlDraft, requestSchemaDetails, schemaObjects, sessionsRef, setDatabaseTool, setImportTarget, setObjectFavorites
     }, action, context);
   }
   function inspectOracleObject(target,requestedOriginTabId=metadataOriginTabId,relationships=false) {
@@ -1499,7 +1500,8 @@ export function App() {
       setShowWorksets, setShowWorkspaceManager, setWorkspaceDev, setWorkspaceDevMode, settings,
       showOpenWorkspace, showRunConsole, showSessionInspector, showWorksets, showWorkspaceManager, sourceCompile, sql, startScript,
       tabSession, tabSessions, transactionPending, visibleConnection, worksetSnapshot, workspace, workspaceDev, workspaceDevMode,
-      workspaceDevRequestsRef, workspaceDevelopmentCommand, workspaceReplaceScope
+      workspaceDevRequestsRef, workspaceDevelopmentCommand, workspaceReplaceScope,
+      databaseTool, importTarget, openObjectSqlDraft, setDatabaseTool, setImportTarget, tabs
     })}
     {renderCommandPalette({
       activeEditorTab, activeSource, activeTabReadonly, applyProjectRunDefaults, beginReadOnlyAnalysis, cancelQuery, cancelling, choosePaletteItem,
@@ -1512,7 +1514,8 @@ export function App() {
       setRelatedSources, setResultTab, setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker,
       setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity,
       settings, showDockPanel, showRuntimePlan, smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs,
-      toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, windowTargets, workspace
+      toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, windowTargets, workspace,
+      setDatabaseTool, setImportTarget
     })}
     {renderEditorDialogs({
       activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyLocalRename, applyQuickFix,
@@ -1525,6 +1528,7 @@ export function App() {
       tabResults, tabSession, tabSessions, tabs, workspace
     })}
     {renderFileMenu({
+      setDatabaseTool, setImportTarget,
       activeTabReadonly, applySavedLayout, applySettings, currentResultOptions, documents, executing, fetchingPage, focusMode, language,
       layout, metadataOriginTabId, navigateHistory, newSqlFile, openFileInputRef, openScriptPreview, openSqlFile, openWorkspace,
       plsqlDebugger, plsqlProfiler, previewResultAppearance, queryResult, rememberEditorPosition, resetPanelLayout, runQuery, saveSqlFile,

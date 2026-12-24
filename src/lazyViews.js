@@ -1,6 +1,10 @@
 // Views loaded on first use. Each is its own bundle chunk, so the workbench starts without them.
 import { lazy } from "react";
 
+export const DatabaseToolsDialog = lazy(() => import('./DatabaseToolsDialog.jsx').then(module => ({ default: module.DatabaseToolsDialog })));
+
+export const ImportDialog = lazy(() => import('./ImportDialog.jsx').then(module => ({ default: module.ImportDialog })));
+
 export const CallHierarchyDialog = lazy(() => import('./CallHierarchyDialog.jsx').then(module => ({ default: module.CallHierarchyDialog })));
 
 export const ExpressionExplainDialog = lazy(() => import('./ExpressionExplainDialog.jsx').then(module => ({ default: module.ExpressionExplainDialog })));

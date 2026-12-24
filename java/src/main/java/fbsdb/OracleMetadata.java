@@ -147,9 +147,10 @@ final class OracleMetadata {
         read("""
             SELECT c.column_name,c.data_type,c.identity_column,c.virtual_column,
               CASE WHEN EXISTS(SELECT 1 FROM all_constraints p JOIN all_cons_columns k ON k.owner=p.owner AND k.constraint_name=p.constraint_name
-                WHERE p.owner=c.owner AND p.table_name=c.table_name AND p.constraint_type='P' AND p.status='ENABLED' AND p.validated='VALIDATED' AND k.column_name=c.column_name) THEN 1 ELSE 0 END
+                WHERE p.owner=c.owner AND p.table_name=c.table_name AND p.constraint_type='P' AND p.status='ENABLED' AND p.validated='VALIDATED' AND k.column_name=c.column_name) THEN 1 ELSE 0 END,
+              c.nullable,c.default_length
             FROM all_tab_cols c WHERE c.owner=? AND c.table_name=? AND c.hidden_column='NO' ORDER BY c.column_id
-            """,List.of(owner,name),r->columns.add(object("name",r.getString(1),"type",r.getString(2),"writable",!"YES".equals(r.getString(3))&&!"YES".equals(r.getString(4)),"primaryKey",r.getInt(5)==1)));
+            """,List.of(owner,name),r->columns.add(object("name",r.getString(1),"type",r.getString(2),"writable",!"YES".equals(r.getString(3))&&!"YES".equals(r.getString(4)),"primaryKey",r.getInt(5)==1,"nullable","Y".equals(r.getString(6)),"hasDefault",r.getObject(7)!=null)));
         return object("owner",owner,"name",name,"columns",columns);
     }
     private JsonObject analysis(String owner,String name,String type)throws SQLException {

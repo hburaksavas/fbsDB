@@ -108,6 +108,8 @@ export function useSqlToolState() {
   const [callHierarchy, setCallHierarchy] = useState(null);
   const [structuralSearch, setStructuralSearch] = useState(null);
   const [dependencyGraph, setDependencyGraph] = useState(null);
+  const [databaseTool, setDatabaseTool] = useState(null);
+  const [importTarget, setImportTarget] = useState(null);
   const [localRename, setLocalRename] = useState(null);
   const [changeSignature, setChangeSignature] = useState(null);
   const [extractProcedure, setExtractProcedure] = useState(null);
@@ -121,6 +123,7 @@ export function useSqlToolState() {
     sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval,
     expressionExplanation, setExpressionExplanation, relatedSources, setRelatedSources, callHierarchy, setCallHierarchy,
     structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph,
+    databaseTool, setDatabaseTool, importTarget, setImportTarget,
     localRename, setLocalRename, changeSignature, setChangeSignature, extractProcedure, setExtractProcedure, embeddedSql, setEmbeddedSql,
     quickFix, setQuickFix, surroundMenu, setSurroundMenu, codeCell, setCodeCell
   };

@@ -16,6 +16,8 @@ final class SqlTab {
     boolean production;
     private final PlsqlTools tools=new PlsqlTools(this);
     final OracleDebugger debugger=new OracleDebugger(this);
+    final DatabaseTools database=new DatabaseTools(this);
+    final TableImport tableImport=new TableImport(this);
     String profileId="jdbc";
     JsonObject configuredNls=new JsonObject(),initialNls=new JsonObject();
     Runnable releaseProfile=()->{};
@@ -53,7 +55,8 @@ final class SqlTab {
                 finally{debugger.finish(progress);}
             }
             case "source.review" -> {try{yield sourceReviews.review(text(data,"sql",""));}catch(SQLException e){if(connectionLost(e))discardConnection();yield object("type","source.review.error","message",e.getMessage(),"connected",connection!=null);}}
-            case "sql.applyDml" -> GridBatch.run(this,data);
+            case "import.run" -> patient(300,()->tableImport.run(data,progress));
+            case "sql.applyDml" -> patient(300,()->GridBatch.run(this,data));
             case "sql.rollbackGridBatch" -> {try{control("ROLLBACK TO SAVEPOINT fbsdb_grid_batch",30);yield object("type","sql.gridBatchRolledBack","ok",true,"transactionPending",pending);}catch(SQLException e){yield object("type","sql.gridBatchRolledBack","ok",false,"error",e.getMessage(),"transactionPending",pending);}}
 
             case "sql.readLob" -> lobs.read(data);
@@ -98,7 +101,7 @@ final class SqlTab {
     void releaseExportLobs(){lobs.releaseTransient();}
     JsonObject fetchExport(String id)throws SQLException {
         var cursor=cursors.get(id);if(cursor==null)throw new SQLException("Result cursor is closed.");
-        try{active=cursor.statement;return cursor.page("sql.page",1,System.nanoTime(),pending,true);}finally{active=null;}
+        try{active=cursor.statement;return patient(cursor.statement.getQueryTimeout(),()->cursor.page("sql.page",1,System.nanoTime(),pending,true));}finally{active=null;}
     }
     void releaseExportPage(JsonObject page)throws SQLException {
         for(var row:page.getAsJsonArray("rows"))for(var cell:row.getAsJsonArray())if(cell instanceof JsonObject value&&text(value,"kind","").equals("lob"))lobs.releaseLob(text(value,"lobId",""));
@@ -120,15 +123,20 @@ final class SqlTab {
     private JsonObject explain(JsonObject data)throws SQLException {
         if(analysisReadOnly)throw new SQLException("Estimated Explain Plan writes PLAN_TABLE. End read-only analysis first.");
         String sql=text(data,"sql","").strip().replaceFirst(";\\s*$","");var match=COMMAND.matcher(sql);String verb=match.find()?match.group(1).toUpperCase(Locale.ROOT):"";
-        if(!Set.of("SELECT","WITH","INSERT","UPDATE","DELETE").contains(verb))throw new SQLException("Explain Plan supports SELECT, INSERT, UPDATE, and DELETE statements.");
+        if(!Set.of("SELECT","WITH","INSERT","UPDATE","DELETE","MERGE").contains(verb))throw new SQLException("Explain Plan supports SELECT, INSERT, UPDATE, DELETE and MERGE statements.");
         String id="FBSDB_"+UUID.randomUUID().toString().replace("-","").substring(0,20);boolean own=!pending;long start=System.nanoTime();
         try {
             try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(60);statement.executeUpdate("EXPLAIN PLAN SET STATEMENT_ID = '"+id+"' FOR "+sql);}
             var columns=new JsonArray();var rows=new JsonArray();
-            try(var statement=connection.prepareStatement("SELECT ID,PARENT_ID,LPAD(' ',2*(LEVEL-1))||OPERATION AS OPERATION,OPTIONS,OBJECT_NAME,COST,CARDINALITY,BYTES FROM PLAN_TABLE WHERE STATEMENT_ID=? START WITH ID=0 AND STATEMENT_ID=? CONNECT BY PRIOR ID=PARENT_ID AND PRIOR STATEMENT_ID=STATEMENT_ID ORDER SIBLINGS BY POSITION")) {
+            try(var statement=connection.prepareStatement("SELECT ID,PARENT_ID,LPAD(' ',2*(LEVEL-1))||OPERATION AS OPERATION,OPTIONS,OBJECT_NAME,COST,CARDINALITY,BYTES,OBJECT_OWNER,OBJECT_ALIAS,ACCESS_PREDICATES,FILTER_PREDICATES,CPU_COST,IO_COST,TIME,TEMP_SPACE,PARTITION_START,PARTITION_STOP FROM PLAN_TABLE WHERE STATEMENT_ID=? START WITH ID=0 AND STATEMENT_ID=? CONNECT BY PRIOR ID=PARENT_ID AND PRIOR STATEMENT_ID=STATEMENT_ID ORDER SIBLINGS BY POSITION")) {
                 active=statement;statement.setQueryTimeout(30);statement.setString(1,id);statement.setString(2,id);try(var result=statement.executeQuery()){var metadata=result.getMetaData();for(int i=1;i<=metadata.getColumnCount();i++)columns.add(object("name",metadata.getColumnLabel(i),"type",metadata.getColumnTypeName(i)));while(result.next()){if(rows.size()>=10000)throw new SQLException("Plan exceeds the display limit.");var row=new JsonArray();for(int i=1;i<=metadata.getColumnCount();i++)row.add(result.getString(i));rows.add(row);}}
             }
-            return object("type","sql.explainResult","columns",columns,"rows",rows,"elapsedMs",elapsed(start),"returnedRows",rows.size(),"transactionPending",pending,"profileId",profileId);
+            // The same plan as Oracle prints it, with its notes (dynamic sampling, plan directives, parallelism).
+            var printed=new JsonArray();
+            try(var statement=connection.prepareStatement("SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE',?,'ALL'))")) {
+                active=statement;statement.setQueryTimeout(30);statement.setString(1,id);try(var result=statement.executeQuery()){while(result.next()&&printed.size()<10000)printed.add(Objects.toString(result.getString(1),""));}
+            }catch(SQLException e){if(connectionLost(e)||e.getErrorCode()==1013)throw e;}
+            return object("type","sql.explainResult","text",printed,"columns",columns,"rows",rows,"elapsedMs",elapsed(start),"returnedRows",rows.size(),"transactionPending",pending,"profileId",profileId);
         } finally {
             active=null;
             if(own)connection.rollback();else try(var cleanup=connection.prepareStatement("DELETE FROM PLAN_TABLE WHERE STATEMENT_ID=?")){cleanup.setQueryTimeout(5);cleanup.setString(1,id);cleanup.executeUpdate();}
@@ -145,7 +153,22 @@ final class SqlTab {
     }
 
     private JsonObject execute(JsonObject data) throws SQLException {return execute(data,ignored->{});}
+    /**
+     * The driver drops a connection whose server stays silent longer than the socket limit. A statement may run longer
+     * than that, so the limit follows the statement timeout (0 waits without a limit) while it runs.
+     */
+    interface Work<T> {T run()throws SQLException;}
+    <T> T patient(int seconds,Work<T> work)throws SQLException {
+        Connection db=connection;int normal=db.getNetworkTimeout();
+        if(normal==0||seconds!=0&&seconds*1000L+30_000<=normal)return work.run();
+        db.setNetworkTimeout(Runnable::run,seconds==0?0:seconds*1000+30_000);
+        try{return work.run();}
+        finally{try{if(!db.isClosed())db.setNetworkTimeout(Runnable::run,normal);}catch(SQLException ignored){/* The failure of the statement matters more. */}}
+    }
     private JsonObject execute(JsonObject data,java.util.function.Consumer<JsonObject> progress) throws SQLException {
+        return patient(timeout(data,60),()->executeNow(data,progress));
+    }
+    private JsonObject executeNow(JsonObject data,java.util.function.Consumer<JsonObject> progress) throws SQLException {
         checkScriptCancellation();String raw=text(data,"sql",""),sql=OracleSqlUnit.normalize(raw),verb=OracleSqlUnit.verb(sql);
         if(debugger.armed()&&!Set.of("BEGIN","DECLARE","CALL").contains(verb))throw new SQLException("Debug a PL/SQL block or CALL statement.");
         if(OracleSqlUnit.target(sql)!=null)return sourceReviews.compile(raw,data,progress);
@@ -289,7 +312,8 @@ final class SqlTab {
         try {
             if (cursor == null) throw new SQLException("Result cursor is closed.");
             active = cursor.statement;
-            var result = cursor.page("sql.page",pageSize(data),System.nanoTime(),pending);result.addProperty("profileId",profileId);
+            var page = cursor;
+            var result = patient(cursor.statement.getQueryTimeout(),()->page.page("sql.page",pageSize(data),System.nanoTime(),pending));result.addProperty("profileId",profileId);
             if (!cursor.more&&!lobs.containsResult(id)) closeCursor(id);
             return result;
         } catch (SQLException e) {
@@ -329,7 +353,7 @@ final class SqlTab {
     }
 
     void abort() {
-        debugger.abort();
+        debugger.abort();database.abort();
         Connection db = connection;
         if (db != null) try { db.abort(Runnable::run); } catch (SQLException ignored) { }
     }
@@ -355,7 +379,7 @@ final class SqlTab {
     }
 
     void close() throws SQLException {
-        debugger.abort();
+        debugger.abort();database.abort();tableImport.close();
         tools.reset();
         executedQueries.clear();sessionViewUnavailable=false;
         script.cancel();sourceReviews.clear();

@@ -3516,6 +3516,481 @@
           "unitType"
         ]
       }
+    },
+    "db.close": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.cancel": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.sessions": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.endSession": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "sid": {
+            "type": "integer"
+          },
+          "serial": {
+            "type": "integer"
+          },
+          "instance": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid",
+          "serial",
+          "instance",
+          "mode"
+        ]
+      }
+    },
+    "db.topSql": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.sqlDetails": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "sqlId": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sqlId"
+        ]
+      }
+    },
+    "db.invalid": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.recompile": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "owner": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "owner",
+                "name",
+                "type"
+              ]
+            }
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objects"
+        ]
+      }
+    },
+    "db.search": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "caseSensitive": {
+            "type": "boolean"
+          },
+          "wholeWord": {
+            "type": "boolean"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "kinds"
+        ]
+      }
+    },
+    "db.jobs": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.jobRuns": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "db.storage": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.snapshot": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "db.sources": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "owner": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "owner",
+                "name",
+                "type"
+              ]
+            }
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "objects"
+        ]
+      }
+    },
+    "db.exportDdl": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "types"
+        ]
+      }
+    },
+    "import.open": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "import.close": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "import.cancel": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    "import.preview": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "properties": {
+              "sheet": {
+                "type": "string"
+              },
+              "delimiter": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string"
+              },
+              "header": {
+                "type": "boolean"
+              }
+            },
+            "required": []
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "options"
+        ]
+      }
+    },
+    "import.run": {
+      "handler": "oracle",
+      "resumeSession": true,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "table": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "sheet": {
+                "type": "string"
+              },
+              "delimiter": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string"
+              },
+              "header": {
+                "type": "boolean"
+              }
+            },
+            "required": []
+          },
+          "onError": {
+            "type": "string"
+          },
+          "maxErrors": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decimalComma": {
+                  "type": "boolean"
+                },
+                "trim": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "source",
+                "name"
+              ]
+            }
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "columns",
+          "options"
+        ]
+      }
     }
   },
   "replies": {
@@ -4512,6 +4987,12 @@
         },
         "hasMore": {
           "type": "boolean"
+        },
+        "text": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -6378,6 +6859,351 @@
         "unitType",
         "text"
       ]
+    },
+    "db.result": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        },
+        "sessions": {
+          "type": "array"
+        },
+        "locks": {
+          "type": "array"
+        },
+        "lockError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "own": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "production": {
+          "type": "boolean"
+        },
+        "statements": {
+          "type": "array"
+        },
+        "sqlId": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "planError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "objects": {
+          "type": "array"
+        },
+        "compiled": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "array"
+        },
+        "matches": {
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "jobs": {
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "runs": {
+          "type": "array"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "segments": {
+          "type": "array"
+        },
+        "segmentError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tables": {
+          "type": "array"
+        },
+        "tablespaces": {
+          "type": "array"
+        },
+        "tablespaceError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recycled": {
+          "type": "array"
+        },
+        "unusable": {
+          "type": "array"
+        },
+        "views": {
+          "type": "array"
+        },
+        "sequences": {
+          "type": "array"
+        },
+        "synonyms": {
+          "type": "array"
+        },
+        "sources": {
+          "type": "array"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "written": {
+          "type": "integer"
+        }
+      },
+      "required": []
+    },
+    "db.progress": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "import.preview": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "cancelled": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fileName": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "format": {
+          "type": "string"
+        },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sheet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delimiter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "encoding": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "header": {
+          "type": "boolean"
+        },
+        "columns": {
+          "type": "array"
+        },
+        "rows": {
+          "type": "array"
+        },
+        "sampled": {
+          "type": "integer"
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "import.progress": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "read": {
+          "type": "integer"
+        },
+        "inserted": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        }
+      },
+      "required": []
+    },
+    "import.completed": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "inserted": {
+          "type": "integer"
+        },
+        "read": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "line",
+              "message"
+            ]
+          }
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rowsLeft": {
+          "type": "boolean"
+        },
+        "elapsedMs": {
+          "type": "number"
+        },
+        "transactionPending": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        }
+      },
+      "required": []
     }
   }
 }

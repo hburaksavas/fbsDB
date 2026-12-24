@@ -85,6 +85,7 @@ import './oracleSourceHeader.css';
 import './runConsole.css';
 import './relatedFiles.css';
 import './compare.css';
+import './databaseTools.css';
 import './keyTips.css';
 import './toolbarSettings.css';
 import './serverSources.css';

@@ -1,4 +1,4 @@
-param([switch]$Desktop,[switch]$Flow,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[ValidateRange(0,100)][int]$Samples=0)
+param([switch]$Desktop,[switch]$Flow,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[switch]$DatabaseTools,[ValidateRange(0,100)][int]$Samples=0)
 if($Samples){
     if($RuntimePlan -or $ExportPicker -or $WindowTransfer){throw 'Collect performance samples separately.'}
     $Desktop=$true
@@ -6,12 +6,13 @@ if($Samples){
 if($WindowTransfer -and $ExportPicker){throw 'Run the transfer and export fixtures separately.'}
 if($Flow -and ($WindowTransfer -or $ExportPicker -or $RuntimePlan -or $Samples)){throw 'Run the interface flow separately.'}
 if($WindowTransfer -or $ExportPicker -or $Flow){$Desktop=$true}
+if($DatabaseTools -and ($Desktop -or $RuntimePlan)){throw 'Run the database tools checks separately.'}
 if($RuntimePlan -and ($WindowTransfer -or $ExportPicker)){throw 'Run cursor plan checks separately from transfer and export fixtures.'}
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $testUser = 'FBSJ_' + [Guid]::NewGuid().ToString('N').Substring(0,16).ToUpperInvariant()
 $testPassword = 'T' + [Guid]::NewGuid().ToString('N') + 'a9'
-$names = @('FBSDB_TEST_USER','FBSDB_TEST_PASSWORD','FBSDB_ORACLE_HOST','FBSDB_ORACLE_PORT','FBSDB_ORACLE_SERVICE','FBSDB_JAVA_SETTINGS_PATH')
+$names = @('FBSDB_TEST_USER','FBSDB_TEST_PASSWORD','FBSDB_ORACLE_HOST','FBSDB_ORACLE_PORT','FBSDB_ORACLE_SERVICE','FBSDB_JAVA_SETTINGS_PATH','FBSDB_TEST_MONITOR','FBSDB_TEST_TOOLS_ONLY')
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 $created = $false
@@ -43,6 +44,11 @@ try {
         "insert into $testUser.FBSJ_PARENT values(7,'fixture');"
         "insert into $testUser.FBSJ_CHILD values(7);"
         "commit;"
+    }
+    # The monitor checks look at and end only sessions of this temporary user.
+    if($DatabaseTools){
+        $planGrants="grant select_catalog_role, alter system, create view, create job to $testUser;"
+        $env:FBSDB_TEST_MONITOR='true';$env:FBSDB_TEST_TOOLS_ONLY='true'
     }
     $planGrants=$planGrants -join [Environment]::NewLine
     $setup = @"

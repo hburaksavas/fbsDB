@@ -154,6 +154,9 @@ final class WindowsDesktop {
     static void enter(String token){caller.set(token);}
     static void leave(){caller.remove();}
     private static Shell owner(){return requireWindow(caller.get()).shell();}
+    static Path pickImport() throws Exception {
+        return pickFile(false,"Import a file",null,new String[]{"*.csv;*.txt;*.tsv;*.xlsx","*.*"});
+    }
     static Path pickTns() throws Exception {
         return pickFile(false,"Add tnsnames.ora",null,new String[]{"*.ora"});
     }

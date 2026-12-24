@@ -92,14 +92,55 @@ final class SchemaDetails {
                         """);
                 }
             }
+            state(type);
             if(Set.of("PROCEDURE","FUNCTION","PACKAGE","TYPE","TRIGGER").contains(type)){
+                routines(type);
+                errors();
                 source(type,"Source");
                 if(type.equals("TYPE")||type.equals("PACKAGE"))source(type+" BODY","Body");
-            }
+            }else if(Set.of("VIEW","MATERIALIZED VIEW").contains(type))errors();
         }catch(SQLException e) {
             if(e.getErrorCode()!=942&&e.getErrorCode()!=1031)throw e;
             add("Access","Some dictionary details are inaccessible (Oracle code "+e.getErrorCode()+").");
         }
+    }
+    private void state(String type)throws SQLException {
+        if(Set.of("CONSTRAINT","DATABASE LINK").contains(type))return;
+        metadata.read("""
+            SELECT object_type,status,TO_CHAR(created,'YYYY-MM-DD HH24:MI:SS'),TO_CHAR(last_ddl_time,'YYYY-MM-DD HH24:MI:SS')
+            FROM all_objects WHERE owner=? AND object_name=? AND object_type IN (?,?) AND subobject_name IS NULL ORDER BY object_type
+            """,List.of(args.get(0),args.get(1),type,type+" BODY"),r->{
+                String part=r.getString(1).equals(type)?"":"Body · ";
+                add(part+"Object status",r.getString(2));add(part+"Created",r.getString(3));add(part+"Last DDL",r.getString(4));
+            });
+    }
+    /** The Members and Parameters tabs read these; "position" marks an argument of a standalone routine. */
+    private void routines(String type)throws SQLException {
+        if(type.equals("PACKAGE")) {
+            for(var value:item.getAsJsonArray("members")) {
+                var routine=value.getAsJsonObject();
+                if(routine.get("subprogramId").getAsInt()==0)continue;
+                var parameters=new ArrayList<String>();
+                for(var entry:routine.getAsJsonArray("parameters")) {
+                    var p=entry.getAsJsonObject();
+                    parameters.add(text(p,"name","?")+" "+text(p,"mode","")+" "+text(p,"type","")+(p.get("optional").getAsBoolean()?" DEFAULT":""));
+                }
+                String result=text(routine,"returnType",null),overload=text(routine,"overload",null);
+                add("Member",(result==null?"PROCEDURE ":"FUNCTION ")+text(routine,"name","")+(parameters.isEmpty()?"":"("+String.join(", ",parameters)+")")
+                    +(result==null?"":" RETURN "+result)+(overload==null?"":" · overload "+overload));
+            }
+        }else if(Set.of("PROCEDURE","FUNCTION").contains(type))metadata.read("""
+            SELECT NVL(argument_name,'RETURN'),in_out,data_type,position,defaulted FROM all_arguments
+            WHERE owner=? AND object_name=? AND package_name IS NULL AND data_level=0 ORDER BY sequence
+            """,args,r->{
+                if(r.getString(3)!=null)add(r.getString(1),r.getString(2)+" · "+r.getString(3)+" · position "+r.getInt(4)+("Y".equals(r.getString(5))?" · has default":""));
+            });
+    }
+    private void errors()throws SQLException {
+        metadata.read("""
+            SELECT type,line,position,attribute,text FROM all_errors WHERE owner=? AND name=?
+            ORDER BY type,sequence FETCH FIRST 100 ROWS ONLY
+            """,args,r->add("Compilation error · "+r.getString(1)+" "+r.getInt(2)+":"+r.getInt(3),r.getString(4)+" · "+r.getString(5).strip()));
     }
     private void source(String type,String label)throws SQLException {
         var source=new StringBuilder();
@@ -115,6 +156,18 @@ final class SchemaDetails {
             "type",r.getString(2),"nullable","Y".equals(r.getString(3)),"indexed",r.getString(4)!=null,"comment",r.getString(4))));
     }
     private void table()throws SQLException {
+        properties("""
+            SELECT TO_CHAR(num_rows),TO_CHAR(last_analyzed,'YYYY-MM-DD HH24:MI:SS'),
+            TO_CHAR(blocks),TO_CHAR(avg_row_len),tablespace_name,
+            partitioned,CASE temporary WHEN 'Y' THEN 'Yes · '||duration END,compression FROM all_tables WHERE owner=? AND table_name=?
+            ""","Rows (statistics)","Statistics gathered","Blocks","Average row length (bytes)","Tablespace","Partitioned","Temporary","Compression");
+        var defaults=new HashMap<String,String>();
+        metadata.read("SELECT column_name,data_default FROM all_tab_columns WHERE owner=? AND table_name=? AND default_length IS NOT NULL",args,
+            r->defaults.put(r.getString(1),r.getString(2)));
+        for(var value:item.getAsJsonArray("columns")) {
+            var column=value.getAsJsonObject();String text=defaults.get(text(column,"name",""));
+            if(text!=null)column.addProperty("defaultValue",text.strip());
+        }
         metadata.read("""
             SELECT c.constraint_name,DECODE(c.constraint_type,'P','PRIMARY KEY','R','FOREIGN KEY','U','UNIQUE','C','CHECK',c.constraint_type)
             ||' · '||c.status||' · '||c.validated||' · ('||

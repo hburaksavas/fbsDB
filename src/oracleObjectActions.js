@@ -33,6 +33,7 @@ export function oracleObjectMenu(object,favorite=false){
  if(['PACKAGE','PROCEDURE','FUNCTION'].includes(type))generated.push({id:'sql:call',label:type==='PACKAGE'?'Call member…':'Call block…',icon:'sql'});
  if(type==='SEQUENCE')generated.push({id:'sql:nextval',label:'NEXTVAL template',icon:'sql'});
  if(type==='DATABASE LINK')generated.push({id:'sql:remote',label:'Remote query template',icon:'sql'});
+ if(type==='TABLE')actions.push({id:'tool:import',label:'Import CSV or Excel…',icon:'source'},{id:'tool:diagram',label:'Show in schema diagram',icon:'link'});
  if(generated.length)actions.push({id:'generate',label:'Generate SQL',icon:'sql',children:generated});
  actions.push({separator:true});
  for(const view of tabs.filter(tab=>!['Overview','Definition','Source'].includes(tab)))actions.push({id:'details:'+view,label:view==='Errors'?'Compilation errors':view,icon:'details'});

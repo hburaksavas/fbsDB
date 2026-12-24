@@ -11,7 +11,7 @@ import { oracleSchemaKey } from "./OracleObjectTree.jsx";
 export async function objectContextAction(ctx, action, context) {
   const {
     closedTabsRef, completionMetadataRef, documents, inspectOracleObject, inspectorObject, objectTab, objectTabActive, openExplorerObject,
-    openObjectSqlDraft, requestSchemaDetails, schemaObjects, sessionsRef, setObjectFavorites
+    openObjectSqlDraft, requestSchemaDetails, schemaObjects, sessionsRef, setDatabaseTool, setImportTarget, setObjectFavorites
   } = ctx;
     const {item,originTabId,editorTabId,profileId,epoch}=context,broker=completionMetadataRef.current;
     const valid=()=>!context.cancellation.token.isCancellationRequested&&documents.activeId===editorTabId&&!closedTabsRef.current.has(originTabId)&&broker.session(originTabId).epoch===epoch&&sessionsRef.current[originTabId]?.activeConnection?.id===profileId;
@@ -19,6 +19,8 @@ export async function objectContextAction(ctx, action, context) {
     const load=async(kind,target=item)=>{check();const value=await broker.load(originTabId,target,context.cancellation.token,kind);check();if(!value)throw Error(broker.session(originTabId).lastError||'Oracle metadata is unavailable for this object.');return value};
     check();
     if(action.startsWith('details:')){openExplorerObject(item,action.slice(8),originTabId);return}
+    if(action==='tool:import'){setImportTarget({owner:item.owner,table:item.name});return}
+    if(action==='tool:diagram'){setDatabaseTool({tool:'diagram',owner:item.owner,table:item.name});return}
     if(action==='favorite'){const key=oracleSchemaKey(item);setObjectFavorites(keys=>{const next=keys.includes(key)?keys.filter(k=>k!==key):[...keys,key];persistLocal(localStorage, 'fbsdb.objectFavorites',JSON.stringify(next));return next});return}
     if(action.startsWith('copy:')){await navigator.clipboard.writeText(action==='copy:name'?item.name:qualifiedObject(item));return}
     if(action==='refresh'){broker.invalidate(originTabId,item);requestSchemaDetails(item,originTabId,true);if(objectTabActive&&inspectorObject&&oracleSchemaKey(inspectorObject)===oracleSchemaKey(item))inspectOracleObject(item,originTabId,objectTab?.view==='Related tables');return}
