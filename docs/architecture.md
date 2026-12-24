@@ -1,6 +1,6 @@
 # Workbench architecture
 
-The React workbench runs inside a WinUI WebView2 host. Oracle access and local file operations run in the native process. The browser preview uses the same UI with native commands disabled.
+The React workbench runs in WebView2 inside a Java SWT window. Oracle access and local file operations run in the Java process, behind a loopback HTTP host that only this window can reach. The browser preview uses the same UI with native commands disabled.
 
 ## Monaco
 
@@ -26,13 +26,13 @@ Query ownership, cancellation requests, script runs, cursor requests, and execut
 
 `src/resultSessions.js` owns result state independently of React renders. It publishes executions while retaining pinned/script results, appends pages only at the expected cursor offset, invalidates consumed or failed cursors, records render timing once, and releases loaded rows. Closed-tab identities prevent late result updates from recreating removed state. `useResultSessions` subscribes to this store using `useSyncExternalStore`.
 
-The native `OracleSessionService` remains the owner of the physical connection, transaction, session gate, and active cancellation operation. Its metadata collaborator in `OracleMetadataOperations.cs` borrows that session and gate; it never creates or owns a separate session. `OracleResultCursors.cs` owns active/parked readers and commands. The session gate serializes cursor operations, while transaction state and cancellation tokens are supplied for each read. Connection switching, idle suspension, and disposal close the same cursor owner. Public service APIs remain unchanged; wire/data records live in `OracleDataModels.cs`.
+`SqlTab` in the Java host owns the physical connection, the transaction and the running statement; results are fetched page by page from its cursors.
 
 ## Grid editing
 
-Result editing is local until the user applies it. `src/gridEditability.js` decides whether a result can be edited and which columns identify a row; a SELECT is never assumed to be updatable. Rows are found by the primary key when its columns are in the result, otherwise by ROWID: `sql.evaluate` with `withRowIds` reads the executed query again through `GridRowIds.Wrap` (an inline view with `ROWID` in front), and `src/gridRowIds.js` pairs those ROWIDs with the loaded rows by value. Oracle refuses that read for queries whose rows are not single table rows, and such a result is not editable. `src/gridDrafts.js` holds staged values, where an explicit NULL differs from an empty string. `src/draftStore.js` keeps drafts per tab and source table so they outlive grid remounts; they stay in memory and are never written to disk. `src/dmlPreview.js` builds the parameterized statements sent on Apply. The edit bar (`src/GridEditBar.jsx`) has only Apply, Discard, new row and delete row: cells are changed in the table itself and one Apply sends all of them as a single batch that is rolled back as a whole if any statement fails.
+Result editing is local until the user applies it. `src/gridEditability.js` decides whether a result can be edited and which columns identify a row; a SELECT is never assumed to be updatable. Rows are found by the primary key when its columns are in the result, otherwise by ROWID: `sql.evaluate` with `withRowIds` reads the executed query again through a wrapper (an inline view with `ROWID` in front), and `src/gridRowIds.js` pairs those ROWIDs with the loaded rows by value. Oracle refuses that read for queries whose rows are not single table rows, and such a result is not editable. `src/gridDrafts.js` holds staged values, where an explicit NULL differs from an empty string. `src/draftStore.js` keeps drafts per tab and source table so they outlive grid remounts; they stay in memory and are never written to disk. `src/dmlPreview.js` builds the parameterized statements sent on Apply. The edit bar (`src/GridEditBar.jsx`) has only Apply, Discard, new row and delete row: cells are changed in the table itself and one Apply sends all of them as a single batch that is rolled back as a whole if any statement fails.
 
-`native/FbsDb/Services/GridDmlGuard.cs` accepts only the three DML shapes the grid generates. `GridDmlBatch.cs` runs them one at a time in the tab's session after a savepoint, stops at the first failure or unexpected row count, and by default rolls back to that savepoint, leaving earlier session work untouched. It never commits and refuses to run while auto commit is on. After a successful Apply the changes wait in the tab's transaction for Commit or Rollback, like any other DML.
+`GridBatch.java` accepts only the three DML shapes the grid generates. It runs them one at a time in the tab's session after a savepoint, stops at the first failure or unexpected row count, and by default rolls back to that savepoint, leaving earlier session work untouched. It never commits and refuses to run while auto commit is on. After a successful Apply the changes wait in the tab's transaction for Commit or Rollback, like any other DML.
 
 ## Workbench modules
 
@@ -56,25 +56,24 @@ A `render…` function must not call hooks and must not assign to a value it rec
 
 ## Error log
 
-`DiagnosticLog` (native) appends to one file per day in `%LOCALAPPDATA%\fbsDB\logs` (`FBSDB_LOG_PATH` overrides the folder; the desktop tests use it). A file stops taking entries at 2 MB and the ten newest files are kept. Nothing is sent anywhere, and writing never throws.
+`DiagnosticLog` in the Java host appends to one file per day in `%LOCALAPPDATA%\fbsDB\java\logs` (`FBSDB_LOG_PATH` overrides the folder; the desktop tests use it). A file stops taking entries at 2 MB and the ten newest files are kept. Nothing is sent anywhere, and writing never throws.
 
 What is recorded:
 
-- The application start line with the app, Windows and .NET versions.
-- Unhandled exceptions of the UI thread, the process and unobserved tasks (`App.xaml.cs`). They are recorded only; none is marked as handled.
-- A WebView2 process failure, for the main window and for SQL windows.
-- A command that fails with a programming error such as `NullReferenceException`. Failures that are part of normal work (a refused action, a missing file, an Oracle error) are not logged, because their text can name the user's objects and files.
+- The application start line with the app, Windows and Java versions.
+- Exceptions no code caught, on any thread of the Java process.
+- A command that fails with a programming error such as `NullPointerException`. Failures that are part of normal work (a refused action, a missing file, an Oracle error) are not logged, because their text can name the user's objects and files.
 - Interface errors: `src/errorReporting.js` listens for `error` and `unhandledrejection`, and the error boundary in `main.jsx` reports render failures, through the `ui.logError` command. A session sends at most 25 distinct entries. Chromium's ResizeObserver notice and Monaco's cancelled delays are ignored.
 
 Executed SQL, bind values and credentials are never passed to the log. **Open log folder** in the command palette (`ui.openLogFolder`) shows the folder in Explorer.
 
-## Native commands
+## Java host
 
-`MainPage` initializes WebView2, validates the command envelope, selects the tab session, applies operation guards, and dispatches commands. Four handlers in `native/FbsDb/Commands/` own UI, file, workspace, and Oracle commands. They are nested classes to access WinUI host facilities; their shared base exposes host services and an explicit immutable request context.
+`Main` starts the HTTP host on 127.0.0.1 under a random path and opens the window. `java-host.js` gives the page `window.fbsdbJavaHost`, which posts commands and streams replies; a heartbeat every 15 seconds keeps the page's session alive, and 120 seconds without one closes it and rolls back uncommitted work.
 
-Each handler instance receives the sender, request ID, command, payload, and physical `TabSession`. Replies and progress callbacks retain that context across awaits. There is no ambient `AsyncLocal` session. Shared workspace notifications can also be emitted without a tab context.
+`BrowserSession` belongs to one window. It validates every command, routes file commands to `SourceFiles`, workspace commands to `Workspace`, connection definitions to `ConnectionStore` and window commands to `WindowsDesktop`. Everything else goes to the `SqlTab` of the sending tab, which owns that tab's connection, transaction, cursors and running statement. Commands of one tab run one at a time; cancel commands skip that queue.
 
-The workspace semaphore serializes workspace operations. Oracle services retain their per-session gate. Cancellation commands bypass session resumption so they can reach cancellation tokens while an operation holds that gate.
+Moving a tab hands its `SqlTab` to the other window's session after the target accepts the documents. Reads the editor starts by itself are waited for; any other running operation refuses the move.
 
 ## Bridge contract
 
@@ -84,9 +83,8 @@ The workspace semaphore serializes workspace operations. Oracle services retain 
 
 - JavaScript runtime schema data in `src/bridge/contract.generated.js`.
 - TypeScript payload maps and discriminated reply types in `src/bridge/contract.generated.d.ts`.
-- C# payload/reply DTOs and schema data in `native/FbsDb/Bridge/NativeBridgeContract.g.cs`.
 
-The JavaScript bridge validates outgoing commands and incoming replies. The native host validates commands before creating tab sessions and validates serialized replies. File saves use the generated C# request and reply DTOs; other handlers can incrementally adopt the generated DTOs while their JSON payloads are already validated at the boundary.
+The JavaScript bridge validates outgoing commands and incoming replies. The Java host validates commands against the same contract, which is packaged in the JAR.
 
 `src/nativeBridge.d.ts` exposes the typed API to TypeScript callers. `tests/bridge-types.test.ts` verifies valid calls, required payloads, rejected command names, nested bind fields, and reply narrowing. The application remains JavaScript/JSX; this check covers the bridge API rather than claiming to typecheck the entire workbench.
 
@@ -94,11 +92,7 @@ After editing the contract, run `npm run generate:bridge`. `npm run check:bridge
 
 ## Verification
 
-`npm test` runs JavaScript unit and integration fixtures, including document transitions and saves across tab switches, Save As, closing, external changes, and recovery. `npm run typecheck:bridge` checks the TypeScript API. `BridgeContractSmoke` runs the same JSON acceptance/rejection corpus as JavaScript and checks native routing, cancellation policy, and DTO round trips without an Oracle database.
-
-The existing workspace smoke projects exercise file persistence and conflict detection. A desktop build checks the WinUI handlers. Live database behavior and interactive WebView2 tests still require a running desktop host and, for SQL execution, an Oracle database.
-
-`SessionServicesSmoke` checks disconnected and cancelled metadata/paging calls, gate release, and per-session state without a database. Query/result tests use the real stores, coordinator, and bridge validator with explicit fake transport/session ports, covering concurrent tab ownership, stale cancellation, bind prompts, script binds, pinned cursors, duplicate pages, and late closed-tab callbacks.
+`npm test` runs JavaScript unit and integration fixtures, including document transitions and saves across tab switches, Save As, closing, external changes, and recovery. `npm run typecheck:bridge` checks the TypeScript API. The Gradle build runs the acceptance and rejection cases of `contracts/bridge-fixtures.json` against the Java validator, and `npm test` runs them against the JavaScript one.
 
 `npm run test:desktop` runs the interface suites against the packaged JAR. Every suite starts its own application with its own settings file, WebView2 profile and debugger port, three at a time, and the runner stops only the processes it started. The windows are visible, because a hidden window gets almost no animation frames. Reports stay under `.artifacts/desktop-regression/`. `npm run test:desktop -- theme` is a separate contrast audit of the interface colors.
 
@@ -106,12 +100,9 @@ The suite uses real Monaco, UI shortcuts/controls, the native bridge, and native
 
 `tests/nativeCdp.mjs` provides bounded debugger calls and browser-error-aware waits. The suite waits for the initial native navigation to commit before reloading with its fixture; a newly advertised debugger URL alone does not establish that a document has loaded. Every run writes scenario results and bounded metadata-only command/reply diagnostics to `report.json` under its artifact directory.
 
-`OracleLiveRegression` exercises the real native Oracle services against an explicitly selected local profile. The account needs CREATE TABLE and CREATE PROCEDURE. Its uniquely named global temporary table uses `ON COMMIT DELETE ROWS`, allowing server-side commit/rollback effects to be observed without modifying existing tables. Uniquely named procedures, packages and ordinary tables cover source compilation and grid Apply. `GridApplyChecks.cs` asks the grid's own code, through `grid-statements.mjs`, to generate the statements it runs, so the run also needs Node.js. Cleanup rolls back both owned sessions and drops the fixtures, and cleanup failures make the run fail. Other checks cover distinct physical sessions, parked/paged cursors, cancellation while another tab runs, queued schema/completion cancellation, configured query timeouts, transaction guards, NLS reapplication, and old-cursor invalidation after idle resume. Reports identify this as service-level live coverage; it does not claim that Oracle execution was tested through the WebView2 UI or that a long-running dictionary query was cancelled in flight.
-
 ## Review follow-up boundaries
 
 `connectionLifecycle.js` owns connection/authentication/switch/disconnect/transaction actions through current ports; `useConnectionLifecycle` keeps callbacks stable without retaining stale tab state. `QueryHistoryDialog` owns history presentation, `queryHistory.js` owns retention and profile exclusions, and `localPersistence.js` reports local write failures including draft recovery. The native message subscription remains in App; this is an incremental extraction, not a complete rewrite of the application.
 
 `npm run typecheck:domain` checks history retention and query outcome helpers using strict JavaScript/JSDoc types in addition to the generated bridge API. It does not claim full React or coordinator type coverage.
 
-The desktop runner now also executes `review-improvements-native.mjs` after the document lifecycle checks. That separate fixture uses simulated Oracle/tool replies and blocks actual database/file commands. It checks configurable history, DDL confirmation/cancellation and pending-state guard, and shared tool metadata, writing `review-improvements.json`. The original lifecycle report retains real native file coverage separately. Startup reports include navigation-relative WebView2 milestones.

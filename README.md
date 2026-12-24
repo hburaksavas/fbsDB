@@ -141,4 +141,4 @@ The desktop tests open real windows for a few minutes; leave them alone while th
 - [Accepted UI decisions](docs/ui-decisions.md): user-approved product decisions that later changes must keep
 - [Product and release](docs/product-and-release.md): product focus, execution acceptance, release gate and publishing
 - [CI](docs/ci.md): what runs on pull requests and `master`, and the release workflow
-- [Load testing](docs/load-testing.md) and [large-scale load results](docs/large-scale-load-testing.md)
+- [Load testing](docs/load-testing.md)

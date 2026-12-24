@@ -1,5 +1,5 @@
 // Real native configuration storage, with execution captured at the UI boundary.
-// Typed Oracle execution is exercised by OracleLiveRegression.
+// Typed Oracle execution is exercised by the live Java checks.
 import assert from 'node:assert/strict';
 import {readFile,readdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';

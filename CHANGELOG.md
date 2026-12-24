@@ -8,6 +8,7 @@
 - Moving a tab to another window waits for the Git status check instead of refusing the move.
 - Project rules are checked and normalized when they are saved.
 - The download is smaller.
+- The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 
 ## 0.4.2 - 2026-12-23
 

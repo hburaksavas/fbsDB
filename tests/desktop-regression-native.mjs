@@ -209,7 +209,7 @@ try {
   let diagnostics;
   try { diagnostics = await cdp.evaluate('({url: location.href, readyState: document.readyState, errors: window.__desktopRegression?.errors, blocked: window.__desktopRegression?.blocked, commands: window.__desktopRegression?.commands, replies: window.__desktopRegression?.replies, error: document.querySelector(".application-error pre")?.textContent})'); } catch { diagnostics = { debuggerDisconnected: true }; }
   await writeFile(reportFile, JSON.stringify({ startedAt, completedAt: new Date().toISOString(), status: failure ? 'failed' : 'passed',
-    coverage: { host: 'real WinUI/WebView2', files: 'real native handlers and disk writes', picker: 'path selection substituted; OS picker interaction excluded', oracle: 'blocked' },
+    coverage: { host: 'real SWT/WebView2 window', files: 'real native handlers and disk writes', picker: 'path selection substituted; OS picker interaction excluded', oracle: 'blocked' },
     startupMetrics, checks, diagnostics, error: failure?.message }, null, 2));
   if (installed) await cdp.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: installed.identifier }).catch(() => {});
   cdp.close();

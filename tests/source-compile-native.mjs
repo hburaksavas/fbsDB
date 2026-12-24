@@ -1,5 +1,5 @@
 // Native renderer verification with a deterministic metadata boundary. Live
-// version checks and DDL are covered separately by OracleLiveRegression.
+// version checks and DDL are covered separately by the live Java checks.
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';

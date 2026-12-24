@@ -1,4 +1,4 @@
-name: Java JAR CI
+name: CI
 
 on:
   pull_request:
@@ -39,8 +39,20 @@ jobs:
       - name: Build executable JAR and run database-independent Java checks
         shell: bash
         run: bash ./gradlew build
-      - name: Run JavaScript checks
+      - name: Check generated files, types and names
+        if: matrix.os == 'windows-2025'
+        shell: bash
+        run: |
+          npm run check:bridge
+          node scripts/generate/generate-theme-tokens.mjs --check
+          npm run typecheck:bridge
+          npm run typecheck:domain
+          npm run check:names
+      - name: Run JavaScript tests
         run: npm test
+      - name: Run load smoke scenarios
+        if: matrix.os == 'windows-2025'
+        run: npm run test:load -- --profile smoke --enforce-budgets
       - name: Check the result layout in Edge
         if: matrix.os == 'windows-2025'
         run: npm run test:ui
