@@ -38,6 +38,7 @@ tasks.named('processResources') {
     from('contracts/native-bridge.json')
     from('src/themePalettes.json')
     from('src/assets/AppIcon.ico')
+    from('src/assets/AppIcon.png')
 }
 tasks.named('jar') {
     preserveFileTimestamps = false

@@ -240,7 +240,7 @@ final class WindowsDesktop {
         display.asyncExec(()->{try{var dialog=new org.eclipse.swt.widgets.FileDialog(owner,save?SWT.SAVE:SWT.OPEN);dialog.setText(title);dialog.setFilterExtensions(extensions);if(name!=null)dialog.setFileName(name);if(save)dialog.setOverwrite(true);String file=dialog.open();result.complete(file==null?null:Path.of(file));}catch(Exception e){result.completeExceptionally(e);}});
         return result.get();
     }
-    private static void setWindowIcons(Shell shell) {
+    static void setWindowIcons(Shell shell) {
         // AppIcon.ico stores PNG frames. SWT's ICO decoder expects bitmap frames.
         try (var stream = WindowsDesktop.class.getResourceAsStream("/AppIcon.ico")) {
             if (stream == null) return;
@@ -309,7 +309,35 @@ final class WindowsDesktop {
         });
         return window;
     }
-    static void open(URI url, boolean smoke, java.util.function.BooleanSupplier hostReady,
+    interface Host { URI start(Splash splash) throws Exception; }
+    // The page limits its own wait for the editor. This is for a page that never reports at all: its window is shown as it is.
+    private static final long SPLASH_LIMIT_NANOS=TimeUnit.SECONDS.toNanos(20);
+    /** Keeps the splash until the workbench reports ready, then prepares the driver and swaps the windows. */
+    private static void revealWhenReady(Splash splash,Window main,java.util.function.BooleanSupplier hostReady) {
+        long limit=System.nanoTime()+SPLASH_LIMIT_NANOS;
+        desktopDisplay.timerExec(30,new Runnable(){
+            private CompletableFuture<Void> driver;
+            @Override public void run() {
+                if(main.shell().isDisposed()){splash.dispose();return;}
+                // Closed while WebView2 was being created, when there was no window to close yet.
+                if(splash.isDisposed()){for(var window:java.util.List.copyOf(windows.values()))window.shell().dispose();return;}
+                if(driver==null&&hostReady.getAsBoolean()) {
+                    splash.step(3);
+                    // Connecting would load it anyway; a failure is reported there.
+                    driver=CompletableFuture.runAsync(()->{
+                        try{Class.forName("oracle.jdbc.OracleDriver");}catch(ClassNotFoundException|LinkageError ignored){}
+                    });
+                }
+                boolean done=driver!=null&&driver.isDone();
+                if(!done&&System.nanoTime()<limit){desktopDisplay.timerExec(30,this);return;}
+                if(done)splash.step(4);
+                main.shell().open();
+                main.shell().forceActive();
+                desktopDisplay.asyncExec(splash::dispose);
+            }
+        });
+    }
+    static void open(Host host, String version, boolean smoke, java.util.function.BooleanSupplier hostReady,
                      boolean twoWindows,java.util.function.Consumer<String> release) throws Exception {
         if (!System.getProperty("os.name").startsWith("Windows")
                 || !System.getProperty("os.arch").equals("amd64")) {
@@ -326,19 +354,35 @@ final class WindowsDesktop {
         nextWindow=twoWindows?3:2;
         boolean[] ready = { false };
         try {
+            var splash=new Splash(display,DesktopAppearance.savedTokens(),version,()->{
+                for(var window:java.util.List.copyOf(windows.values()))window.shell().dispose();
+            });
+            splash.open();
+            var started=new CompletableFuture<URI>();
+            Thread.ofVirtual().start(()->{try{started.complete(host.start(splash));}catch(Throwable error){started.completeExceptionally(error);}});
+            URI url=splash.await(started);
+            if(url==null){
+                // Closed while the host was starting: let it finish, so the caller can stop it.
+                started.handle((ignored,error)->null).join();
+                return;
+            }
+            splash.step(2);
             var main=createWindow(display,url,"main","Main Window",release);
             var shell=main.shell();
             var browser=main.browser();
             if(twoWindows&&!smoke)createWindow(display,url,"second","Window 2",release);
-            shell.open();
+            browser.addProgressListener(org.eclipse.swt.browser.ProgressListener.completedAdapter(event->splash.status("Loading the SQL workbench…")));
+            // Loads behind the splash, at its final size.
+            shell.layout();
             browser.setUrl(main.url());
+            revealWhenReady(splash,main,hostReady);
             if (smoke) {
                 long deadline = System.nanoTime() + 60_000_000_000L;
                 display.timerExec(250, new Runnable() {
                     @Override public void run() {
                         if (shell.isDisposed()) return;
                         try {
-                            ready[0] = hostReady.getAsBoolean() && Boolean.TRUE.equals(browser.evaluate("return !!(window.fbsdbJavaHost && !document.getElementById('startup') && document.querySelector('.monaco-editor textarea'));"));
+                            ready[0] = hostReady.getAsBoolean() && shell.isVisible() && splash.isDisposed() && Boolean.TRUE.equals(browser.evaluate("return !!(window.fbsdbJavaHost && !document.getElementById('startup') && document.querySelector('.monaco-editor textarea'));"));
                         } catch (org.eclipse.swt.SWTException ignored) { }
                         if (ready[0] || System.nanoTime() >= deadline) {
                             if (ready[0]) System.out.println("DESKTOP_SMOKE_OK: SWT/WebView2, Java bridge and Monaco mounted");

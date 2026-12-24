@@ -23,6 +23,11 @@ public final class ConnectionStoreChecks {
         rejects(()->migrated.updateState(state->state.addProperty("lastWorkspace","wrong")));
         expect(Files.readString(copy).equals("{\"fbsdbSettingsVersion\":99}"),"future settings preserved");
         var store=new ConnectionStore(settings);
+        expect(store.interfaceTheme().equals("default")&&!Files.exists(settings),"default theme without writing");
+        store.saveInterfaceTheme("light");expect(new ConnectionStore(settings).interfaceTheme().equals("light"),"theme for the next splash");
+        for(String theme:List.of("default","dark","light"))for(String key:List.of("--bg","--input","--line","--foreground","--muted","--accent","--on-accent"))
+            expect(DesktopAppearance.tokens(theme).get(key).getAsString().matches("#[0-9a-fA-F]{6}"),"splash color "+theme+" "+key);
+        expect(DesktopAppearance.tokens("unknown")==null,"unknown theme");
         var definition=object("name","Local test","user","TEST_USER","method","basic","host","localhost","port","1521","service","FREEPDB1","targetType","service","environment","TEST");
         String id=store.manage("connection.save",definition);
         var restarted=new ConnectionStore(settings);

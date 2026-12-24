@@ -116,3 +116,10 @@ User-approved product decision. Do not bring these back without asking.
 - Comparing with the clipboard, dropped files and local history is one window. `Local history` stays as its own command and opens that window with the newest saved version.
 - Review and compile source stays a separate window: it is the confirmation before DDL. It only shares the side-by-side view.
 - Kept on purpose, pending the user's decision: pivot, worksets, dependency graph, structural search and Explain CASE.
+
+## 2026-12-24 — The startup window stays
+
+The user asked for the startup window of the earlier .NET app back, looking as it did.
+
+- Borderless, 640 x 400, centered: logo, version, four real startup steps, the database drawing and the progress bar. It uses the theme saved last and respects the Windows animation setting.
+- The main window appears only when the editor is ready. Closing the startup window closes the application.

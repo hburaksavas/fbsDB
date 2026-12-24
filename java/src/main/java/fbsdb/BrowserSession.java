@@ -135,7 +135,14 @@ final class BrowserSession {
                     case "window.moveTab" -> WindowsDesktop.move(this,tabId,identity(message,"id"),payload);
                     case "window.closeCancelled" -> null;
                     case "system.locale" -> DesktopAppearance.locale();
-                    case "ui.setTheme","ui.setZoom","ui.setTaskbarProgress","ui.requestAttention" ->
+                    case "ui.setTheme" -> {
+                        var theme=WindowsDesktop.appearance(windowToken,cmd,payload);
+                        // The next splash uses it; without it the splash keeps the previous colors.
+                        if(!theme.has("error"))try{store.saveInterfaceTheme(text(theme,"theme","default"));}
+                        catch(java.io.IOException e){DiagnosticLog.info("ui/theme","The theme for the next start was not saved: "+e.getMessage());}
+                        yield theme;
+                    }
+                    case "ui.setZoom","ui.setTaskbarProgress","ui.requestAttention" ->
                         WindowsDesktop.appearance(windowToken,cmd,payload);
                     case "ui.logError" -> {DiagnosticLog.ui(payload);yield null;}
                     case "ui.openLogFolder" -> {java.nio.file.Files.createDirectories(DiagnosticLog.directory());new ProcessBuilder("explorer.exe",DiagnosticLog.directory().toString()).start();yield null;}

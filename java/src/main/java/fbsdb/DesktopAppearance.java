@@ -28,11 +28,24 @@ final class DesktopAppearance {
             "region",format.toLanguageTag(),"datePattern",pattern,
             "decimalSeparator",String.valueOf(numbers.getDecimalSeparator()),"thousandSeparator",String.valueOf(numbers.getGroupingSeparator()));
     }
-    static JsonObject theme(String key) {
+    /** Colors of a theme, or null for an unknown name. */
+    static JsonObject tokens(String key) throws IOException {
         try(var reader=new InputStreamReader(DesktopAppearance.class.getResourceAsStream("/themePalettes.json"),StandardCharsets.UTF_8)){
             var palette=JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject(key);
-            if(palette==null)return object("type","ui.theme","error","Choose a supported interface theme.");
-            var tokens=palette.getAsJsonObject("tokens");
+            return palette==null?null:palette.getAsJsonObject("tokens");
+        }
+    }
+    /** The splash is shown before the workbench can say which theme it uses, so it takes the one saved last. */
+    static JsonObject savedTokens() throws IOException {
+        JsonObject saved=null;
+        try{saved=tokens(new ConnectionStore().interfaceTheme());}
+        catch(IOException|RuntimeException unreadable){/* starting the host reports unreadable settings */}
+        return saved!=null?saved:tokens("default");
+    }
+    static JsonObject theme(String key) {
+        try{
+            var tokens=tokens(key);
+            if(tokens==null)return object("type","ui.theme","error","Choose a supported interface theme.");
             return object("type","ui.theme","theme",key,"background",tokens.get("--bg"),
                 "foreground",tokens.get("--foreground"),"accent",tokens.get("--accent"),"nativeTheme",key.equals("light")?"Light":"Dark");
         }catch(IOException e){return object("type","ui.theme","error",e.getMessage());}
