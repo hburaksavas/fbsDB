@@ -1,10 +1,11 @@
-param([switch]$Desktop,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[ValidateRange(0,100)][int]$Samples=0)
+param([switch]$Desktop,[switch]$Flow,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[ValidateRange(0,100)][int]$Samples=0)
 if($Samples){
     if($RuntimePlan -or $ExportPicker -or $WindowTransfer){throw 'Collect performance samples separately.'}
     $Desktop=$true
 }
 if($WindowTransfer -and $ExportPicker){throw 'Run the transfer and export fixtures separately.'}
-if($WindowTransfer -or $ExportPicker){$Desktop=$true}
+if($Flow -and ($WindowTransfer -or $ExportPicker -or $RuntimePlan -or $Samples)){throw 'Run the interface flow separately.'}
+if($WindowTransfer -or $ExportPicker -or $Flow){$Desktop=$true}
 if($RuntimePlan -and ($WindowTransfer -or $ExportPicker)){throw 'Run cursor plan checks separately from transfer and export fixtures.'}
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -28,6 +29,11 @@ try {
         $unicodeFileName = [string][char]0x00e7 + 'al' + [char]0x0131 + [char]0x015f + 'ma.sql'
         [IO.File]::WriteAllText((Join-Path $fileDirectory $unicodeFileName),"SELECT 'initial file' FROM dual")
         $initialSettings=@{fbsdbSettingsVersion=2;lastWorkspace=$fileDirectory;recentWorkspaces=@($fileDirectory);workspaceCatalog=@(@{id="fixture-workspace";path=$fileDirectory;name="UI fixture";description="";pinned=$false})} | ConvertTo-Json -Depth 8
+        if($Flow) {
+            # The flow test listens on this port and passes the connection on to Oracle, so that it can cut it.
+            $relayProbe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$relayProbe.Start();$relayPort=$relayProbe.LocalEndpoint.Port;$relayProbe.Stop()
+            $initialSettings=@{fbsdbSettingsVersion=2;connectionProfiles=@(@{id='flow';name='FBSDB_LOCAL';method='basic';host='127.0.0.1';port=[string]$relayPort;service='FREEPDB1';targetType='service';environment='TEST';user=''})} | ConvertTo-Json -Depth 8
+        }
         [IO.File]::WriteAllText($env:FBSDB_JAVA_SETTINGS_PATH,$initialSettings)
     }
     $planGrants = if($RuntimePlan) {
@@ -119,6 +125,11 @@ exit
             $path=Join-Path $runDirectory 'performance.json'
             [IO.File]::WriteAllText($path,($report | ConvertTo-Json -Depth 5))
             Write-Host "Performance report $path"
+        } elseif($Flow) {
+            # A hidden window gets almost no animation frames, and the editor places its caret in one.
+            $arguments[1]='"'+$arguments[1]+' --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion"'
+            $desktopProcess = Start-Process -FilePath (Get-Command javaw).Source -ArgumentList $arguments -PassThru
+            & node tests/oracle-flow-native.mjs "http://127.0.0.1:$debugPort" $runDirectory $relayPort 1521
         } else {
             $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
             & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory $WindowTransfer.IsPresent $desktopProcess.Id $ExportPicker.IsPresent $RuntimePlan.IsPresent

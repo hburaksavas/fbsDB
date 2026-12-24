@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {connectNativePage} from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 
 const [endpoint,root,relayPort,oraclePort]=process.argv.slice(2);
 const PROFILE_PROC=`FBSQA_E2E_PRF_${Math.random().toString(16).slice(2,10).toUpperCase()}`,DEBUG_PROC=`FBSQA_E2E_DBG_${Math.random().toString(16).slice(2,10).toUpperCase()}`,PROFILE='FBSDB_LOCAL',suffix=Math.random().toString(16).slice(2,12).toUpperCase(),TABLE=`FBSQA_E2E_${suffix}`,PARENT=`FBSQA_E2E_P${suffix}`,CHILD=`FBSQA_E2E_C${suffix}`;
@@ -42,15 +42,15 @@ function createRelay(listenPort,targetPort){
 const relay=createRelay(relayPort,oraclePort),checks=[];
 await relay.listen();
 const cdp=await connectNativePage(endpoint);
-let failure;
-async function check(name,fn){await fn();checks.push(name);console.log('PASS '+name)}
+let failure,signedIn=false;
+async function check(name,fn){if(await fn()===false)return;checks.push(name);console.log('PASS '+name)}
 const set=(selector,value,prototype='HTMLInputElement')=>cdp.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(${prototype}.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}))})()`);
 const activeTab=()=>cdp.evaluate(`document.querySelector('.file-tab.active').dataset.editorTab`);
 const showTab=async tab=>{await cdp.click(`[data-editor-tab="${tab}"] [role="tab"]`);await cdp.until(`document.querySelector('.file-tab.active')?.dataset.editorTab===${JSON.stringify(tab)}&&${editor}`,'Tab shown')};
 const idle=(label='Session idle',timeout=30000)=>cdp.until(`!document.querySelector('.connection-control')?.dataset.working`,label,timeout);
 const control=()=>cdp.evaluate(`document.querySelector('.connection-control').getAttribute('aria-label')`);
 
-// Connects through the real picker, using the credentials already saved for this profile.
+// Connects through the real picker. The first connection signs in and saves the credentials; later ones reuse them.
 async function connect(name=PROFILE){
   await cdp.click('.connection-control');
   await cdp.until(`document.querySelector('[aria-label="Change connection"]')`,'Connection picker');
@@ -58,6 +58,14 @@ async function connect(name=PROFILE){
   await cdp.frame();
   await cdp.evaluate(`document.querySelector('[aria-label="Change connection"] .picker-search input').focus()`);
   await cdp.key('Enter');
+  if(!signedIn){
+    await cdp.until(`document.querySelector('.auth-modal input[type="password"]')`,'Sign-in dialog');
+    await set('.auth-modal input[autocomplete="username"]',process.env.FBSDB_TEST_USER);
+    await set('.auth-modal input[type="password"]',process.env.FBSDB_TEST_PASSWORD);
+    await cdp.evaluate(`(()=>{const save=document.querySelector('.auth-modal input[type="checkbox"]');if(!save.checked)save.click()})()`);
+    await cdp.until(`[...document.querySelectorAll('.auth-modal button')].some(b=>b.textContent.trim()==='Connect'&&!b.disabled)`,'Credentials entered');
+    await cdp.textClick('.auth-modal button','Connect');signedIn=true;
+  }
   await cdp.until(`document.querySelector('.connection-control').getAttribute('aria-label')==='Change connection: ${name}'&&!document.querySelector('.connection-control').dataset.working`,'Connected',40000);
 }
 async function submit(sql){
@@ -115,9 +123,9 @@ async function appliedEdit(id,row,text){
 
 let tabA,tabB;
 try{
-  await cdp.until(`location.hostname==='fbsdb.local'&&document.readyState!=='loading'`,'Initial native navigation',45000);
+  await cdp.until(`location.hostname==='127.0.0.1'&&document.readyState!=='loading'`,'Initial native navigation',45000);
   await cdp.evaluate(`localStorage.setItem('fbsdb.onboardingSeen','true')`);
-  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:`window.__stages=[];chrome.webview.addEventListener('message',event=>{const m=event.data;if(m?.type==='sql.stage')window.__stages.push(m.stage)});`});
+  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(`window.__stages=[];fbsdbJavaHost.addEventListener('message',event=>{const m=event.data;if(m?.type==='sql.stage')window.__stages.push(m.stage)});`)});
   await cdp.call('Page.reload');
   await cdp.until(editor,'Monaco startup',60000);
   await cdp.until(`document.querySelector('.connection-control')`,'Connection control');
@@ -158,7 +166,7 @@ try{
     await cdp.key('p',10);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`,'Search');
     await set('[aria-label="Search workbench"]','Window: Move to New Window');await cdp.frame();await cdp.key('Enter');
     await cdp.until(`!document.querySelector('[data-editor-tab=${JSON.stringify(tabA)}]')`,'Tab A left the main window');
-    const second=await connectNativePage(endpoint,30000,url=>url.includes('window=w'));
+    const second=await connectNativePage(endpoint,30000,url=>/window=window-\d+/.test(url));
     try{
       await second.until(`document.querySelector('.file-tab.active')?.dataset.editorTab===${JSON.stringify(tabA)}&&document.querySelectorAll('[data-cell]').length>0`,'The rows arrived in the new window',30000);
       assert.equal(await second.evaluate(`document.querySelector('.connection-control').getAttribute('aria-label')`),`Change connection: ${PROFILE}`);
@@ -197,7 +205,7 @@ try{
     await cdp.until(`document.querySelector('.debug-breakpoint-glyph')`,'Breakpoint drawn');
     await showTab(tabB);
     await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(`BEGIN ${DEBUG_PROC}(3); END;`)});e.setPosition({lineNumber:1,column:1});e.focus()})()`);
-    await cdp.evaluate(`window.__qaDebug=[];chrome.webview.addEventListener('message',e=>{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(String(m.type).startsWith('debug.')||m.type==='host.error'||m.type==='sql.result'||m.type==='sql.error')window.__qaDebug.push(JSON.stringify(m).slice(0,400))})`);
+    await cdp.evaluate(`window.__qaDebug=[];fbsdbJavaHost.addEventListener('message',e=>{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(String(m.type).startsWith('debug.')||m.type==='host.error'||m.type==='sql.result'||m.type==='sql.error')window.__qaDebug.push(JSON.stringify(m).slice(0,400))})`);
     await cdp.key('p',10);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`,'Search');
     await set('[aria-label="Search workbench"]','Debug: Debug statement at the caret');await cdp.frame();await cdp.key('Enter');
     await cdp.until(`document.querySelector('[aria-label="Compile for debugging"]')`,'Compile prompt',30000);
@@ -371,7 +379,7 @@ try{
   await check('privileges: a table with column grants locks the other columns and applies the granted one',async()=>{
     await showTab(tabA);
     const present=await read(`SELECT COUNT(*) FROM all_tables WHERE owner='FBSQA_GRANTS' AND table_name='COLUMN_GRANTED'`);
-    if(present[0][0]!=='1'){console.log('SKIP column grants: run scripts/dev/setup-fbsqa-fixtures.ps1 first');return}
+    if(present[0][0]!=='1'){console.log('SKIP column grants: this database has no FBSQA_GRANTS.COLUMN_GRANTED table');return false}
     await beginEditing(`SELECT ID, OPEN_COL, CLOSED_COL FROM FBSQA_GRANTS.COLUMN_GRANTED ORDER BY ID`);
     await cdp.until(`document.querySelector('[aria-label="What your privileges do not allow"]')`,'Limits are named');
     assert.match(await cdp.evaluate(`document.querySelector('[aria-label="What your privileges do not allow"]').textContent`),/You cannot delete rows: you have no DELETE privilege on FBSQA_GRANTS\.COLUMN_GRANTED/);

@@ -16,7 +16,7 @@ final class BrowserSession {
     BrowserSession(ConnectionStore store){this(store,null,UUID.randomUUID());}
     BrowserSession(ConnectionStore store,String token,UUID client){this.clientId=client;this.windowToken=token;this.store=store;this.workspace=new Workspace(store);this.files=new SourceFiles(store.path.getParent(),workspace);}
     private final Map<String,Integer> inFlight=new HashMap<>();
-    private final Map<String,Integer> completions=new HashMap<>();
+    private final Map<String,Integer> reads=new HashMap<>();
     private final Set<String> movedAway=new HashSet<>();
     private final Map<String, SqlTab> tabs = new ConcurrentHashMap<>();
     private final Map<String,OracleMetadata.Operation> metadataRequests=new ConcurrentHashMap<>();
@@ -42,7 +42,7 @@ final class BrowserSession {
             !(message.get("command") instanceof JsonPrimitive command)||command.getAsString().startsWith("window."))
             return dispatch(message,progress);
         String id=tabId.getAsString();
-        var activity=command.getAsString().startsWith("completion.")?completions:inFlight;
+        var activity=isBackgroundRead(command.getAsString())?reads:inFlight;
         synchronized(this){
             if(movedAway.contains(id)){
                 var replies=new JsonArray();
@@ -54,15 +54,20 @@ final class BrowserSession {
         try{return dispatch(message,progress);}
         finally{synchronized(this){
             activity.compute(id,(k,n)->n==1?null:n-1);
-            if(activity==completions)notifyAll();
+            if(activity==reads)notifyAll();
         }}
     }
 
-    // Editor suggestions can still be reading metadata after SQL has completed.
+    // Reads the editor starts by itself: suggestions, the file change check, and the Git status and bind form of an opened file.
+    private static boolean isBackgroundRead(String command) {
+        return command.startsWith("completion.")||Set.of("workspace.git","workspace.binds.load","file.poll").contains(command);
+    }
+
+    // Background reads can still be running after SQL has completed.
     // Wait only for those reads, never for writes and never on the SWT thread.
-    synchronized void awaitCompletions(List<String> ids) {
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
-        while(!closed&&ids.stream().noneMatch(inFlight::containsKey)&&ids.stream().anyMatch(completions::containsKey)){
+    synchronized void awaitReads(List<String> ids) {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        while(!closed&&ids.stream().noneMatch(inFlight::containsKey)&&ids.stream().anyMatch(reads::containsKey)){
             long remaining=deadline-System.nanoTime();
             if(remaining<=0)break;
             try{TimeUnit.NANOSECONDS.timedWait(this,remaining);}
@@ -82,7 +87,7 @@ final class BrowserSession {
             for(String id:ids){
                 if(movedAway.contains(id))throw new IllegalStateException("This tab has already moved.");
                 if(inFlight.containsKey(id)||destination.inFlight.containsKey(id)||
-                    completions.containsKey(id)||destination.completions.containsKey(id))
+                    reads.containsKey(id)||destination.reads.containsKey(id))
                     throw new IllegalStateException("Wait for the tab's current operation to finish.");
                 if(destination.tabs.containsKey(id)||destination.files.activePath(id)!=null)
                     throw new IllegalStateException("A tab with this ID already exists in the destination.");
@@ -235,7 +240,7 @@ final class BrowserSession {
                         error.addProperty("connected",false);
                         error.addProperty("message","Connection lost; the operation and transaction outcome could not be confirmed. Reconnect before continuing. " + e.getMessage());
                     }
-                    error.addProperty("transactionPending",tab.pending);
+                    error.addProperty("transactionPending",e instanceof CommitOutcomeUnknownException?null:(Boolean)tab.pending);
                 }
             }
             replies.add(error);

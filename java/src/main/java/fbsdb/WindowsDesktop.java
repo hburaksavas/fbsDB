@@ -103,7 +103,7 @@ final class WindowsDesktop {
                 fresh.ready().orTimeout(30,TimeUnit.SECONDS).join();
             }else if(staging.contains(requested))throw new IllegalStateException("The destination window is still loading.");
             String target=staged==null?requested:staged.id();
-            source.awaitCompletions(ids);
+            source.awaitReads(ids);
             var incoming=Contract.object("type","window.incoming","from",from.id(),"fromLabel",from.label(),"transfer",data.get("transfer"));
             String encoded=new com.google.gson.Gson().toJson(incoming);
             var result=new java.util.concurrent.CompletableFuture<com.google.gson.JsonObject>();
@@ -282,6 +282,8 @@ final class WindowsDesktop {
         }
         browser.addLocationListener(new LocationListener() {
             @Override public void changing(LocationEvent event) {
+                // The PDF value preview is a frame showing data this page made itself.
+                if (!event.top && event.location.startsWith("blob:" + url.resolve("/"))) return;
                 if (!event.location.equals("about:blank") && !event.location.startsWith(url.toString())) event.doit = false;
             }
             @Override public void changed(LocationEvent event) { }

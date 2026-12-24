@@ -18,8 +18,8 @@ test('anything not named like a run is left alone', () => {
 });
 
 test('the desktop suite cleans up after every run, passed or failed', () => {
-  const script = readFileSync('scripts/test/test-desktop.ps1', 'utf8');
-  assert.match(script.slice(script.lastIndexOf('finally')), /node scripts\/test\/clean-test-output\.mjs --apply/);
+  const script = readFileSync('scripts/test/test-desktop.mjs', 'utf8');
+  assert.match(script.slice(script.lastIndexOf('finally')), /clean-test-output\.mjs', '--apply'/);
 });
 
 test('reports are never among the removable contents of a run', () => {

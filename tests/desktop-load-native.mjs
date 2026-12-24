@@ -27,7 +27,7 @@ async function evaluate(expression) {
 try {
   let target;
   for (let i = 0; i < 200; i++) {
-    try { target = (await (await fetch(`${endpoint}/json/list`)).json()).find(t => t.type === 'page' && t.url.startsWith('https://fbsdb.local/')); } catch {}
+    try { target = (await (await fetch(`${endpoint}/json/list`)).json()).find(t => t.type === 'page' && t.url.startsWith('http://127.0.0.1:')); } catch {}
     if (target) break;
     await new Promise(r => setTimeout(r, 100));
   }
@@ -105,7 +105,7 @@ return {checks,longTasks:{count:longTasks.length,maxMs:longTasks.length?Math.max
 })();
 ` }, bundle: true, write: false, format: 'iife', jsx: 'automatic', minify: true, define: { 'process.env.NODE_ENV': '"production"' } });
   const html = `<html><head><style>${productionStyles()}</style></head><body style="margin:0"><div id="root"></div><script>${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`;
-  await evaluate(`(()=>{const frame=document.createElement('iframe');frame.id='desktop-load-fixture';frame.style.cssText='position:fixed;inset:0;width:1200px;height:800px;border:0;z-index:999999';frame.srcdoc=${JSON.stringify(html)};document.body.appendChild(frame)})()`);
+  await evaluate(`(()=>{const frame=document.createElement('iframe');frame.id='desktop-load-fixture';frame.style.cssText='position:fixed;inset:0;width:1200px;height:800px;border:0;z-index:999999';document.body.appendChild(frame);frame.contentDocument.open();frame.contentDocument.write(${JSON.stringify(html)});frame.contentDocument.close()})()`);
   for (let i = 0; i < 200; i++) {
     if (await evaluate(`Boolean(document.getElementById('desktop-load-fixture').contentWindow.loadDone)`)) break;
     await new Promise(r => setTimeout(r, 100));

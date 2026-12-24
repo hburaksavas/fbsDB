@@ -1,12 +1,12 @@
 export const nativeUxFixture=`(()=>{
  localStorage.setItem('fbsdb.onboardingSeen','true');
- const listeners=new Set(),commands=[];const nativePost=chrome.webview.postMessage.bind(chrome.webview);
- const nativeAdd=chrome.webview.addEventListener.bind(chrome.webview),nativeRemove=chrome.webview.removeEventListener.bind(chrome.webview);
- chrome.webview.addEventListener=(name,listener)=>{if(name==='message')listeners.add(listener);nativeAdd(name,listener)};
- chrome.webview.removeEventListener=(name,listener)=>{if(name==='message')listeners.delete(listener);nativeRemove(name,listener)};
+ const listeners=new Set(),commands=[];const nativePost=fbsdbJavaHost.postMessage.bind(fbsdbJavaHost);
+ const nativeAdd=fbsdbJavaHost.addEventListener.bind(fbsdbJavaHost),nativeRemove=fbsdbJavaHost.removeEventListener.bind(fbsdbJavaHost);
+ fbsdbJavaHost.addEventListener=(name,listener)=>{if(name==='message')listeners.add(listener);nativeAdd(name,listener)};
+ fbsdbJavaHost.removeEventListener=(name,listener)=>{if(name==='message')listeners.delete(listener);nativeRemove(name,listener)};
  const emit=message=>{for(const listener of [...listeners])listener({data:message})};
  const profiles=[{id:'UX_DEV',name:'UX Development',env:'DEV',host:'fixture.local',service:'DEVDB',port:'1521',hasSavedCredentials:true},{id:'UX_PROD',name:'UX Production',env:'PROD',host:'fixture.local',service:'PRODDB',port:'1521',hasSavedCredentials:true}];
- chrome.webview.postMessage=value=>{
+ fbsdbJavaHost.postMessage=value=>{
   const message=JSON.parse(value);commands.push(message);if(['ui.setZoom','ui.setTheme'].includes(message.command))nativePost(value);
   const reply=data=>setTimeout(()=>emit({...data,requestId:message.id,tabId:message.tabId}),10);
   if(message.type==='ui.ready'){reply({type:'connection.profiles',profiles,aliases:[]});reply({type:'workspace.state',root:'D:/ux-fixture',name:'UX fixture',files:[{name:'invoice.sql',path:'D:/ux-fixture/invoice.sql',relativePath:'invoice.sql'}],entries:[],recent:[]})}

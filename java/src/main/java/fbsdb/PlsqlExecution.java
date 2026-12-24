@@ -49,7 +49,7 @@ final class PlsqlExecution {
                 tab.active=read;read.setQueryTimeout(5);read.registerOutParameter(1,Types.VARCHAR);read.registerOutParameter(2,Types.INTEGER);long characters=0;
                 while(output.size()<10000){read.execute();if(read.getInt(2)!=0)break;String line=read.getString(1);output.add(line==null?"":line);characters+=line==null?0:line.length();if(characters>=2000000){output.add("[Output display limit reached]");break;}}
             }
-            if(tab.autoCommit&&tab.pending){tab.connection.commit();tab.pending=false;}
+            if(tab.autoCommit&&tab.pending)tab.commitStatement(data,progress);
             return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",-1,"returnedRows",0,"elapsedMs",(System.nanoTime()-start)/1000000,"profileId",tab.profileId,"transactionPending",tab.pending,"autoCommit",tab.autoCommit,"output",output,"outParameters",out);
         }catch(SQLException e){if(tab.pending)tab.autoCommit=false;if(e.getErrorCode()==1013)return object("type","sql.cancelled","complete",true,"active",false,"transactionPending",tab.pending);throw e;}
         finally{tab.active=null;}

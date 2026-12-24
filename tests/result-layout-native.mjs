@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {connectNativePage} from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 import {nativeUxFixture} from './nativeUxFixture.mjs';
 
 const [endpoint, root] = process.argv.slice(2);
@@ -10,10 +10,10 @@ const editor = 'window.monaco?.editor.getEditors().find(e=>document.contains(e.g
 const checks = [];
 let installed;
 try {
-  await cdp.until(`location.hostname === 'fbsdb.local' && document.getElementById('root') && document.readyState !== 'loading'`, 'Initial native navigation', 45000);
-  installed = await cdp.call('Page.addScriptToEvaluateOnNewDocument', {source:nativeUxFixture});
+  await cdp.until(`location.hostname==='127.0.0.1' && document.getElementById('root') && document.readyState !== 'loading'`, 'Initial native navigation', 45000);
+  installed = await cdp.call('Page.addScriptToEvaluateOnNewDocument', {source:onHostReady(nativeUxFixture)});
   await cdp.call('Page.reload');
-  await cdp.until(`window.__uxFixture && ${editor} && window.__uxFixture.commands.some(c=>c.type==='ui.ready')`, 'Fixture ready', 15000);
+  await cdp.until(`window.__uxFixture && ${editor} && document.querySelector('.app-status')?.textContent.includes('UX fixture')`, 'Fixture ready', 60000);
   await cdp.evaluate(`window.__uxFixture.emit({type:'connection.connected',tabId:'tab-1',profile:{id:'UX_DEV',name:'UX Development',env:'DEV'},serverVersion:'23'})`);
   await cdp.until(`document.querySelector('.connection-control-summary')?.textContent.includes('DEV_PDB')`);
   await cdp.evaluate(`${editor}.setValue('SELECT * FROM example');${editor}.focus()`);

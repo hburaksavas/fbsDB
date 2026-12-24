@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A connection lost during auto commit is reported as an unknown outcome; before, the message said there was no pending transaction.
+- The original Oracle error is shown when the connection is lost while a statement runs, not the later "closed connection" error.
+- The PDF preview of a BLOB value opens; the window blocked it.
+- Moving a tab to another window waits for the Git status check instead of refusing the move.
+- Project rules are checked and normalized when they are saved.
+- The download is smaller.
+
 ## 0.4.2 - 2026-12-23
 
 - Query results stay reachable in small windows and at higher zoom levels; on narrow panels the inspector opens below the table.

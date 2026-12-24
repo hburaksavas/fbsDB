@@ -1,5 +1,5 @@
-// Frees the space old desktop regression runs take. Each run copies the whole app
-// and a WebView2 profile; only its reports are worth keeping, and release records
+// Frees the space old desktop regression runs take. Each suite of a run has its own
+// WebView2 profile and test files; only its reports are worth keeping, and release records
 // rely on them. Lists what it would remove unless --apply is given.
 import { lstat, readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -38,8 +38,9 @@ async function main(args) {
   let total = 0, cleaned = 0, locked = 0;
   for (const run of runs) {
     let found = false;
-    for (const name of REMOVABLE) {
-      const path = join(root, run, name);
+    // Older runs kept their contents directly in the run folder; now each suite has a folder of its own.
+    const suites = (await readdir(join(root, run), { withFileTypes: true })).filter(entry => entry.isDirectory() && !REMOVABLE.includes(entry.name));
+    for (const path of ['', ...suites.map(entry => entry.name)].flatMap(suite => REMOVABLE.map(name => join(root, run, suite, name)))) {
       if (!await exists(path)) continue;
       try {
         const size = await sizeOf(path);

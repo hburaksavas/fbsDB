@@ -50,6 +50,8 @@ public final class Main implements AutoCloseable {
 
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((thread,error)->{error.printStackTrace(System.err);DiagnosticLog.error(DiagnosticLog.directory(),"host/"+thread.getName(),error.getClass().getName()+": "+error.getMessage(),java.util.Arrays.toString(error.getStackTrace()));});
+        String version = Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(),"development");
+        DiagnosticLog.info("app","fbsDB " + version + " started on " + System.getProperty("os.name") + ", Java " + System.getProperty("java.version"));
         var app = new Main();
         Runtime.getRuntime().addShutdownHook(new Thread(app::close));
         URI url = app.start();
