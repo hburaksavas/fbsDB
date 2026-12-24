@@ -1,21 +1,32 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-24
 
-- A connection lost during auto commit is reported as an unknown outcome; before, the message said there was no pending transaction.
-- Saving no longer fails when the periodic file check or another program is reading the file at that moment.
-- The original Oracle error is shown when the connection is lost while a statement runs, not the later "closed connection" error.
-- The PDF preview of a BLOB value opens; the window blocked it.
-- Moving a tab to another window waits for the Git status check instead of refusing the move.
-- Project rules are checked and normalized when they are saved.
-- Search Everywhere (Ctrl+P) lists commands before settings, the form definition icon in the bind parameter dialog is easier to see, and two connection buttons have names for screen readers.
+Runs on Windows x64 with 64-bit Java 21 and Microsoft Edge WebView2 Runtime: `java -jar fbsdb.jar`. Settings, connections and saved passwords of 0.4.x stay.
+
+### New and changed
+
+- The startup window with progress steps is back; it was missing since the move to Java. The main window opens maximized when the editor is ready.
 - No interface text is smaller than 11 px.
 - Open Editors is a tab beside Explorer in the default layout, which leaves more height for connections and objects. A layout you arranged yourself stays; one you never changed is updated once. **Reset panel layout** applies the new default.
-- Removed: icon themes and icon packs, shortcut hints, the time zone lens, the date format designer, identifier case conversion with the project naming dictionary editor, and pasting column names as multiple cursors.
+- Search Everywhere (Ctrl+P) lists commands before settings.
 - **Evaluate the selected expression or subquery** replaces two commands and windows.
 - One comparison window covers the clipboard, dropped files and earlier saved versions of the file; it is also wider. **Local history** opens it with the newest version.
-- The startup window with progress steps is back; it was missing since the move to Java. The main window opens maximized when the editor is ready.
+- The form definition icon in the bind parameter dialog is easier to see, and two connection buttons have names for screen readers.
 - The download is smaller.
+
+### Fixed
+
+- A connection lost during auto commit is reported as an unknown outcome; before, the message said there was no pending transaction.
+- The original Oracle error is shown when the connection is lost while a statement runs, not the later "closed connection" error.
+- Saving no longer fails when the periodic file check or another program is reading the file at that moment.
+- Moving a tab to another window waits for the Git status check instead of refusing the move.
+- The PDF preview of a BLOB value opens; the window blocked it.
+- Project rules are checked and normalized when they are saved.
+
+### Removed
+
+- Icon themes and icon packs, shortcut hints, the time zone lens, the date format designer, identifier case conversion with the project naming dictionary editor, and pasting column names as multiple cursors.
 - The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 
 ## 0.4.2 - 2026-12-23
