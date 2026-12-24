@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareSubqueryTrial,unresolvedReferences} from '../src/subqueryTrial.js';
+import {prepareSelection,prepareSubqueryTrial,unresolvedReferences} from '../src/subqueryTrial.js';
 test('a self-contained subquery is prepared with its binds',()=>{
  const trial=prepareSubqueryTrial('(SELECT o.id FROM orders o WHERE o.status = :status);');
  assert.equal(trial.error,undefined);assert.equal(trial.sql,'SELECT o.id FROM orders o WHERE o.status = :status');assert.deepEqual(trial.binds,['STATUS']);assert.deepEqual(trial.calls,[]);
@@ -19,4 +19,11 @@ test('references to the outer query are reported instead of silently changing th
 test('statements that are not a single SELECT are refused and function calls are flagged',()=>{
  for(const text of ['','DELETE FROM t','SELECT 1 FROM dual; SELECT 2 FROM dual','INSERT INTO t VALUES (1)'])assert.ok(prepareSubqueryTrial(text).error,text);
  assert.deepEqual(prepareSubqueryTrial('SELECT my_pkg.f(x) FROM t').calls,['my_pkg.f']);
+});
+test('one command takes a query or an expression and picks how to run it',()=>{
+ const query=prepareSelection('(SELECT id FROM t WHERE id > :min)');assert.equal(query.kind,'query');assert.deepEqual(query.binds,['MIN']);
+ assert.equal(prepareSelection('WITH a AS (SELECT 1 x FROM dual) SELECT x FROM a').kind,'query');
+ const expression=prepareSelection('(:amount + 1) * 2');assert.equal(expression.kind,'expression');assert.equal(expression.sql,'SELECT ((:amount + 1) * 2) AS "RESULT" FROM dual');
+ assert.equal(prepareSelection('"SELECT" + 1').kind,'expression','A quoted name is not a keyword');
+ assert.match(prepareSelection('  ').error,/expression or a subquery/);assert.ok(prepareSelection('DELETE FROM t').error);
 });

@@ -1,7 +1,7 @@
 import { lexOracle } from './oracleLexer.js';
 import { getOracleBindNames } from './oracleBinds.js';
 import { assertSelectOnly } from './selectOnly.js';
-import { impureCalls } from './quickEval.js';
+import { impureCalls, prepareEvaluation } from './quickEval.js';
 
 export const trialRowLimit = 20;
 const clauseEnd = new Set(['WHERE', 'GROUP', 'HAVING', 'ORDER', 'CONNECT', 'START', 'UNION', 'INTERSECT', 'MINUS', 'MODEL', 'FETCH', 'OFFSET', 'FOR', 'SELECT']);
@@ -70,3 +70,10 @@ export function prepareSubqueryTrial(text) {
   return { sql, binds: getOracleBindNames(sql), calls: impureCalls(tokens) };
 }
 function balanced(text) { let depth = 0; for (const token of lexOracle(text)) { if (token.kind !== 'symbol') continue; if (token.value === '(') depth++; if (token.value === ')' && --depth < 0) return false; } return depth === 0; }
+
+// One entry for both kinds of selection: a SELECT or WITH query runs as it is, anything else is evaluated as an expression.
+export function prepareSelection(text) {
+  if (!String(text || '').trim()) return { error: 'Select an expression or a subquery to evaluate.' };
+  const first = lexOracle(String(text)).find(token => token.kind !== 'comment' && token.value !== '(');
+  return ['SELECT', 'WITH'].includes(word(first)) ? { kind: 'query', ...prepareSubqueryTrial(text) } : { kind: 'expression', ...prepareEvaluation(text) };
+}

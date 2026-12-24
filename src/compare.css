@@ -1,9 +1,18 @@
-.compare-dialog{max-width:min(1000px,96vw)}
+.compare-dialog{width:min(1000px,96vw);max-width:none}
 .compare-dialog.dragging{outline:2px dashed var(--accent);outline-offset:-6px}
 .compare-dialog p{margin:4px 0 0;font-size:11px;color:var(--muted)}
 .compare-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 18px 0}
 .compare-side{display:flex;gap:8px;align-items:center;font-size:11px}
 .compare-side span{display:flex;gap:4px}
 .compare-summary{padding:0 18px}
-.compare-editor{height:min(52vh,460px);margin:6px 18px;border:1px solid var(--line)}
+.compare-body{height:min(52vh,460px);margin:6px 18px}
+.compare-body.with-versions{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px}
+.compare-editor{height:100%;min-width:0;border:1px solid var(--line)}
+.compare-versions{display:flex;flex-direction:column;min-height:0}
+.compare-versions h3{margin:0 0 4px;font-size:11px}
+.compare-versions ol{flex:1;min-height:0;list-style:none;margin:0;padding:0;overflow:auto;border:1px solid var(--line)}
+.compare-versions li>p{padding:6px 8px;margin:0}
+.compare-versions button{display:grid;width:100%;text-align:left;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font-size:11px}
+.compare-versions button[aria-pressed=true]{background:var(--hover-bg)}
+.compare-versions small{color:var(--muted)}
 .compare-drop{display:grid;place-items:center;height:100%;color:var(--muted);font-size:12px}

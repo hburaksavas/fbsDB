@@ -3,7 +3,6 @@
 // writes: changes the document, so it is off for a read-only tab. selection: the menu offers it only for a selection.
 // workspace: needs the desktop host and an open workspace instead.
 export const editorCommands = Object.freeze({
-  identifierCase: { label: 'Convert identifier case (snake_case, camelCase, UPPER_CASE)', menuLabel: 'Convert identifier case…', writes: true, selection: true },
   localRename: { label: 'Rename local variable or parameter', menuLabel: 'Rename local variable or parameter…', writes: true },
   changeSignature: { label: 'Change local procedure signature', menuLabel: 'Change local procedure signature…', writes: true },
   extractProcedure: { label: 'Extract selected PL/SQL assignments into procedure', menuLabel: 'Extract selected PL/SQL assignments…', writes: true, selection: true },
@@ -16,7 +15,6 @@ export const editorCommands = Object.freeze({
   explainExpression: { label: 'Explain CASE or analytic function at caret', menuLabel: 'Explain CASE or analytic function…' },
   docComment: { label: 'Generate documentation comment for the routine at the cursor', menuLabel: 'Generate documentation comment', writes: true },
   extractCte: { label: 'Extract selected subquery into a CTE', menuLabel: 'Extract query into CTE', writes: true, selection: true },
-  columnCursors: { label: 'Paste column names as multiple cursors', menuLabel: 'Paste column names as cursors', writes: true },
   surround: { label: 'Surround selection with block, IF, loop or timing', menuLabel: 'Surround with…', writes: true, selection: true },
 });
 

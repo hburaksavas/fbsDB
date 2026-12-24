@@ -1,5 +1,4 @@
 // x
-import { columnCursorDraft } from "./columnMulticursor";
 import { docSkeletonAt } from "./docSkeleton";
 import { dragSqlDraft } from "./dragToSql";
 import { currentExecutionOffset } from "./editLocations";
@@ -13,7 +12,6 @@ import { oracleSchemaKey } from "./OracleObjectTree.jsx";
 import { inListSql, insertTemplateSql, jsonTableSql } from "./pasteToCode";
 import { offsetAtOraclePosition } from "./plsqlDiagnostics";
 import { extractCteSnippet } from "./postfixCompletion";
-import { projectOptions } from "./projectRules";
 import { cellDragType, planBindDrop } from "./resultBindDrop.js";
 import { resolveSetting } from "./settingsModel";
 import { sqlFormatterStyle } from "./sqlFormatterSettings.js";
@@ -95,23 +93,6 @@ export function extractSelectionToCte(ctx) {
     const from=model.getPositionAt(statement.start),to=model.getPositionAt(statement.end);
     editor.setSelection(new monacoRef.current.Selection(from.lineNumber,from.column,to.lineNumber,to.column));editor.focus();
     editor.getContribution('snippetController2').insert(result.snippet.replace(/\n/g,model.getEOL()),{adjustWhitespace:false,undoStopBefore:true,undoStopAfter:true});
-  }
-
-export async function pasteColumnCursors(ctx) {
-  const {
-    documents, editorIsReadonly, editorRef, monacoRef
-  } = ctx;
-    const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection(),tabId=documents.activeId,version=model?.getVersionId();
-    if(!model||!selection||editorIsReadonly())return;
-    try {
-      const draft=columnCursorDraft(await navigator.clipboard.readText(),model.getEOL());
-      if(draft.error)throw Error(draft.error);
-      if(documents.activeId!==tabId||editor.getModel()!==model||model.isDisposed()||model.getVersionId()!==version)throw Error('The editor changed. Copy the columns and try again.');
-      const start=model.getOffsetAt(selection.getStartPosition());
-      editor.pushUndoStop();editor.executeEdits('column-cursors',[{range:selection,text:draft.text,forceMoveMarkers:true}]);editor.pushUndoStop();
-      editor.setSelections(draft.spans.map(span=>{const a=model.getPositionAt(start+span.start),b=model.getPositionAt(start+span.end);return new monacoRef.current.Selection(a.lineNumber,a.column,b.lineNumber,b.column)}));
-      editor.focus();
-    } catch(error) {notifyFeedback({kind:'warning',title:'Column cursors',message:error.message||'Clipboard unavailable',scope:tabId})}
   }
 
 export function dropSchemaInEditor(ctx, event) {
@@ -309,27 +290,6 @@ export function applyQuickFix(ctx, fix) {
     const editor=editorRef.current,request=quickFix,model=request?.model;
     if(!fix?.edits?.length||!model||model.isDisposed()||documents.activeId!==request.tabId||editor.getModel()!==model||model.getVersionId()!==request.version||model.getValue()!==request.source)throw Error('The editor changed after the preview. Reopen Quick fixes.');
     editor.pushUndoStop();editor.executeEdits('quick-fix',fix.edits.map(edit=>{const from=model.getPositionAt(edit.start),to=model.getPositionAt(edit.end);return {range:new monacoRef.current.Range(from.lineNumber,from.column,to.lineNumber,to.column),text:edit.text}}));editor.pushUndoStop();setQuickFix(null);editor.focus();
-  }
-
-export function applyIdentifierCase(ctx, plan) {
-  const {
-    documents, editorRef, identifierCase, monacoRef, setIdentifierCase
-  } = ctx;
-    const editor=editorRef.current,request=identifierCase,model=request?.model;
-    if(!model||model.isDisposed()||documents.activeId!==request.tabId||editor.getModel()!==model||model.getVersionId()!==request.version)throw Error('The editor changed after the preview. Close and convert again.');
-    editor.pushUndoStop();
-    editor.executeEdits('identifier-case',plan.edits.map(edit=>{const from=model.getPositionAt(edit.start),to=model.getPositionAt(edit.end);return {range:new monacoRef.current.Range(from.lineNumber,from.column,to.lineNumber,to.column),text:edit.text}}));
-    editor.pushUndoStop();setIdentifierCase(null);editor.focus();
-  }
-
-export function openIdentifierCase(ctx) {
-  const {
-    activeTabReadonly, documents, editorRef, setIdentifierCase, workspace
-  } = ctx;
-    const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();
-    if(!model||activeTabReadonly)return;
-    if(!selection||selection.isEmpty()){notifyFeedback({kind:'warning',title:'Convert identifier case',message:'Select the identifiers to convert.',scope:documents.activeId});return}
-    setIdentifierCase({tabId:documents.activeId,model,version:model.getVersionId(),source:model.getValue(),range:{start:model.getOffsetAt(selection.getStartPosition()),end:model.getOffsetAt(selection.getEndPosition())},dictionary:workspace.root?projectOptions(workspace.projectRules).dictionary:null});
   }
 
 export function applyLocalRename(ctx, plan) {

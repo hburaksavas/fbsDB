@@ -11,6 +11,9 @@
 - Search Everywhere (Ctrl+P) lists commands before settings, the form definition icon in the bind parameter dialog is easier to see, and two connection buttons have names for screen readers.
 - No interface text is smaller than 11 px.
 - Open Editors is a tab beside Explorer in the default layout, which leaves more height for connections and objects. A layout you arranged yourself stays; one you never changed is updated once. **Reset panel layout** applies the new default.
+- Removed: icon themes and icon packs, shortcut hints, the time zone lens, the date format designer, identifier case conversion with the project naming dictionary editor, and pasting column names as multiple cursors.
+- **Evaluate the selected expression or subquery** replaces two commands and windows.
+- One comparison window covers the clipboard, dropped files and earlier saved versions of the file; it is also wider. **Local history** opens it with the newest version.
 - The download is smaller.
 - The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 

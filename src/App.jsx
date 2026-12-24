@@ -37,7 +37,6 @@ import './projectUsageCache.js';
 import { explainExpressionAt } from './expressionExplain.js';
 import './SideEditorPane.jsx';
 import './newQueryOptions';
-import {dismissShortcutHint,nextShortcutHint} from './shortcutCoach';
 import './runConfigurations';
 import { documentConnection } from './executionContext';
 import './ExecutionContextBadges';
@@ -85,7 +84,6 @@ import { createSummaryStore } from './executionSummaries';
 import './postfixProvider';
 import {formatElapsed,playCompletionTone,postExecutionActions,taskbarProgressState} from './postExecution';
 import './postfixCompletion';
-import './columnMulticursor';
 import './dragToSql';
 import {contextualQuickFixes} from './quickFixes';
 import './statementMove';
@@ -97,7 +95,6 @@ import "./ServerSourceTree.jsx";
 import "./quickEval.js";
 import "./resultBindDrop.js";
 import "./exportProgress.js";
-import { loadIconPacks, resolveIconTheme, setIconTheme } from "./iconTheme.js";
 import { countTabDrafts } from "./draftStore.js";
 import './FooterDrafts';
 import './LoadingSkeleton';
@@ -216,7 +213,7 @@ export function App() {
     showOpenWorkspace, setShowOpenWorkspace, showWorksets, setShowWorksets, showWorkspaceManager, setShowWorkspaceManager,
     workspaceSearchScope, setWorkspaceSearchScope, workspaceReplaceScope, setWorkspaceReplaceScope, workspaceDevMode, setWorkspaceDevMode,
     workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules, relatedFileCreate, setRelatedFileCreate,
-    showLocalHistory, setShowLocalHistory, filePanelView, setFilePanelView
+    filePanelView, setFilePanelView
   } = useWorkspaceState();
   const {
     objectAnalysis, setObjectAnalysis, objectMenu, setObjectMenu, objectTabs, setObjectTabs, activeObjectTabId, setActiveObjectTabId,
@@ -239,9 +236,9 @@ export function App() {
   const {
     pendingDdl, setPendingDdl, pendingBindSql, setPendingBindSql, bindStoreVersion, setBindStoreVersion, lookupPicker, setLookupPicker,
     scriptDialog, setScriptDialog, showRunConsole, setShowRunConsole, runConfigurations, setRunConfigurations,
-    sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval, subqueryTrial, setSubqueryTrial,
+    sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval,
     expressionExplanation, setExpressionExplanation, relatedSources, setRelatedSources, callHierarchy, setCallHierarchy,
-    structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph, identifierCase, setIdentifierCase,
+    structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph,
     localRename, setLocalRename, changeSignature, setChangeSignature, extractProcedure, setExtractProcedure, embeddedSql, setEmbeddedSql,
     quickFix, setQuickFix, surroundMenu, setSurroundMenu, codeCell, setCodeCell
   } = useSqlToolState();
@@ -252,7 +249,7 @@ export function App() {
     pendingFileAction, setPendingFileAction, pendingTabClose, setPendingTabClose, batchClose, setBatchClose
   } = useEditorViewState();
   const {
-    draftGuard, setDraftGuard, dateFormatDesigner, setDateFormatDesigner, resultSetSearch, setResultSetSearch,
+    draftGuard, setDraftGuard, resultSetSearch, setResultSetSearch,
     renameResult, setRenameResult, newResultName, setNewResultName, relatedAutoRun, setRelatedAutoRun, keyLookup, setKeyLookup,
     keyValues, setKeyValues, resultSearchOpen, setResultSearchOpen, copiedResults, setCopiedResults,
     resultLiveAppearance, setResultLiveAppearance, linkedProjectionColumn, setLinkedProjectionColumn
@@ -722,7 +719,7 @@ export function App() {
       setKeyLookup, setKeyValues, setLookupPicker, setManagementError, setObjectTabs, setOutputMessage, setPageError, setPendingSwitch,
       setPendingTabClose, setPreviewTabId, setQueryResult, setQuickEval, setRecentProfiles, setRelatedAutoRun, setResultTab, setRunState,
       setSchemaError, setSchemaLoading, setSchemaObjects, setSchemaOwner, setSchemaStale, setSearchMatches, setSearchTruncated, setSearching,
-      setSettingsError, setSourceCompile, setSqlResult, setSubqueryTrial, setTabSessions, setTabs, setTnsAliases,
+      setSettingsError, setSourceCompile, setSqlResult, setTabSessions, setTabs, setTnsAliases,
       setTransactionPending, setUncertainCommit, setWorkspace, setWorkspaceDev, sourceBaselineRequests, sourceDefinitionRequestRef,
       tabCloseActionsRef, tabSessions, updateTabResult, updateTabSession, windowMessageRef, workspace, workspaceDevRequestsRef
     }), []);
@@ -867,7 +864,7 @@ export function App() {
   }
   function editorContextAction(action,context){
     return contextActions.editorContextAction({
-      coachShortcut, documents, editorCommandRunners, editorRef, explainQuery, filePath, formatSql, monacoRef, runQuery, settings
+      documents, editorCommandRunners, editorRef, explainQuery, filePath, formatSql, monacoRef, runQuery
     }, action, context);
   }
   function openObjectContext(event,item) {
@@ -913,15 +910,9 @@ export function App() {
       activeTabId, closedTabsRef, completionMetadataRef, documents, metadataOriginTabId, openOracleDefinition, setDefinitionError
     }, target);
   }
-  // Coaches pointer/menu use only; hints are counted per action and can be dismissed for good.
-  function coachShortcut(id,label,shortcut) {
-    const hint=nextShortcutHint(globalThis.localStorage,{id,label,shortcut,enabled:resolveSetting(settings,'ui.shortcutCoach').value});
-    if(!hint)return;const feedbackId=`shortcut-coach:${id}`;
-    notifyFeedback({id:feedbackId,kind:'info',title:'Keyboard shortcut',message:hint.message,actions:[{label:"Don't show again",onClick:()=>{dismissShortcutHint(globalThis.localStorage,id);dismissFeedback(feedbackId)}}]});
-  }
   function choosePaletteItem(item) {
     return contextActions.choosePaletteItem({
-      activateTab, coachShortcut, dbConnections, insertHistorySql, inspectOracleObject, jumpToOffset, newSqlFileNow, objectTabs,
+      activateTab, dbConnections, insertHistorySql, inspectOracleObject, jumpToOffset, newSqlFileNow, objectTabs,
       openExplorerObject, openWorkspaceFile, setActiveObject, setActiveObjectTabId, setObjectTabActive, setSettingsFocus, setShowAppearance,
       switchConnection
     }, item);
@@ -1001,11 +992,6 @@ export function App() {
     }
     requestAnimationFrame(() => {const position=restorePosition;if(position){editorRef.current?.setPosition(position);editorRef.current?.revealPositionInCenterIfOutsideViewport(position)}editorRef.current?.focus();rememberLocation(id)}); }
   function cycleSqlTab(direction) { const items = documents.tabs; if (items.length < 2) return; const index = items.findIndex(item => item.id === documents.activeId); activateTab(items[(index + direction + items.length) % items.length].id); }
-  function openIdentifierCase() {
-    return editorActions.openIdentifierCase({
-      activeTabReadonly, documents, editorRef, setIdentifierCase, workspace
-    });
-  }
   function openLocalRename(){
     const editor=editorRef.current,model=editor?.getModel(),position=editor?.getPosition();
     if(!model||!position||editorIsReadonly())return;
@@ -1043,11 +1029,6 @@ export function App() {
       documents, editorRef, schemaObjects, schemaOwner, setDeleteReview, setSearchQuery, setShowSearch, setWorkspaceSearchScope, workspace
     });
   }
-  function pasteColumnCursors() {
-    return editorActions.pasteColumnCursors({
-      documents, editorIsReadonly, editorRef, monacoRef
-    });
-  }
   // Wraps whole selected lines with a snippet so Tab moves through the placeholders.
   function openSurroundMenu(x,y,trigger) {
     return editorActions.openSurroundMenu({
@@ -1069,11 +1050,6 @@ export function App() {
     return editorActions.applySurround({
       applyPasteAs, documents, editorRef
     }, action, context);
-  }
-  function applyIdentifierCase(plan) {
-    return editorActions.applyIdentifierCase({
-      documents, editorRef, identifierCase, monacoRef, setIdentifierCase
-    }, plan);
   }
   function applyLocalRename(plan){
     return editorActions.applyLocalRename({
@@ -1487,8 +1463,6 @@ export function App() {
     window.dispatchEvent(new Event('fbsdb.explorer.reset'));
     window.dispatchEvent(new Event('fbsdb.inspector.reset'));
   }
-  const iconThemeId = resolveSetting(settings, 'ui.iconTheme').value;
-  useEffect(() => { setIconTheme(resolveIconTheme(iconThemeId, loadIconPacks(localStorage))); }, [iconThemeId]);
   const bottomCollapsed = maximizedPanel==='results'?false:layout.resultsCollapsed || focusMode;
   // Editor toolbar: every action is declared once; the model decides which fit inline and which go to the overflow menu.
   const commandBarObserver=useRef(null);
@@ -1510,7 +1484,7 @@ export function App() {
   const executionTarget=useMemo(()=>({profileName:visibleConnection?.profileName||visibleConnection?.short||'',environment:visibleConnection?.environment||''}),[visibleConnection?.profileName,visibleConnection?.short,visibleConnection?.environment]);
   // Runners for the commands described in editorCommands.js. From the context menu they get the menu's position; the palette opens at the caret.
   const atCaret=open=>{const editor=editorRef.current,position=editor?.getPosition(),point=position&&editor.getScrolledVisiblePosition(position),rect=editor?.getDomNode()?.getBoundingClientRect();open((rect?.left||0)+(point?.left||0),(rect?.top||0)+(point?.top||0)+(point?.height||0),editor?.getDomNode())};
-  const editorCommandRunners={identifierCase:()=>openIdentifierCase(),localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),deleteReview:()=>{reviewDeleteImpact()},explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),columnCursors:()=>pasteColumnCursors(),
+  const editorCommandRunners={localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),deleteReview:()=>{reviewDeleteImpact()},explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),
     surround:context=>context?openSurroundMenu(context.x,context.y,context.trigger):atCaret(openSurroundMenu),pasteAs:context=>context?openPasteAsMenu(context.x,context.y,context.trigger):atCaret(openPasteAsMenu)};
   const editorCommandState={readOnly:activeTabReadonly,workspaceReady:isNativeHost&&Boolean(workspace.root)};
   return <ToolbarPrefsContext.Provider value={toolbarPrefs}><ExecutionTargetContext.Provider value={executionTarget}><main className="desktop-shell" data-window={hostWindow.secondary?'secondary':undefined} data-maximized={maximizedPanel||undefined} data-language={language} data-region={region} data-results-collapsed={bottomCollapsed} data-focus={focusMode} data-density={workbenchDensity} data-reduce-motion={reduceMotion} data-theme={theme} style={{ "--accent": themeConfig.accent, "--syntax-keyword":tokenColors.keyword,"--syntax-string":tokenColors.string,"--syntax-comment":tokenColors.comment,"--syntax-number":tokenColors.number, "--ui-font-family": uiFontStacks[uiFontFamily], "--sidebar-width": `${layout.widths.left}px`, "--results-height": `${resultsHeight}%` }}>
@@ -1521,9 +1495,9 @@ export function App() {
       metadataOriginTabId, monaco, newSqlFileNow, openWorkset, openWorkspaceFile, previewWorkspaceReplace, queryResult, queryTimeout, quickEval,
       recovery, refreshWorkspaceGit, relatedFileCreate, restoreDrafts, reviewPausedScript, runConsoleStore, runQuery, scriptDialog,
       setBindStoreVersion, setCompareSources, setConnectionDiagnostics, setLookupPicker, setObjectTabActive, setQueryTimeout, setQuickEval,
-      setRecovery, setRelatedFileCreate, setScriptDialog, setShowLocalHistory, setShowOpenWorkspace, setShowRunConsole, setShowSessionInspector,
-      setShowWorksets, setShowWorkspaceManager, setSubqueryTrial, setWorkspaceDev, setWorkspaceDevMode, settings, showLocalHistory,
-      showOpenWorkspace, showRunConsole, showSessionInspector, showWorksets, showWorkspaceManager, sourceCompile, sql, startScript, subqueryTrial,
+      setRecovery, setRelatedFileCreate, setScriptDialog, setShowOpenWorkspace, setShowRunConsole, setShowSessionInspector,
+      setShowWorksets, setShowWorkspaceManager, setWorkspaceDev, setWorkspaceDevMode, settings,
+      showOpenWorkspace, showRunConsole, showSessionInspector, showWorksets, showWorkspaceManager, sourceCompile, sql, startScript,
       tabSession, tabSessions, transactionPending, visibleConnection, worksetSnapshot, workspace, workspaceDev, workspaceDevMode,
       workspaceDevRequestsRef, workspaceDevelopmentCommand, workspaceReplaceScope
     })}
@@ -1534,18 +1508,18 @@ export function App() {
       newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
       openSqlFile, openStructuralSearch, openWorkspaceDevelopment, otherWindows, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory,
       queryResult, relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected,
-      setCompareSources, setDateFormatDesigner, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate,
-      setRelatedSources, setResultTab, setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowLocalHistory, setShowPicker,
-      setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setSubqueryTrial, setWorkbenchDensity,
+      setCompareSources, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate,
+      setRelatedSources, setResultTab, setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker,
+      setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity,
       settings, showDockPanel, showRuntimePlan, smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs,
       toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, windowTargets, workspace
     })}
     {renderEditorDialogs({
-      activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyIdentifierCase, applyLocalRename, applyQuickFix,
+      activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyLocalRename, applyQuickFix,
       applySettings, applySurround, callHierarchy, changeSignature, codeCell, dbConnections, dependencyGraph, documents, editorRef, editorThemeName,
-      embeddedSql, enabledStatusIndicators, executeStatement, expressionExplanation, extractProcedure, identifierCase, localRename, newSqlFileNow,
+      embeddedSql, enabledStatusIndicators, executeStatement, expressionExplanation, extractProcedure, localRename, newSqlFileNow,
       openCallHierarchyPlace, openWorkspaceFile, quickFix, relatedSources, runConfigurations, sessionsRef, setCallHierarchy, setChangeSignature,
-      setCodeCell, setDependencyGraph, setEmbeddedSql, setExpressionExplanation, setExtractProcedure, setIdentifierCase, setLocalRename,
+      setCodeCell, setDependencyGraph, setEmbeddedSql, setExpressionExplanation, setExtractProcedure, setLocalRename,
       setObjectTabActive, setQuickFix, setRelatedSources, setRunConfigurations, setRunState, setShowProjectRules, setSourceCompile, setStatusMenu,
       setStructuralSearch, setSurroundMenu, setWorkspace, settings, showProjectRules, sourceCompile, sql, statusMenu, structuralSearch, surroundMenu,
       tabResults, tabSession, tabSessions, tabs, workspace
@@ -1620,11 +1594,11 @@ export function App() {
 
     {renderWorkbenchPrompts({
       activeEditorTab, activeTabId, applySettings, authProfile, batchClose, batchDiscardRef, beginConnection, bindPrefillRef, bookmarks, codeStyle,
-      completionError, completionMetadataRef, completionSession, completionSettings, dateFormatDesigner, dbConnections, dbConnectionsRef, documents,
+      completionError, completionMetadataRef, completionSession, completionSettings, dbConnections, dbConnectionsRef, documents,
       draftGuard, editorRef, executeStatement, fileName, filePath, finishTransaction, jumpToOffset, keyLookup, managementContent,
       metadataOriginTabId, objectTabActive, openBookmark, openOracleDefinition, pendingBindSql, pendingDdl, pendingFileAction, pendingSwitch,
       pendingTabClose, pendingTabCloseRef, plscopeReport, queryTimeout, renameResult, saveSqlFile, sessionsRef, setAuthProfile, setBatchClose,
-      setCodeStyle, setCompletionSettings, setDateFormatDesigner, setDraftGuard, setKeyLookup, setNewResultName, setPendingBindSql, setPendingDdl,
+      setCodeStyle, setCompletionSettings, setDraftGuard, setKeyLookup, setNewResultName, setPendingBindSql, setPendingDdl,
       setPendingFileAction, setPendingSwitch, setPendingTabClose, setPlscopeReport, setQueryTimeout, setRenameResult, setRunState, setSettingsFocus,
       setShortcutMap, setShowAppearance, setShowBookmarks, setShowPackageApi, setShowPicker, setTheme, setUncertainCommit, settings,
       settingsError, settingsFocus, shortcutMap, showAppearance, showBookmarks, showPackageApi, submitConnectionCredentials,

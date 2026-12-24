@@ -272,19 +272,6 @@ try {
   await cdp.until(`__semanticRequests>0`,'Semantic token worker request');
   await cdp.until(`(()=>{const line=[...document.querySelectorAll('.view-lines .view-line')].find(el=>el.textContent.replaceAll(String.fromCharCode(160),' ').includes('v_id := p_id'));const spans=[...line?.querySelectorAll('span[class]')||[]],parameter=spans.find(el=>el.textContent.trim()==='p_id'),variable=spans.find(el=>el.textContent.includes('v_id'));return parameter&&variable&&getComputedStyle(parameter).fontStyle==='italic'&&getComputedStyle(parameter).color!==getComputedStyle(variable).color})()`,'Distinct semantic parameter style');
  });
- await check('identifier case: real editor menu previews a semantic rename and applies one undoable edit without SQL',async()=>{
-  const count=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`);
-  const source="SELECT order_id, \"Mixed\" FROM orders WHERE note = 'order_id' AND id = :order_id";
-  await cdp.evaluate(`${editor}.setValue(${JSON.stringify(source)});${editor}.setSelection(${editor}.getModel().getFullModelRange());${editor}.focus()`);
-  await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`);
-  await cdp.key('Escape');await cdp.paletteCommand('Convert identifier case (snake_case, camelCase, UPPER_CASE)');await cdp.until(`document.querySelector('.identifier-case-dialog')`);
-  await cdp.textClick('.identifier-case-styles label','camelCase');
-  await cdp.until(`document.querySelector('.identifier-case-preview tr[data-identity="changed"]')?.textContent.includes('orderId')`,'Semantic rename preview');
-  await cdp.textClick('.identifier-case-dialog footer button','Apply renames');await cdp.until(`!document.querySelector('.identifier-case-dialog')`);
-  assert.equal(await cdp.evaluate(`${editor}.getValue()`),"SELECT orderId, \"Mixed\" FROM orders WHERE note = 'order_id' AND id = :order_id");
-  await cdp.evaluate(`${editor}.trigger('test','undo',{})`);assert.equal(await cdp.evaluate(`${editor}.getValue()`),source);
-  assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`),count);
- });
  await check('result row jump: row-number control and Ctrl+G reveal loaded rows and explain rows beyond the loaded result',async()=>{
   const before=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`);
   await cdp.evaluate(`${editor}.setValue('SELECT level FROM dual CONNECT BY level <= 300');${editor}.setPosition({lineNumber:1,column:1});${editor}.focus()`);await cdp.key('Enter',2);
@@ -433,18 +420,6 @@ try {
   await cdp.until(`document.querySelectorAll('[data-editor-tab]').length===${tabs+2}&&__uxFixture.commands.filter(c=>c.command==='connection.connect'&&c.payload.profileId==='UX_PROD').length>${connects}`,'Profile connect');
   assert.equal(await cdp.evaluate(`${editor}.getValue()`),'');
  });
- await check('shortcut coach: optional hint follows palette use with the configured shortcut and stays dismissed',async()=>{
-  const fill=async(selector,value)=>{await cdp.evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`);await cdp.frame()};
-  const palette=async query=>{await cdp.evaluate(`${editor}.focus()`);await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]',query);await cdp.key('Enter')};
-  const hint=`[...document.querySelectorAll('.feedback-stack *')].some(e=>e.textContent==='Return to last edit: Ctrl+Alt+Home')`;
-  await palette('Return to last edit');await cdp.frame();assert.equal(await cdp.evaluate(hint),false,'Coach must be off by default');
-  await palette('shortcut hints');await cdp.until(`document.querySelector('[aria-label="Show shortcut hints after menu use"]')`);
-  await cdp.click('[aria-label="Show shortcut hints after menu use"]');await cdp.textClick('.settings-workspace footer button','Done');
-  await palette('Return to last edit');await cdp.until(hint,'Shortcut hint');
-  await cdp.evaluate(`[...document.querySelectorAll('.feedback-stack button')].find(b=>b.textContent==="Don't show again").click()`);await cdp.until(`!(${hint})`,'Hint dismissed');
-  await palette('Return to last edit');await cdp.frame();await cdp.frame();assert.equal(await cdp.evaluate(hint),false,'Dismissed hint must not return');
-  assert.equal(JSON.parse(await cdp.evaluate(`localStorage.getItem('fbsdb.shortcutCoach')`))['palette:lastEdit'].dismissed,true);
- });
  await check('tree name overlay: clipped workspace names are revealed in an aligned overlay on hover and keyboard focus',async()=>{
   const name='customer_invoice_reconciliation_monthly_close_report_with_a_very_long_name.sql';
   await cdp.evaluate(`__uxFixture.emit({type:'workspace.state',root:'D:/ux-fixture',name:'UX fixture',files:[{name:${JSON.stringify(name)},path:'D:/ux-fixture/${name}',relativePath:${JSON.stringify(name)}}],entries:[{name:${JSON.stringify(name)},path:'D:/ux-fixture/${name}',relativePath:${JSON.stringify(name)},isDirectory:false}],recent:[]})`);
@@ -501,24 +476,8 @@ try {
   await cdp.textClick('.code-cell-dialog button','Open as new SQL file');await cdp.until(`!document.querySelector('.code-cell-dialog')&&${editor}?.getValue()===${JSON.stringify(formatted)}`,'SQL opened in new tab');
   assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`),executes);
  });
- await check('timezone lens: stored timestamps and derived UTC/local conversions are separated; timezone-free values need an assumption',async()=>{
-  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
-  const before=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`);
-  await cdp.evaluate(`${editor}.setValue('SELECT created_at, plain_at FROM events');${editor}.setPosition({lineNumber:1,column:1});${editor}.focus()`);await cdp.key('Enter',2);
-  await cdp.until(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length>${before}`);
-  await cdp.evaluate(`(()=>{const request=__uxFixture.commands.filter(m=>m.command==='sql.execute').at(-1);__uxFixture.emit({type:'sql.result',tabId:request.tabId,requestId:request.id,resultId:'result-'+request.id,columns:[{name:'CREATED_AT',type:'TIMESTAMP WITH TIME ZONE'},{name:'PLAIN_AT',type:'TIMESTAMP'}],rows:[[{kind:'temporal',oracleType:'TIMESTAMP WITH TIME ZONE',value:'2026-11-02 10:15:30.250000',offset:'+03:00'},{kind:'temporal',oracleType:'TIMESTAMP',value:'2026-11-02 10:15:30'}]],returnedRows:1,rowsAffected:null,elapsedMs:3,hasMore:false,transactionPending:false,output:[]})})()`);
-  await cdp.until(`document.querySelector('[data-cell="0:1"]')`,'Temporal grid');
-  const inspect=async key=>{await cdp.evaluate(`document.querySelector('[data-cell="${key}"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0}));window.dispatchEvent(new PointerEvent('pointerup'));document.querySelector('.grid-wrap').focus()`);await cdp.evaluate(`document.querySelector('.grid-wrap').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',shiftKey:true,bubbles:true,cancelable:true}))`);await cdp.until(`document.querySelector('.result-inspector .timezone-lens')`,'Lens')};
-  await inspect('0:0');
-  const text=await cdp.evaluate(`document.querySelector('.timezone-lens').textContent`);
-  assert.match(text,/Stored \(TIMESTAMP WITH TIME ZONE\)2026-11-02 10:15:30\.250000 \+03:00/);assert.match(text,/UTC2026-11-02 07:15:30\.250000 \+00:00/);assert.match(text,/derived from Stored offset/);
-  await cdp.evaluate(`document.querySelector('.grid-wrap').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true}))`);
-  await cdp.until(`document.querySelector('.timezone-lens')?.textContent.includes('No time zone is stored')`,'Timezone-free note');
-  await cdp.evaluate(`(()=>{const select=document.querySelector('[aria-label="Time zone assumption"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'utc');select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-  await cdp.until(`document.querySelector('.timezone-lens')?.textContent.includes('Assumed +00:00 (not stored)')`,'Explicit assumption');
-  await cdp.click('[aria-label="Close inspector"]');
- });
  await check('in-cell search: value viewer counts matches with line/column and navigates between them',async()=>{
+  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
   const before=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`);
   await cdp.evaluate(`${editor}.setValue('SELECT doc FROM documents');${editor}.setPosition({lineNumber:1,column:1});${editor}.focus()`);await cdp.key('Enter',2);
   await cdp.until(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length>${before}`);
@@ -742,17 +701,6 @@ try {
   await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`,'Editor actions');
   await cdp.key('Escape');await cdp.paletteCommand('Extract selected subquery into a CTE');
   await cdp.until(`${editor}.getValue().startsWith('WITH cte_name AS')`,'Extracted CTE');
-  assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`),executes);
- });
- await check('column names: copied headers become simultaneous editable selections',async()=>{
-  const executes=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`);
-  await cdp.evaluate(`(()=>{Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>"ID\\tFull Name\\tAMOUNT"});${editor}.setValue('');${editor}.focus()})()`);
-  await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`,'Editor actions');
-  await cdp.key('Escape');await cdp.paletteCommand('Paste column names as multiple cursors');
-  await cdp.until(`${editor}.getSelections().length===3`,'Three Monaco selections');
-  assert.equal(await cdp.evaluate(`${editor}.getValue().replaceAll('\\r\\n','\\n')`),'ID\n"Full Name"\nAMOUNT');
-  await cdp.evaluate(`${editor}.trigger('test','type',{text:'UPPER'})`);
-  assert.equal(await cdp.evaluate(`${editor}.getValue().replaceAll('\\r\\n','\\n')`),'UPPER\nUPPER\nUPPER');
   assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`),executes);
  });
  await check('post-execution preferences: Results activation can be kept off; enabled sound and taskbar attention follow completion',async()=>{
@@ -1092,10 +1040,10 @@ try {
   await reply('list',"entries:[{id:'20261102101010000',savedAt:'2026-11-02T10:10:10Z',bytes:18}]");
   await cdp.until(`__uxFixture.commands.some(c=>c.command==='file.history.read'&&c.payload.id==='20261102101010000')`,'Version read requested');
   await reply('read',"id:'20261102101010000',content:'SELECT 1 FROM dual'");
-  await cdp.until(`document.querySelector('[aria-label="Local history"] .monaco-diff-editor')`,'Comparison shown');
+  await cdp.until(`document.querySelector('[aria-label="Compare sources"] .monaco-diff-editor')`,'Comparison shown');
   const saves=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='file.save').length`);
-  await cdp.textClick('[aria-label="Local history"] button','Restore this version in the editor');
-  await cdp.until(`!document.querySelector('[aria-label="Local history"]')&&${editor}.getValue()==='SELECT 1 FROM dual'`,'Restored into the editor');
+  await cdp.textClick('[aria-label="Compare sources"] button','Restore this version in the editor');
+  await cdp.until(`!document.querySelector('[aria-label="Compare sources"]')&&${editor}.getValue()==='SELECT 1 FROM dual'`,'Restored into the editor');
   assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='file.save').length`),saves,'Restore must not save');
   await cdp.evaluate(`${editor}.trigger('test','undo',{})`);assert.equal(await cdp.evaluate(`${editor}.getValue()`),'SELECT 2 FROM dual');
  });
@@ -1104,7 +1052,7 @@ try {
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
   await cdp.evaluate(`Object.defineProperty(navigator.clipboard,'readText',{configurable:true,value:async()=>'SELECT 2 FROM dual'});${editor}.setValue('SELECT 1 FROM dual');${editor}.focus()`);
   const executes=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`),opens=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='file.openPath'||c.command==='file.save').length`);
-  await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Compare the editor (or selection) with the clipboard');await cdp.key('Enter');
+  await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Compare the editor (or selection) with the clipboard, files');await cdp.key('Enter');
   await cdp.until(`document.querySelector('[aria-label="Compare sources"] .monaco-diff-editor')`,'Editor vs clipboard diff');
   assert.match(await cdp.evaluate(`document.querySelector('[aria-label="Compare sources"]').textContent`),/Left: Current editor/);assert.match(await cdp.evaluate(`document.querySelector('.compare-summary').textContent`),/Differences are highlighted/);
   const drop=files=>cdp.evaluate(`(()=>{const dt=new DataTransfer();${files.map(([name,text])=>`dt.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(name)}))`).join(';')};document.querySelector('[aria-label="Compare sources"]').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))})()`);
@@ -1184,18 +1132,18 @@ try {
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
   await cdp.evaluate(`${editor}.setValue('my_func(:amount) + 1');${editor}.setSelection(${editor}.getModel().getFullModelRange());${editor}.focus()`);
   const before=await evaluations();
-  await palette('Evaluate the selected SQL expression');await cdp.until(`document.querySelector('[aria-label="Evaluate expression"]')`,'Evaluation dialog');
+  await palette('Evaluate the selected expression or subquery');await cdp.until(`document.querySelector('[aria-label="Evaluate selection"]')`,'Evaluation dialog');
   assert.equal(await evaluations(),before,'Opening the dialog must not run anything');
-  assert.match(await cdp.evaluate(`document.querySelector('[aria-label="Evaluate expression"]').textContent`),/my_func/);
-  assert.equal(await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Evaluate expression"] button')].find(b=>b.textContent==='Evaluate').disabled`),true,'Risky calls are blocked until confirmed');
+  assert.match(await cdp.evaluate(`document.querySelector('[aria-label="Evaluate selection"]').textContent`),/my_func/);
+  assert.equal(await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Evaluate selection"] button')].find(b=>b.textContent==='Evaluate').disabled`),true,'Risky calls are blocked until confirmed');
   await cdp.click('[aria-label="Confirm the call may have side effects"]');
   await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Value of :AMOUNT"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'41');input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-  await cdp.textClick('[aria-label="Evaluate expression"] button','Evaluate');await cdp.until(`${'__uxFixture.commands.filter(c=>c.command===\'sql.evaluate\').length'}>${before}`,'Evaluation sent');
+  await cdp.textClick('[aria-label="Evaluate selection"] button','Evaluate');await cdp.until(`${'__uxFixture.commands.filter(c=>c.command===\'sql.evaluate\').length'}>${before}`,'Evaluation sent');
   const sent=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.evaluate').at(-1)`);
   assert.match(sent.payload.sql,/^SELECT \(my_func\(:amount\) \+ 1\) AS "RESULT" FROM dual$/);assert.equal(sent.payload.parameters[0].value,'41');
   await cdp.evaluate(`__uxFixture.emit({type:'sql.evaluated',requestId:${JSON.stringify(sent.id)},tabId:'tab-1',columns:[{name:'RESULT',type:'NUMBER'}],rows:[[42]],elapsedMs:3,transactionPending:false})`);
   await cdp.until(`document.querySelector('[aria-label="Evaluation result"]')?.textContent.includes('42')`,'Result shown');
-  await cdp.textClick('[aria-label="Evaluate expression"] button','Close');await cdp.until(`!document.querySelector('[aria-label="Evaluate expression"]')`);
+  await cdp.textClick('[aria-label="Evaluate selection"] button','Close');await cdp.until(`!document.querySelector('[aria-label="Evaluate selection"]')`);
   assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`),await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`));
  });
  await check('result-to-bind: dropping a selected cell inserts only a placeholder and offers the value in the next bind prompt',async()=>{
@@ -1256,21 +1204,21 @@ try {
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]'); await cdp.until(`${editor}`);
   const before = await trials();
   await select('(SELECT 1 FROM items i WHERE i.order_id = o.id AND i.qty > :min)');
-  await palette('Try the selected subquery');
+  await palette('Evaluate the selected expression or subquery');
   await cdp.until(`document.body.textContent.includes('refers to o.')`, 'Outer reference reported');
-  assert.equal(await cdp.evaluate(`!!document.querySelector('[aria-label="Subquery trial"]')`), false, 'A correlated subquery does not open the trial');
+  assert.equal(await cdp.evaluate(`!!document.querySelector('[aria-label="Evaluate selection"]')`), false, 'A correlated subquery does not open the trial');
   assert.equal(await trials(), before);
   await select('(SELECT i.id, i.qty FROM items i WHERE i.qty > :min)');
-  await palette('Try the selected subquery'); await cdp.until(`document.querySelector('[aria-label="Subquery trial"]')`, 'Trial dialog');
+  await palette('Evaluate the selected expression or subquery'); await cdp.until(`document.querySelector('[aria-label="Evaluate selection"]')`, 'Trial dialog');
   assert.equal(await trials(), before, 'Opening the dialog must not run anything');
   await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Value of :MIN"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'3');input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-  await cdp.textClick('[aria-label="Subquery trial"] button', 'Run trial');
+  await cdp.textClick('[aria-label="Evaluate selection"] button', 'Evaluate');
   await cdp.until(`${'__uxFixture.commands.filter(c=>c.command===\'sql.evaluate\').length'}>${before}`, 'Trial sent');
   const sent = await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.evaluate').at(-1)`);
   assert.equal(sent.payload.sql, 'SELECT i.id, i.qty FROM items i WHERE i.qty > :min'); assert.equal(sent.payload.rowLimit, 20); assert.equal(sent.payload.parameters[0].value, '3');
   await cdp.evaluate(`__uxFixture.emit({type:'sql.evaluated',requestId:${JSON.stringify(sent.id)},tabId:'tab-1',columns:[{name:'ID',type:'NUMBER'},{name:'QTY',type:'NUMBER'}],rows:[[1,5],[2,9]],truncated:false,elapsedMs:4,transactionPending:false})`);
-  await cdp.until(`document.querySelector('[aria-label="Trial result"] tbody')?.rows.length===2`, 'Rows shown in the window');
-  await cdp.textClick('[aria-label="Subquery trial"] button', 'Close'); await cdp.until(`!document.querySelector('[aria-label="Subquery trial"]')`);
+  await cdp.until(`document.querySelector('[aria-label="Evaluation result"] tbody')?.rows.length===2`, 'Rows shown in the window');
+  await cdp.textClick('[aria-label="Evaluate selection"] button', 'Close'); await cdp.until(`!document.querySelector('[aria-label="Evaluate selection"]')`);
  });
  await check('tab groups: named groups collapse, rename in place with validation, and ungroup cleanly', async () => {
   const menu = async (tab, label) => {
@@ -1313,30 +1261,6 @@ try {
   await cdp.until(`document.querySelector('.feedback-stack')?.textContent.includes('12,000 rows · 3.0 MB · 1.5 MB/s · 6,000 rows/s')`, 'Live progress with size and rates');
   await cdp.evaluate(`__uxFixture.emit({type:'result.exportComplete',requestId:'export-live',tabId:'tab-1',success:true,rowsWritten:20000,bytesWritten:5242880,elapsedMs:3000,message:'Exported 20,000 rows to big.csv.'})`);
   await cdp.until(`document.querySelector('.feedback-stack')?.textContent.includes('Exported 20,000 rows to big.csv. (20,000 rows · 5.0 MB')`, 'Completion reports the final size');
- });
- await check('icon themes: built-in themes switch object icons and an imported path-only pack is validated, previewed and removable', async () => {
-  const setSelect = (selector, value) => cdp.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-  const importPack = text => cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Import icon pack file"]');const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(text)}],'pack.json',{type:'application/json'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-  await cdp.evaluate(`localStorage.removeItem('fbsdb.iconPacks')`);
-  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');
-  await cdp.evaluate(`__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',schema:'APP',objects:[{owner:'APP',name:'INVOICES',type:'TABLE',columns:[]},{owner:'APP',name:'PKG_ICON',type:'PACKAGE'}]})`);
-  await cdp.key('p', 2); await cdp.until(`document.querySelector('.ide-command-palette')`);
-  await cdp.evaluate(`(()=>{const input=document.querySelector('.ide-command-palette input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Open settings');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`); await cdp.frame(); await cdp.key('Enter');
-  await cdp.until(`document.querySelector('.settings-frame')`, 'Settings'); await cdp.textClick('.settings-frame nav button', 'General');
-  await cdp.until(`document.querySelector('select[aria-label="Icon theme"]')`, 'Icon theme setting');
-  await setSelect('select[aria-label="Icon theme"]', 'letters');
-  await cdp.until(`document.querySelector('.icon-theme-preview .icon-letter')?.textContent==='T'`, 'Letter badges apply immediately');
-  await importPack(JSON.stringify({ version: 1, name: 'Mine', icons: { TABLE: 'M3 3h18v18H3z', FOLDER: 'M2 6l4-2h6l2 2h8v14H2z', VIEW: '<script>x</script>' } }));
-  await cdp.until(`[...document.querySelectorAll('select[aria-label="Icon theme"] option')].some(o=>o.textContent==='Imported: Mine')`, 'Imported pack listed');
-  await cdp.until(`document.querySelector('.icon-theme-preview svg[data-icon-slot="TABLE"] path')?.getAttribute('d')==='M3 3h18v18H3z'`, 'Pack icon previewed');
-  assert.match(await cdp.evaluate(`document.querySelector('.icon-theme-settings [role="status"]').textContent`), /Imported “Mine” with 2 icons.*VIEW/);
-  await importPack('{"version":1,"name":"Bad","icons":{"TABLE":"<svg onload=1>"}}');
-  await cdp.until(`document.querySelector('.icon-theme-settings [role="alert"]')?.textContent.includes('No usable icons')`, 'Invalid pack rejected');
-  assert.equal(await cdp.evaluate(`document.querySelector('select[aria-label="Icon theme"]').value`), 'pack:Mine', 'A rejected import keeps the current theme');
-  await cdp.textClick('.icon-theme-settings button', 'Remove this pack');
-  await cdp.until(`document.querySelector('select[aria-label="Icon theme"]').value==='default'`, 'Removing restores the default theme');
-  await cdp.until(`document.querySelector('.icon-theme-preview [data-icon-slot="TABLE"] svg')`, 'Default icons are back');
-  await cdp.evaluate(`localStorage.removeItem('fbsdb.iconPacks')`); await cdp.key('Escape');
  });
  await check('keymap presets: Visual Studio and JetBrains styles remap editor shortcuts and Default restores them', async () => {
   const setSelect = (selector, value) => cdp.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('change',{bubbles:true}))})()`);
@@ -1619,28 +1543,6 @@ try {
   await cdp.evaluate(`[...document.querySelectorAll('.held-drafts-notice button')].find(b=>b.textContent==='Discard').click()`);
   await cdp.until(`!document.querySelector('.held-drafts-notice')`, 'Discard clears the notice');
   await cdp.until(`!document.querySelector('.footer-drafts')`, 'The footer reminder goes with the discarded edit');
- });
- await check('date format designer: TO_CHAR preview, TO_DATE reading, unsupported elements and insertion', async () => {
-  const input = (label, value) => cdp.evaluate(`(()=>{const el=document.querySelector('[aria-label="${label}"]');const proto=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))})()`);
-  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]'); await cdp.until(`${editor}`);
-  await cdp.evaluate(`${editor}.setValue('SELECT TO_CHAR(SYSDATE, ) FROM dual');${editor}.setPosition({lineNumber:1,column:25});${editor}.focus()`);
-  await cdp.key('p', 2); await cdp.until(`document.querySelector('.ide-command-palette')`);
-  await cdp.evaluate(`(()=>{const input=document.querySelector('.ide-command-palette input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Date format designer');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`); await cdp.frame(); await cdp.key('Enter');
-  await cdp.until(`document.querySelector('[aria-label="Date format designer"]')`, 'Designer opens');
-  await input('Format model', 'DD MONTH YYYY, DY');
-  await cdp.until(`document.querySelector('[aria-label="TO_CHAR result"] output')?.textContent==='02 NOVEMBER  2026, MON'`, 'TO_CHAR preview with Oracle padding');
-  await input('Date language', 'tr');
-  await cdp.until(`document.querySelector('[aria-label="TO_CHAR result"] output')?.textContent==='02 KASIM     2026, PZT'`, 'Turkish names');
-  await input('Format model', 'DD/MM/YYYY HH24:MI'); await input('Text to read', '31/02/2026 10:00');
-  await cdp.until(`document.querySelector('[aria-label="Date format designer"] [role="alert"]')?.textContent.includes('not a real date')`, 'Impossible date refused');
-  await input('Text to read', '15/03/2026 18:45');
-  await cdp.until(`document.querySelector('[aria-label="TO_DATE result"] output')?.textContent==='2026-03-15 18:45:00'`, 'TO_DATE reading');
-  await input('Format model', 'YYYY-WW');
-  await cdp.until(`document.querySelector('[aria-label="Date format designer"] [role="alert"]')?.textContent.includes('is not a supported format element')`, 'Unsupported element reported');
-  await input('Format model', 'YYYY-MM-DD');
-  await cdp.until(`[...document.querySelectorAll('[aria-label="Date format designer"] button')].find(b=>b.textContent.startsWith('Insert'))?.disabled===false`);
-  await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Date format designer"] button')].find(b=>b.textContent.startsWith('Insert')).click()`);
-  await cdp.until(`!document.querySelector('[aria-label="Date format designer"]')&&${editor}.getValue().includes("TO_CHAR(SYSDATE, 'YYYY-MM-DD')")`, 'Format inserted as a quoted literal');
  });
  await check('key descriptions: a configured query annotates key values without replacing them', async () => {
   await cdp.evaluate(`document.querySelector('[aria-label="Close cell value"]')?.click()`);

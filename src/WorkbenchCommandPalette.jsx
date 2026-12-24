@@ -7,8 +7,7 @@ import { paletteEditorCommand } from './editorCommands.js';
 import { activeGridActions } from './gridActionBridge';
 import { activeResultActions } from './resultActionBridge.js';
 import { relatedFileProposals } from './contextualFiles';
-import { prepareEvaluation } from "./quickEval.js";
-import { prepareSubqueryTrial } from "./subqueryTrial.js";
+import { prepareSelection } from "./subqueryTrial.js";
 import { isNativeHost, sendNativeCommand } from "./nativeBridge";
 
 export function renderCommandPalette(ctx) {
@@ -19,9 +18,9 @@ export function renderCommandPalette(ctx) {
     newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
     openSqlFile, openStructuralSearch, openWorkspaceDevelopment, otherWindows, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory, queryResult,
     relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected, setCompareSources,
-    setDateFormatDesigner, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate, setRelatedSources, setResultTab,
-    setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowLocalHistory, setShowPicker, setShowProjectRules, setShowRunConsole,
-    setShowSearch, setShowSessionInspector, setShowWorksets, setSubqueryTrial, setWorkbenchDensity, settings, showDockPanel, showRuntimePlan,
+    setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate, setRelatedSources, setResultTab,
+    setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker, setShowProjectRules, setShowRunConsole,
+    setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity, settings, showDockPanel, showRuntimePlan,
     smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs, toggleSideEditor, transactionPending, updateLayout,
     view, visibleConnection, windowTargets, workspace
   } = ctx;
@@ -48,7 +47,6 @@ export function renderCommandPalette(ctx) {
         {id:'nextBookmark',label:'Next source bookmark',detail:resolveSetting(settings,'editor.shortcuts').value.nextBookmark,run:()=>navigateBookmark(1)},
         {id:'previousBookmark',label:'Previous source bookmark',detail:resolveSetting(settings,'editor.shortcuts').value.previousBookmark,run:()=>navigateBookmark(-1)},
         {id:'focusRoutine',label:'Focus current PL/SQL routine',run:()=>{const editor=editorRef.current,model=editor?.getModel(),offset=model&&editor?.getPosition()?model.getOffsetAt(editor.getPosition()):0;const current=documentOutline.filter(item=>['PROCEDURE','FUNCTION'].includes(item.kind)&&item.start<=offset&&item.end>=offset).sort((a,b)=>b.depth-a.depth)[0];if(!current){setRunState('Place the caret inside a procedure or function to focus its code.');return;}editor?.trigger('toolbar','editor.foldAllExcept',{});editor?.focus()}},
-        paletteEditorCommand('identifierCase',editorCommandState,editorCommandRunners.identifierCase),
         paletteEditorCommand('localRename',editorCommandState,editorCommandRunners.localRename),
         paletteEditorCommand('changeSignature',editorCommandState,editorCommandRunners.changeSignature),
         paletteEditorCommand('extractProcedure',editorCommandState,editorCommandRunners.extractProcedure),
@@ -60,19 +58,15 @@ export function renderCommandPalette(ctx) {
         paletteEditorCommand('pasteAs',editorCommandState,editorCommandRunners.pasteAs),
         {id:'expandSelection',label:'Expand selection to enclosing SQL structure',detail:'Shift+Alt+Right',run:()=>{editorRef.current?.focus();editorRef.current?.trigger('palette','editor.action.smartSelect.expand',{})}},
         {id:'shrinkSelection',label:'Shrink selection',detail:'Shift+Alt+Left',run:()=>{editorRef.current?.focus();editorRef.current?.trigger('palette','editor.action.smartSelect.shrink',{})}},
-        {id:'quickEval',label:'Evaluate the selected SQL expression…',detail:'Runs only on confirmation',disabled:!isNativeHost||!visibleConnection||visibleConnection.id==='Disconnected',run:()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const text=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection):'';const plan=prepareEvaluation(text);if(plan.error){notifyFeedback({kind:'warning',title:'Evaluate expression',message:plan.error,scope:documents.activeId});return}setQuickEval({plan,state:null,requestId:null})}},
-        {id:'subqueryTrial',label:'Try the selected subquery…',detail:'Runs only on confirmation',disabled:!isNativeHost||!visibleConnection||visibleConnection.id==='Disconnected',run:()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const text=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection):'';const plan=prepareSubqueryTrial(text);if(plan.error){notifyFeedback({kind:'warning',title:'Try subquery',message:plan.error,scope:documents.activeId});return}setSubqueryTrial({plan,state:null,requestId:null})}},
-        {id:'dateFormatDesigner',label:'Date format designer…',detail:'Preview TO_CHAR / TO_DATE models',run:()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const picked=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection).trim().replace(/^'|'$/g,''):'';setDateFormatDesigner({initial:/^[A-Za-z0-9\s\-\/,.:;"]{1,60}$/.test(picked)?picked:''})}},
-        {id:'compareClipboard',label:'Compare the editor (or selection) with the clipboard',run:async()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const text=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection):model?.getValue()??sql;let clip='';try{clip=await navigator.clipboard.readText()}catch{notifyFeedback({kind:'warning',title:'Compare',message:'The clipboard could not be read.',scope:documents.activeId});return}setCompareSources({left:{label:selection&&!selection.isEmpty()?'Selection':'Current editor',text},right:{label:'Clipboard',text:clip}})}},
-        {id:'compareFiles',label:'Compare two files: drop them into the comparison window',run:()=>setCompareSources({left:null,right:null})},
-        {id:'localHistory',label:'Local history: compare and restore earlier saved versions of this file',disabled:!isNativeHost||!filePath,run:()=>setShowLocalHistory(true)},
+        {id:'quickEval',label:'Evaluate the selected expression or subquery…',detail:'Runs only on confirmation',disabled:!isNativeHost||!visibleConnection||visibleConnection.id==='Disconnected',run:()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const text=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection):'';const plan=prepareSelection(text);if(plan.error){notifyFeedback({kind:'warning',title:'Evaluate selection',message:plan.error,scope:documents.activeId});return}setQuickEval({plan,state:null,requestId:null})}},
+        {id:'compare',label:'Compare the editor (or selection) with the clipboard, files or a saved version',run:async()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const picked=model&&selection&&!selection.isEmpty(),left={label:picked?'Selection':'Current editor',text:picked?model.getValueInRange(selection):model?.getValue()??sql};let right=null,notice='';try{right={label:'Clipboard',text:await navigator.clipboard.readText()}}catch{notice='The clipboard could not be read. Choose the right side here.'}setCompareSources({left,right,notice})}},
+        {id:'localHistory',label:'Local history: compare and restore earlier saved versions of this file',disabled:!isNativeHost||!filePath,run:()=>setCompareSources({left:null,right:{label:'Current editor',text:editorRef.current?.getModel()?.getValue()??sql},history:true})},
         {id:'relatedFile',label:'Create related file: test draft, migration draft or example call for this package',disabled:!isNativeHost||!workspace.root||activeTabReadonly,run:()=>{const result=relatedFileProposals(documents.active||{name:'',content:''},workspace.projectRules,workspace.files.map(file=>file.relativePath||''));setRelatedFileCreate(result)}},
         {id:'runConsole',label:'Run console: recent executions, output and errors of this tab',run:()=>setShowRunConsole(true)},
         {id:'newScratch',label:'New scratch file (experiment, not added to the project)',run:newScratchFile},
         {id:'sessionInspector',label:'Session inspector: schema, NLS, transaction and cursor of this tab',run:()=>setShowSessionInspector(true)},
         paletteEditorCommand('docComment',editorCommandState,editorCommandRunners.docComment),
         paletteEditorCommand('extractCte',editorCommandState,editorCommandRunners.extractCte),
-        paletteEditorCommand('columnCursors',editorCommandState,editorCommandRunners.columnCursors),
         {id:'smartEnter',label:'Complete statement (Smart Enter)',detail:resolveSetting(settings,'editor.shortcuts').value.smartEnter,disabled:activeTabReadonly,run:()=>smartEnterRef.current?.()},
         paletteEditorCommand('surround',editorCommandState,editorCommandRunners.surround),
         {id:'unfoldSource',label:'Show all source regions',run:()=>{editorRef.current?.trigger('toolbar','editor.unfoldAll',{});editorRef.current?.focus()}},

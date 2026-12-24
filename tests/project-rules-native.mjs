@@ -33,12 +33,10 @@ try{
     await cdp.textClick('.project-rules-dialog button','Add path pair');await fill('[aria-label="Specification path 1"]','spec/{name}.spec');await fill('[aria-label="Body path 1"]','impl/{name}.impl');
     await fill('[aria-label="Project packages folder"]','spec');await fill('[aria-label="Project query timeout"]','17');await fill('[aria-label="Project page size"]','500');
     await cdp.textClick('.project-rules-dialog button','Add project variable');await fill('[aria-label="Project variable name 1"]','customer_id');await fill('[aria-label="Project variable type 1"]','NUMBER');await fill('[aria-label="Project variable description 1"]','Customer identifier');
-    await fill('[aria-label="Project naming style"]','upper');await cdp.textClick('.project-rules-dialog button','Add dictionary term');await fill('[aria-label="Dictionary term 1"]','customer');await fill('[aria-label="Dictionary abbreviation 1"]','cust');await fill('[aria-label="Dictionary aliases 1"]','custmer,client');
     await cdp.textClick('.project-rules-dialog button','Save project rules');await cdp.until(`!document.querySelector('.project-rules-dialog')`,'Saved rules');
     const settings=JSON.parse(await readFile(path.join(files,'.fbsdb','workspace.json'),'utf8'));
     assert.equal(settings.projectRules.associations.at(-1).type,'PACKAGE BODY');
     assert.equal(settings.projectRules.project.variables[0].name,'CUSTOMER_ID');assert.equal(settings.projectRules.project.run.timeoutSeconds,17);assert.equal(settings.projectRules.project.areas.packages,'spec');
-    assert.deepEqual(settings.projectRules.project.dictionary,{style:'upper',terms:[{name:'customer',abbreviation:'cust',aliases:'custmer,client'}]});
     await openRules();assert.equal(await cdp.evaluate(`document.querySelector('[aria-label="Extension 7"]').value`),'.spec');await cdp.textClick('.project-rules-dialog button','Cancel');
   });
   await check('discovery: unopened custom package body is selected explicitly and grouped',async()=>{
@@ -245,16 +243,6 @@ try{
     await cdp.evaluate(`monaco.editor.setModelMarkers(${editor}.getModel(),'qa-overview',[])`);
   });
 
-  await check('project dictionary: identifier preview suggests canonical names and applies explicitly',async()=>{
-    const source='SELECT custmer_id FROM customer';
-    await cdp.evaluate(`${editor}.setValue(${quote(source)});${editor}.setSelection(${editor}.getModel().getFullModelRange());${editor}.focus()`);
-    await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`,'Editor actions');
-    await cdp.key('Escape');await cdp.paletteCommand('Convert identifier case (snake_case, camelCase, UPPER_CASE)');await cdp.until(`document.querySelector('.identifier-case-dialog')`,'Identifier preview');
-    await cdp.evaluate(`(()=>{const input=[...document.querySelectorAll('.identifier-case-styles label')].find(label=>label.textContent.includes('Project full terms'))?.querySelector('input');if(!input)throw Error('Missing project style');input.click()})()`);
-    await cdp.until(`document.querySelector('.identifier-case-dialog')?.textContent.includes('known alternative spelling')`,'Dictionary inspection');
-    assert.match(await cdp.evaluate(`document.querySelector('[aria-label="Identifier changes"]')?.textContent||''`),/CUSTOMER_ID/);
-    await cdp.textClick('.identifier-case-dialog button','Apply renames');await cdp.until(`${editor}.getValue()==='SELECT CUSTOMER_ID FROM CUSTOMER'`,'Converted project names');
-  });
   await check('delete impact: local parameter references and bounded project text search are shown without deleting',async()=>{
     const source='CREATE OR REPLACE PROCEDURE p_run(p_id IN NUMBER) IS\nBEGIN\n  DBMS_OUTPUT.PUT_LINE(p_id);\nEND;';
     await cdp.evaluate(`${editor}.setValue(${quote(source)});${editor}.setPosition({lineNumber:1,column:37});${editor}.focus()`);
@@ -467,6 +455,14 @@ try{
     assert.ok(await cdp.evaluate(`[...document.querySelectorAll('.large-file-notice input')].every(input=>!input.checked)`));
     assert.equal(await cdp.evaluate(`document.querySelector('.editor-save-button').textContent.trim()`),'Saved');
     assert.equal(await cdp.evaluate(`window.__desktopRegression.commands.some(command=>command.command==='sql.execute')`),false);
+  });
+  // Last, because it puts the project rules back to their defaults.
+  await check('project naming dictionary: a shared one survives saving and Use defaults although it has no editor',async()=>{
+    const rulesFile=path.join(files,'.fbsdb','workspace.json'),dictionary={style:'upper',terms:[{name:'customer',abbreviation:'cust',aliases:'custmer,client'}]};
+    const read=async()=>JSON.parse(await readFile(rulesFile,'utf8')),before=await read();
+    before.projectRules.project.dictionary=dictionary;await writeFile(rulesFile,JSON.stringify(before));
+    await openRules();await cdp.textClick('.project-rules-dialog button','Use defaults');await cdp.textClick('.project-rules-dialog button','Save project rules');await cdp.until(`!document.querySelector('.project-rules-dialog')`,'Defaults saved');
+    const saved=(await read()).projectRules;assert.deepEqual(saved.project.dictionary,dictionary);assert.equal(saved.associations.some(item=>item.extension==='.spec'),false);
   });
 
 }catch(error){failure=error;console.error(error.stack);console.error(JSON.stringify(await cdp.evaluate('({text:document.body.innerText.slice(0,5000),commands:window.__desktopRegression?.commands,replies:window.__desktopRegression?.replies,errors:window.__desktopRegression?.errors,blocked:window.__desktopRegression?.blocked})')))}finally{

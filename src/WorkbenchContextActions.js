@@ -7,7 +7,6 @@ import { getOracleBindNames } from "./oracleBinds";
 import { completionCancellation } from "./oracleMetadataBroker";
 import { editableObjectDefinition, objectSqlDraft, qualifiedObject } from "./oracleObjectActions.js";
 import { oracleSchemaKey } from "./OracleObjectTree.jsx";
-import { resolveSetting } from "./settingsModel";
 
 export async function objectContextAction(ctx, action, context) {
   const {
@@ -54,10 +53,8 @@ export async function objectContextAction(ctx, action, context) {
 
 export async function editorContextAction(ctx, action, context) {
   const {
-    coachShortcut, documents, editorCommandRunners, editorRef, explainQuery, filePath, formatSql, monacoRef, runQuery, settings
+    documents, editorCommandRunners, editorRef, explainQuery, filePath, formatSql, monacoRef, runQuery
   } = ctx;
-    const configured=resolveSetting(settings,'editor.shortcuts').value,shortcuts={run:configured.run,format:configured.format,comment:configured.commentLine,find:configured.find,replace:configured.replace,undo:'Ctrl+Z',redo:'Ctrl+Y',cut:'Ctrl+X',copy:'Ctrl+C',paste:'Ctrl+V',selectAll:'Ctrl+A'};
-    if(shortcuts[action])coachShortcut(`editor:${action}`,{run:'Run SQL',format:'Format SQL',comment:'Toggle comment',selectAll:'Select all'}[action]||action[0].toUpperCase()+action.slice(1),shortcuts[action]);
     const editor=editorRef.current,valid=()=>documents.activeId===context.tabId&&editor.getModel()===context.model&&!context.model.isDisposed()&&context.model.getVersionId()===context.version;
     const check=()=>{if(!valid())throw Error('The editor changed. Open the menu again.')};check();editor.setSelection(context.selection);editor.focus();
     if(action.startsWith('bind:')&&context.bind){
@@ -103,7 +100,7 @@ export function connectionContextAction(ctx, action, context) {
 
 export function choosePaletteItem(ctx, item) {
   const {
-    activateTab, coachShortcut, dbConnections, insertHistorySql, inspectOracleObject, jumpToOffset, newSqlFileNow, objectTabs,
+    activateTab, dbConnections, insertHistorySql, inspectOracleObject, jumpToOffset, newSqlFileNow, objectTabs,
     openExplorerObject, openWorkspaceFile, setActiveObject, setActiveObjectTabId, setObjectTabActive, setSettingsFocus, setShowAppearance,
     switchConnection
   } = ctx;
@@ -113,7 +110,7 @@ export function choosePaletteItem(ctx, item) {
     else if(item.kind==='history'){newSqlFileNow();requestAnimationFrame(()=>insertHistorySql(item.sql));}
     else if(item.kind==='outline'){setObjectTabActive(false);requestAnimationFrame(()=>jumpToOffset(item.start));}
     else if(item.kind==='setting'){setSettingsFocus({query:item.label,category:['privacy','accessibility'].includes(item.detail)?'preferences':item.detail});setShowAppearance(true);}
-    else {item.run?.();if(item.detail)coachShortcut(`palette:${item.id}`,item.label,item.detail)}
+    else item.run?.();
   }
 
 export function openObjectContext(ctx, event, item) {
