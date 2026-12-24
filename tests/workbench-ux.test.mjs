@@ -67,5 +67,8 @@ test('metadata empty states distinguish disconnected, denied, failed and empty s
 test('Search Everywhere includes bounded current symbols, settings IDs and commands in ordinary Ctrl P mode',()=>{
  const results=workbenchSearch({query:'invoice',outline:[{name:'invoice_total',kind:'FUNCTION',start:20,depth:2}],settings:[{id:'invoice.format',label:'Invoice formatting',detail:'results'}],commands:[{id:'invoice-run',label:'Run invoice',disabled:true}],objects:Array.from({length:2000},(_,index)=>({owner:'APP',name:'INVOICE_'+index,type:'TABLE'}))});
  assert.ok(results.some(item=>item.category==='Symbols'&&item.start===20));assert.ok(results.some(item=>item.category==='Settings'&&item.settingId==='invoice.format'));assert.ok(results.some(item=>item.category==='Commands'&&item.disabled));
+ const mixed={settings:[{id:'a',label:'A'}],commands:[{id:'b',label:'B'}],connections:[{id:'c'}]};
+ assert.deepEqual(workbenchSearch(mixed).map(item=>item.category),['Connections','Commands','Settings']);
+ assert.deepEqual(workbenchSearch({...mixed,mode:'commands'}).map(item=>item.category),['Commands','Connections','Settings']);
  assert.equal(workbenchSearch({query:'editor.lineHeight',settings:[{id:'editor.lineHeight',label:'Line height',detail:'editor'}]})[0].kind,'setting');
 });
