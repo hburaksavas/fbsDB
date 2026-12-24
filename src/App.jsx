@@ -157,6 +157,7 @@ import * as scriptActions from './WorkbenchScriptActions.js';
 import * as contextActions from './WorkbenchContextActions.js';
 import * as editorActions from './WorkbenchEditorActions.js';
 import * as tabActions from './WorkbenchTabActions.js';
+import { useWorkspaceState, useOracleObjectState, useConnectionViewState, useSearchViewState, useSqlToolState, useEditorViewState, useResultViewState, useLayoutState } from './workbenchState';
 import * as resultExports from './WorkbenchResultExports.js';
 
 const EMPTY_SCHEMA_OBJECTS = [];
@@ -211,23 +212,62 @@ const initialTabId = hostWindow.secondary
   ? [hostWindow.id,hostWindow.draftGroup,'tab-1'].filter(Boolean).join('-') : 'tab-1';
 
 export function App() {
-  const [monaco, setMonaco] = useState(null);
-  const [pendingDdl,setPendingDdl]=useState(null);
+  const {
+    showOpenWorkspace, setShowOpenWorkspace, showWorksets, setShowWorksets, showWorkspaceManager, setShowWorkspaceManager,
+    workspaceSearchScope, setWorkspaceSearchScope, workspaceReplaceScope, setWorkspaceReplaceScope, workspaceDevMode, setWorkspaceDevMode,
+    workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules, relatedFileCreate, setRelatedFileCreate,
+    showLocalHistory, setShowLocalHistory, filePanelView, setFilePanelView
+  } = useWorkspaceState();
+  const {
+    objectAnalysis, setObjectAnalysis, objectMenu, setObjectMenu, objectTabs, setObjectTabs, activeObjectTabId, setActiveObjectTabId,
+    objectTabActive, setObjectTabActive, schemaStale, setSchemaStale, objectDefinition, setObjectDefinition,
+    plscopeReport, setPlscopeReport, showPackageApi, setShowPackageApi, activeObject, setActiveObject, definition, setDefinition,
+    explorerTab, setExplorerTab, schemaQuery, setSchemaQuery, schemaOwnerFilter, setSchemaOwnerFilter, objectScope, setObjectScope
+  } = useOracleObjectState();
+  const {
+    connectionDiagnostics, setConnectionDiagnostics, showSessionInspector, setShowSessionInspector, connectionMenu, setConnectionMenu,
+    profileEditor, setProfileEditor, showTnsSources, setShowTnsSources, showPicker, setShowPicker, authProfile, setAuthProfile,
+    pendingSwitch, setPendingSwitch, connectionRename, setConnectionRename, explorerQuery, setExplorerQuery, groupFilter, setGroupFilter,
+    deleteReview, setDeleteReview, uncertainCommit, setUncertainCommit
+  } = useConnectionViewState();
+  const {
+    paletteMode, setPaletteMode, showHistory, setShowHistory, historyFilter, setHistoryFilter, showSearch, setShowSearch,
+    searchQuery, setSearchQuery, searchMatches, setSearchMatches, searching, setSearching, searchTruncated, setSearchTruncated,
+    showSnippets, setShowSnippets, snippetFilter, setSnippetFilter, selectedSnippetTrigger, setSelectedSnippetTrigger,
+    snippetFormOpen, setSnippetFormOpen
+  } = useSearchViewState();
+  const {
+    pendingDdl, setPendingDdl, pendingBindSql, setPendingBindSql, bindStoreVersion, setBindStoreVersion, lookupPicker, setLookupPicker,
+    scriptDialog, setScriptDialog, showRunConsole, setShowRunConsole, runConfigurations, setRunConfigurations,
+    sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval, subqueryTrial, setSubqueryTrial,
+    expressionExplanation, setExpressionExplanation, relatedSources, setRelatedSources, callHierarchy, setCallHierarchy,
+    structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph, identifierCase, setIdentifierCase,
+    localRename, setLocalRename, changeSignature, setChangeSignature, extractProcedure, setExtractProcedure, embeddedSql, setEmbeddedSql,
+    quickFix, setQuickFix, surroundMenu, setSurroundMenu, codeCell, setCodeCell
+  } = useSqlToolState();
+  const {
+    monaco, setMonaco, editorThemeName, setEditorThemeName, documentOutline, setDocumentOutline, editorContext, setEditorContext,
+    sideEditor, setSideEditor, statusMenu, setStatusMenu, cursorLine, setCursorLine, previewTabId, setPreviewTabId,
+    largeFileOverrides, setLargeFileOverrides, showBookmarks, setShowBookmarks, tabSessions, setTabSessions,
+    pendingFileAction, setPendingFileAction, pendingTabClose, setPendingTabClose, batchClose, setBatchClose
+  } = useEditorViewState();
+  const {
+    draftGuard, setDraftGuard, dateFormatDesigner, setDateFormatDesigner, resultSetSearch, setResultSetSearch,
+    renameResult, setRenameResult, newResultName, setNewResultName, relatedAutoRun, setRelatedAutoRun, keyLookup, setKeyLookup,
+    keyValues, setKeyValues, resultSearchOpen, setResultSearchOpen, copiedResults, setCopiedResults,
+    resultLiveAppearance, setResultLiveAppearance, linkedProjectionColumn, setLinkedProjectionColumn
+  } = useResultViewState();
+  const {
+    settingsFocus, setSettingsFocus, showAppearance, setShowAppearance, focusMode, setFocusMode, maximizedPanel, setMaximizedPanel,
+    commandBarWidth, setCommandBarWidth, shortcutMap, setShortcutMap
+  } = useLayoutState();
   const [showGettingStarted,setShowGettingStarted]=useState(()=>{if(hostWindow.secondary)return false;try{return !localStorage.getItem('fbsdb.onboardingSeen')||resolveSetting(loadSettings(localStorage),'ui.startupWorkspaceHub').value}catch{return true}});
   const [settings,setSettings]=useState(()=>loadSettings(localStorage)),[settingsError,setSettingsError]=useFeedbackState('',{title:'Settings',scope:null});
   const settingsRef=useRef(settings);settingsRef.current=settings;
   useEffect(()=>{try{saveSettings(localStorage,settings);setSettingsError('')}catch{setSettingsError('Settings could not be saved on this device.')}},[settings]);
-  const [showOpenWorkspace,setShowOpenWorkspace]=useState(false),[showWorksets,setShowWorksets]=useState(false),[showWorkspaceManager,setShowWorkspaceManager]=useState(false),[workspaceSearchScope,setWorkspaceSearchScope]=useState(null),[workspaceReplaceScope,setWorkspaceReplaceScope]=useState(null);
-  const [workspaceDevMode,setWorkspaceDevMode]=useState(null),[workspaceDev,setWorkspaceDev]=useState({});
   const workspaceDevRequestsRef=useRef(new Map());
-  const [connectionDiagnostics,setConnectionDiagnostics]=useState(null),[showSessionInspector,setShowSessionInspector]=useState(false),[showRunConsole,setShowRunConsole]=useState(false),[relatedFileCreate,setRelatedFileCreate]=useState(null),[showLocalHistory,setShowLocalHistory]=useState(false),[compareSources,setCompareSources]=useState(null),[quickEval,setQuickEval]=useState(null),[subqueryTrial,setSubqueryTrial]=useState(null),[lookupPicker,setLookupPicker]=useState(null),[draftGuard,setDraftGuard]=useState(null),[dateFormatDesigner,setDateFormatDesigner]=useState(null),[uncertainCommit,setUncertainCommit]=useState(null),[bindStoreVersion,setBindStoreVersion]=useState(0);
-  const [objectAnalysis,setObjectAnalysis]=useState(null);
-  const [objectMenu,setObjectMenu]=useState(null);
-  const [objectTabs,setObjectTabs]=useState([]),[activeObjectTabId,setActiveObjectTabId]=useState(null),[objectTabActive,setObjectTabActive]=useState(false);
-  const [schemaStale,setSchemaStale]=useState(false);
   const objectAnalysisRequestRef=useRef(null);
   const schemaRequestRef=useRef(null);
-  const [scriptDialog,setScriptDialog]=useState(null);
   const operations = useMemo(createQueryOperations, []);
   const [queryTimeout,setQueryTimeout]=useState(()=>resolveSetting(settings,'editor.queryTimeout').value);
   const [systemLocale,setSystemLocale]=useState(()=>({uiLanguage:navigator.language,region:navigator.language}));
@@ -268,20 +308,14 @@ export function App() {
   useEffect(() => { const update = event => updateLayout(current => current.inspectorWidth === event.detail ? current : { ...current, inspectorWidth: event.detail }); window.addEventListener('fbsdb.inspectorWidth', update); return () => window.removeEventListener('fbsdb.inspectorWidth', update); }, []);
   useEffect(() => { window.dispatchEvent(new CustomEvent('fbsdb.inspectorWidth', { detail: layout.inspectorWidth })); }, [layout.inspectorWidth]);
 
-  const [settingsFocus,setSettingsFocus]=useState(null);
   useEffect(()=>{
     const state={pressed:0,last:0,clean:false};
     const down=event=>{if(event.key==='Shift'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.repeat){state.pressed=Date.now();state.clean=true}else{state.clean=false;state.last=0}};
     const up=event=>{if(event.key!=='Shift'||!state.clean)return;const now=Date.now();state.clean=false;if(now-state.pressed>300){state.last=0;return}if(state.last&&now-state.last<450&&resolveSetting(settingsRef.current,'ui.doubleShiftSearch').value&&!document.querySelector('.modal-backdrop')){state.last=0;setPaletteMode('files')}else state.last=now};
     window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true);return()=>{window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true)};
   },[]);
-  const [filePanelView,setFilePanelView]=useState('files');
-  const [paletteMode,setPaletteMode]=useState(null),[documentOutline,setDocumentOutline]=useState([]);
   const editLocationsRef=useRef(new EditLocations());
   const navigationHistoryRef=useRef(new EditorNavigationHistory()),navigatingRef=useRef(false);
-  const [showPackageApi,setShowPackageApi]=useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [maximizedPanel,setMaximizedPanel]=useState(null);
   const maximizedRef=useRef(null);maximizedRef.current=maximizedPanel;
   function togglePanelMaximized(panel){setMaximizedPanel(current=>current===panel?null:panel)}
   function applySavedLayout(entry){updateLayout(current=>restoreLayout(entry,current));setFocusMode(entry.focus===true);setMaximizedPanel(null)}
@@ -296,16 +330,12 @@ export function App() {
   const editorRef = useRef(null), openFileInputRef = useRef(null), lastEditorPositionRef = useRef(null), runQueryRef = useRef(null), sourceDefinitionRequestRef=useRef(new Map());
   const [dbConnections, setDbConnections] = useState(isNativeHost ? [] : mockConnections);
   const [tnsAliases, setTnsAliases] = useState(isNativeHost ? [] : mockConnections.map(p => ({ ...p, name: p.id })));
-  const [connectionMenu,setConnectionMenu]=useState(null);
-  const [profileEditor, setProfileEditor] = useState(null), [showTnsSources, setShowTnsSources] = useState(false), [managementError, setManagementError] = useFeedbackState("",{title:'Connection manager'});
+  const [managementError, setManagementError] = useFeedbackState("",{title:'Connection manager'});
   const authTestRequestRef = useRef(null);
   const pendingConnectionsRef = useRef(new Map());
 
-  const [definition,setDefinition]=useState(null),[resultSetSearch,setResultSetSearch]=useState(''),[renameResult,setRenameResult]=useState(null),[newResultName,setNewResultName]=useState('');
-  const relatedRunRequestsRef=useRef(new Set()),[relatedAutoRun,setRelatedAutoRun]=useState(null);
-  const [keyLookup,setKeyLookup]=useState(null),[keyValues,setKeyValues]=useState({});
-  const [showPicker, setShowPicker] = useState(false), [authProfile, setAuthProfile] = useState(null);
-  const [pendingSwitch, setPendingSwitch] = useState(null), [showAppearance, setShowAppearance] = useState(false), [showHistory, setShowHistory] = useState(false), [showSearch, setShowSearch] = useState(false), [showSnippets, setShowSnippets] = useState(false), [snippetFilter, setSnippetFilter] = useState(""), [selectedSnippetTrigger, setSelectedSnippetTrigger] = useState("sel"), [snippetFormOpen, setSnippetFormOpen] = useState(false), [snippetError, setSnippetError] = useFeedbackState('',{title:'Snippet could not be saved'}), [snippetDraft, setSnippetDraft] = useState({ trigger: "", label: "", detail: "", text: "SELECT ${1:column_name}\nFROM ${2:table_name};" }), [customSqlSnippets, setCustomSqlSnippets] = useState(loadCustomSqlSnippets);
+  const relatedRunRequestsRef=useRef(new Set());
+  const [snippetError, setSnippetError] = useFeedbackState('',{title:'Snippet could not be saved'}), [snippetDraft, setSnippetDraft] = useState({ trigger: "", label: "", detail: "", text: "SELECT ${1:column_name}\nFROM ${2:table_name};" }), [customSqlSnippets, setCustomSqlSnippets] = useState(loadCustomSqlSnippets);
   useEffect(()=>{if(showAppearance&&isNativeHost)sendNativeCommand('system.locale')},[showAppearance]);
   const [queryHistory, setQueryHistory] = useState(() => {
     try {
@@ -315,13 +345,10 @@ export function App() {
         .filter(entry => historyAllowed(entry.profile, resolveSetting(settings,'privacy.excludedProfiles').value) && (!resolveSetting(settings,'privacy.historyDays').value || entry.startedAt >= Date.now()-resolveSetting(settings,'privacy.historyDays').value*86400000)).slice(0,resolveSetting(settings,'privacy.historyLimit').value).map((entry) => entry.status === "Running" ? { ...entry, status: "Interrupted", detail: "App closed before completion" } : entry);
     } catch { return []; }
   });
-  const [searchQuery, setSearchQuery] = useState(""), [historyFilter, setHistoryFilter] = useState(""), [searchMatches, setSearchMatches] = useState([]), [searching, setSearching] = useState(false), [searchTruncated, setSearchTruncated] = useState(false);
-  const [deleteReview,setDeleteReview]=useState(null);
   const [favorites, setFavorites] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.favorites") || (isNativeHost ? "[]" : "null")) ?? mockConnections.filter((item) => item.favorite).map((item) => item.id); } catch { return isNativeHost ? [] : mockConnections.filter((item) => item.favorite).map((item) => item.id); } });
   const [recentProfiles, setRecentProfiles] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.recent") || "[]"); } catch { return []; } });
   const [connectionOrg,setConnectionOrg]=useState(()=>{if(isNativeHost)return emptyConnectionOrganization();try{return connectionOrganization(mockConnections,JSON.parse(localStorage.getItem("fbsdb.connectionOrganization")||"null"))}catch{return connectionOrganization(mockConnections)}});
-  const [explorerQuery, setExplorerQuery] = useState(""), [explorerTab, setExplorerTab] = useState("All"), [groupFilter, setGroupFilter] = useState("All groups"), [schemaQuery, setSchemaQuery] = useState(""), [schemaOwnerFilter, setSchemaOwnerFilter] = useState("All"), [objectScope, setObjectScope] = useState("All"), [objectFavorites, setObjectFavorites] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.objectFavorites") || "[]"); } catch { return []; } }), [recentObjects, setRecentObjects] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.recentObjects") || "[]"); } catch { return []; } }), [activeObject, setActiveObject] = useState("");
-  const [resultSearchOpen, setResultSearchOpen] = useState(false);
+  const [objectFavorites, setObjectFavorites] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.objectFavorites") || "[]"); } catch { return []; } }), [recentObjects, setRecentObjects] = useState(() => { try { return JSON.parse(localStorage.getItem("fbsdb.recentObjects") || "[]"); } catch { return []; } });
 
   function setMaxRows(value){updateTabSession("pageSizePreference",value);}
   const { documents, tabs, activeTabId, sql, fileName, filePath, fileDirty, fileConnectionProfileId } = useDocumentSessions(
@@ -329,15 +356,10 @@ export function App() {
   const setTabs = documents.setTabs;
   const setFileDirty = dirty => documents.patch(documents.activeId, { dirty });
   useEffect(() => { setActiveObject(''); setObjectTabActive(false); if(schemaRequestRef.current){sendNativeCommand('schema.cancel',{requestId:schemaRequestRef.current});schemaRequestRef.current=null;} }, [activeTabId]);
-  const [pendingFileAction, setPendingFileAction] = useState(null);
-  const [pendingTabClose, setPendingTabClose] = useState(null);
-  const [editorContext,setEditorContext]=useState(null);
-  const [batchClose,setBatchClose]=useState(null);const batchDiscardRef=useRef(new Set());
+  const batchDiscardRef=useRef(new Set());
   const pendingTabCloseRef = useRef(null); pendingTabCloseRef.current = pendingTabClose;
   const tabCloseActionsRef = useRef(new Map());
-  const bindPrefillRef = useRef({}), draftsConfirmedRef = useRef(new Set()), inlineBindStoreRef = useRef(null),  [pendingBindSql, setPendingBindSql] = useState(null), [copiedResults, setCopiedResults] = useState(false);
-  const [tabSessions, setTabSessions] = useState({});
-  const [connectionRename, setConnectionRename] = useState(null);
+  const bindPrefillRef = useRef({}), draftsConfirmedRef = useRef(new Set()), inlineBindStoreRef = useRef(null);
   const replyOwnerRef = useRef(null);
   const tabSession = tabSessions[activeTabId] || {};
   useLayoutEffect(() => { setNativeTabId(documents.active?.metadataOriginTabId || activeTabId); }, [activeTabId, documents]);
@@ -396,7 +418,7 @@ export function App() {
   const setQueryResult = (value, owner) => updateTabResult("queryResult", value, owner);
   const setExplainResult = (value, owner) => updateTabResult("explainResult", value, owner);
   const setExplainMessage = (value, owner) => updateTabResult("explainMessage", value, owner);
-  const [resultLiveAppearance,setResultLiveAppearance]=useState(null),resultAppearanceSequence=useRef(0);
+  const resultAppearanceSequence=useRef(0);
   const currentAppearanceKey=`${activeTabId}:${view.selectedResultKey||'latest'}:${queryResult?.viewIdentity||queryResult?.resultId||queryResult?.requestId||''}`;
   const currentResultOptions=(view.selectedResultKey?view.resultSets?.find(item=>item.key===view.selectedResultKey)?.view?.options:view.queryView?.options)||queryResult?.defaultOptions||{};
   function previewResultAppearance(patch){if(!queryResult?.columns?.length)return;setResultLiveAppearance({key:currentAppearanceKey,sequence:++resultAppearanceSequence.current,patch})}
@@ -423,7 +445,7 @@ export function App() {
   const sqlResult = resultTab === "Explain" ? explainResult : queryResult;
   // Result columns and projection expressions link only while the editor still matches the executed snapshot.
   const projectionMapping=useMemo(()=>resultTab==='Results'&&sqlResult?.columns?.length?projectionRanges(sqlResult,sql):null,[resultTab,sqlResult,sql]);
-  const [linkedProjectionColumn,setLinkedProjectionColumn]=useState(null),projectionDecorations=useRef(null),projectionCursorRef=useRef(null);
+  const projectionDecorations=useRef(null),projectionCursorRef=useRef(null);
   projectionCursorRef.current=position=>{const model=editorRef.current?.getModel();if(!model||!projectionMapping){setLinkedProjectionColumn(null);return}const offset=model.getOffsetAt(position),index=projectionMapping.findIndex(range=>range&&offset>=range.start&&offset<=range.end);setLinkedProjectionColumn(index<0?null:index)};
   useEffect(()=>{if(!projectionMapping){setLinkedProjectionColumn(null);projectionDecorations.current?.clear()}},[projectionMapping]);
   function showProjectionSource(columnIndex,reveal=false){
@@ -449,18 +471,7 @@ export function App() {
     setTabSessions(current => Object.fromEntries(Object.entries(current).map(([id, session]) => [id, session.renderingRequestId === timing.requestId ? { ...session, rendering: false } : session])));
     results.measure(timing);
   }, [results]);
-  const [relatedSources, setRelatedSources] = useState(null);
-  const [callHierarchy, setCallHierarchy] = useState(null);
-  const [structuralSearch, setStructuralSearch] = useState(null);
-  const [dependencyGraph, setDependencyGraph] = useState(null);
-  const [expressionExplanation, setExpressionExplanation] = useState(null);
-  const [sideEditor, setSideEditor] = useState(null);
-  const [identifierCase, setIdentifierCase] = useState(null);
-  const [localRename, setLocalRename] = useState(null);
-  const [changeSignature,setChangeSignature]=useState(null);
-  const [extractProcedure,setExtractProcedure]=useState(null);
-  const [embeddedSql,setEmbeddedSql]=useState(null);
-  const [quickFix,setQuickFix]=useState(null),quickFixRef=useRef(null);
+  const quickFixRef=useRef(null);
   // Optional cues after long runs; nothing is played or flashed unless the user enabled it.
   const notifyExecutionFinishedRef=useRef(null),failedUnseenRef=useRef(false),taskbarStateRef=useRef('none');
   const anyExecuting=Object.values(tabSessions).some(session=>session?.executing);
@@ -489,7 +500,7 @@ export function App() {
   const postfixProviderRef = useRef(null);
   useEffect(()=>()=>{structuralSelectionRef.current?.dispose();postfixProviderRef.current?.dispose()},[]);
   // Status bar indicators are user-selectable; each optional one carries its own tooltip and action.
-  const [statusMenu,setStatusMenu]=useState(null),[cursorLine,setCursorLine]=useState(0),[,setStatusTick]=useState(0);
+  const [,setStatusTick]=useState(0);
   const enabledStatusIndicators=resolveSetting(settings,'ui.statusIndicators').value;
   const breadcrumbRoutine=useMemo(()=>{const position=editorRef.current?.getPosition(),model=editorRef.current?.getModel();if(!position||!model)return '';const offset=model.getOffsetAt(position);return documentOutline.filter(item=>['PROCEDURE','FUNCTION'].includes(item.kind)&&item.start<=offset&&item.end>=offset).sort((a,b)=>b.depth-a.depth).map(item=>minimapLabel(item).replace(/^\w+ /,''))[0]||''},[documentOutline,cursorLine]);
   // Evaluated while rendering the status bar, after the session values below are initialized.
@@ -557,15 +568,11 @@ export function App() {
     editor.setPosition({lineNumber:position.lineNumber+result.cursor.line,column:result.cursor.column});editor.focus();
   };
   useEffect(()=>()=>insertPairProvidersRef.current?.dispose(),[]);
-  const [codeCell, setCodeCell] = useState(null),[surroundMenu,setSurroundMenu]=useState(null);
   useEffect(()=>{const open=event=>setCodeCell(event.detail);window.addEventListener('fbsdb.result.openCode',open);return()=>window.removeEventListener('fbsdb.result.openCode',open)},[]);
   // SQL drafts from value viewers open as unsaved editor text and are never executed automatically.
   const sqlDraftRef=useRef(null);sqlDraftRef.current=sql=>{setObjectTabActive(false);newSqlFileNow(sql)};
   useEffect(()=>{const loaded=event=>{const {lobId,value}=event.detail||{};if(lobId&&value!=null)results.replaceLob(lobId,value)};window.addEventListener('fbsdb.result.lobLoaded',loaded);return()=>window.removeEventListener('fbsdb.result.lobLoaded',loaded)},[results]);
   useEffect(()=>{const open=event=>{if(typeof event.detail?.sql==='string')sqlDraftRef.current?.(event.detail.sql)};window.addEventListener('fbsdb.result.sqlDraft',open);return()=>window.removeEventListener('fbsdb.result.sqlDraft',open)},[]);
-  const [showProjectRules,setShowProjectRules]=useState(false);
-  const [sourceCompile,setSourceCompile]=useState(null);
-  const [runConfigurations,setRunConfigurations]=useState(null);
   const sourceBaselineRequests=useRef(new Map()),sourceBaselineAttempts=useRef(new Set());
   const [workspace, setWorkspace] = useState({ root: null, name: "Open workspace", files: [], entries: [], recent: [] });
   const [completionSettings, setCompletionSettings] = useState(()=>resolveSetting(settings,'editor.completion').value);
@@ -583,15 +590,12 @@ export function App() {
   const completionClientRef = useRef(null), completionAcceptanceRef = useRef(null), completionRecentRef = useRef(new Map());
   const [completionError, setCompletionError] = useFeedbackState('',{title:'Completion',scope:null});
   const [definitionError, setDefinitionError] = useFeedbackState('',{title:'Definition unavailable'});
-  const [objectDefinition, setObjectDefinition] = useState(null);
   const completionMetadataRef = useRef(null), definitionModelsRef = useRef(new Map()), manualSuggestionRef = useRef(false);
   const schemaWarmupRef = useRef(null);
   const formatterRef = useRef(null);
-  const [plscopeReport, setPlscopeReport] = useState(null);
   if (!completionMetadataRef.current) completionMetadataRef.current = new OracleMetadataBroker(sendNativeCommand, (owner, status) => updateTabSession("completionMetadataStatus", status, owner), { definitionTimeoutMs: window.fbsdbJavaHost ? 65000 : 14000 });
   useEffect(()=>{setRelatedSources(null);setShowProjectRules(false);setRunConfigurations(null)},[workspace.root]);
   const activeEditorTab = tabs.find(tab => tab.id === activeTabId);
-  const [largeFileOverrides,setLargeFileOverrides]=useState({});
   const largeFileOverridesRef=useRef(largeFileOverrides);largeFileOverridesRef.current=largeFileOverrides;
   const largePolicy=largeFilePolicy(sql,largeFileOverrides[activeTabId]);
   const languageTabs=useMemo(()=>tabs.filter(tab=>largeFilePolicy(tab.content,largeFileOverrides[tab.id]).source),[tabs,largeFileOverrides]);
@@ -605,7 +609,6 @@ export function App() {
     try{model.setEOL(ending==='\r\n'?monaco.editor.EndOfLineSequence.CRLF:monaco.editor.EndOfLineSequence.LF)}finally{controlledEditorUpdateRef.current=false}
   },[activeTabId,monaco,sourceLineEnding(sql)]);
   const bookmarks=useSourceBookmarks(editorRef.current,activeEditorTab,workspace.root),bookmarkCursorRef=useRef(null);
-  const [showBookmarks,setShowBookmarks]=useState(false);
   const editorConnection = documentConnection(activeEditorTab||{},tabSessions,dbConnections);
   const activeSource = useMemo(() => largePolicy.source?describeOracleSource(activeEditorTab || {}, workspace.projectRules):{}, [activeEditorTab,workspace.projectRules,largePolicy.source]);
   const relatedPackage = useMemo(() => relatedPackageDocument(largePolicy.source?activeEditorTab || {}:{}, languageTabs, {root: workspace.root, sessions: tabSessions, rules:workspace.projectRules}), [activeEditorTab, languageTabs, workspace.root, tabSessions,workspace.projectRules,largePolicy.source]);
@@ -625,7 +628,6 @@ export function App() {
   useLayoutEffect(()=>applyDocumentTheme(theme),[theme]);
   useEffect(()=>{if(isNativeHost)sendNativeCommand('ui.setTheme',{theme})},[theme]);
   const [allTokenColors,setAllTokenColors]=useState(()=>{const saved=resolveSetting(settings,'ui.tokenColors').value;return resolveTokenColors(saved)});
-  const [editorThemeName, setEditorThemeName] = useState("vs-dark");
   const overview=useEditorOverview(editorRef.current,monaco,activeEditorTab,completionClientRef.current,theme,resolveSetting(settings,'editor.overviewRuler').value);
   useEffect(()=>{setQueryHistory(current=>retainHistory(current,{limit:resolveSetting(settings,'privacy.historyLimit').value,days:resolveSetting(settings,'privacy.historyDays').value,excludedProfiles:resolveSetting(settings,'privacy.excludedProfiles').value}))},[settings.user['privacy.historyLimit'],settings.user['privacy.historyDays'],settings.user['privacy.excludedProfiles']]);
   useEffect(()=>{const timer=setInterval(()=>setQueryHistory(current=>retainHistory(current,{limit:resolveSetting(settings,'privacy.historyLimit').value,days:resolveSetting(settings,'privacy.historyDays').value,excludedProfiles:resolveSetting(settings,'privacy.excludedProfiles').value})),60000);return()=>clearInterval(timer)},[settings]);
@@ -980,7 +982,7 @@ export function App() {
   const bindFormRequested=useRef(new Set());
   useEffect(()=>{if(isNativeHost&&workspace.root&&filePath&&!bindFormRequested.current.has(filePath)){bindFormRequested.current.add(filePath);sendNativeCommand('workspace.binds.load',{path:filePath})}},[filePath,workspace.root]);
   // Single clicks in the Explorer reuse one clean preview tab; editing, double-click or an explicit open keeps the file.
-  const [previewTabId, setPreviewTabId] = useState(null), previewPathRef = useRef(null), previewTabRef = useRef(null), closeTabRef = useRef(null);
+  const previewPathRef = useRef(null), previewTabRef = useRef(null), closeTabRef = useRef(null);
   previewTabRef.current = previewTabId; closeTabRef.current = closeTab;
   useEffect(() => { const settled = settlePreview(previewTabId, documents.tabs); if (settled !== previewTabId) setPreviewTabId(settled); }, [documents.tabs, previewTabId]);
   function promotePreview(file) { const tab = documents.tabs.find(item => item.path && pathKey(item.path) === pathKey(file.path)); if (tab && tab.id === previewTabId) setPreviewTabId(null); }
@@ -1490,7 +1492,6 @@ export function App() {
   const bottomCollapsed = maximizedPanel==='results'?false:layout.resultsCollapsed || focusMode;
   // Editor toolbar: every action is declared once; the model decides which fit inline and which go to the overflow menu.
   const commandBarObserver=useRef(null);
-  const [commandBarWidth,setCommandBarWidth]=useState(1200);
   const commandBarRef=useCallback(node=>{commandBarObserver.current?.disconnect();commandBarObserver.current=null;if(!node||typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(([entry])=>setCommandBarWidth(Math.round(entry.contentRect.width)));observer.observe(node);commandBarObserver.current=observer},[]);
   const shortcutsSetting=resolveSetting(settings,'editor.shortcuts').value,busy=executing||fetchingPage;
   const editorCommand=(command)=>{editorRef.current?.trigger('toolbar',command,{});editorRef.current?.focus()};
@@ -1505,7 +1506,6 @@ export function App() {
     return <button key={item.id} type="button" className={def.className||'icon-button'} title={def.title} aria-label={def.aria} aria-pressed={def.pressed} disabled={def.disabled} onMouseDown={def.keepFocus?event=>event.preventDefault():undefined} onClick={def.onClick}>{def.icon}</button>;
   };
   const runButton=<button className={`run-button${!executing && !fetchingPage && !cancelling ? " idle" : ""}`} aria-label={cancelling ? "Cancelling SQL statement" : busy ? "Cancel current SQL statement" : "Run SQL statement"} disabled={cancelling || activeTabReadonly} title={cancelling ? "Waiting for Oracle to stop this statement" : busy ? "Cancel current SQL statement" : `Run SQL statement (${shortcutsSetting.run||"unassigned"})`} onMouseDown={(event) => event.preventDefault()} onClick={() => busy ? cancelQuery() : runQuery()}>{cancelling ? <Activity size={14} className="spin" /> : <Play size={14} fill="currentColor" />} <span className="sr-only">{busy && (cancelling ? "Cancelling…" : "Cancel")}</span></button>;
-  const [shortcutMap,setShortcutMap]=useState(null);
   useEffect(()=>{const key=event=>{if(opensShortcutMap(event)){event.preventDefault();setShortcutMap({context:contextOf(event.target)})}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   const executionTarget=useMemo(()=>({profileName:visibleConnection?.profileName||visibleConnection?.short||'',environment:visibleConnection?.environment||''}),[visibleConnection?.profileName,visibleConnection?.short,visibleConnection?.environment]);
   // Runners for the commands described in editorCommands.js. From the context menu they get the menu's position; the palette opens at the caret.
