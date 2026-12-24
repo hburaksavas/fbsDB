@@ -1,6 +1,6 @@
 // Runs the interface suites against the packaged JAR. Every suite gets its own application process, settings file and
 // WebView2 profile, so suites run side by side. Oracle commands are blocked or answered by the test, never executed.
-//   npm run test:desktop                  all suites except theme (build the JAR first)
+//   npm run test:desktop                  all suites (build the JAR first)
 //   npm run test:desktop -- review rules  only the named ones
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -15,8 +15,7 @@ const suites = {
   layout: { tests: ['result-layout'] },
   drag: { tests: ['drag-to-sql'] },
   load: { tests: ['desktop-load'] },
-  // Known findings keep this audit failing until their colors are decided, so it only runs when named.
-  theme: { onRequest: true, tests: ['theme'] },
+  theme: { tests: ['theme'] },
   rules: { workspace: true, tests: ['project-rules', 'source-compile', 'run-configurations', 'script-source'] },
 };
 const PARALLEL = 3;
@@ -24,7 +23,7 @@ const LIMIT_MS = 6 * 60_000;
 
 const jar = resolve('build/libs/fbsdb.jar');
 if (!existsSync(jar)) throw new Error('Build the JAR first: gradlew.bat build');
-const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(suites).filter(name => !suites[name].onRequest);
+const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(suites);
 for (const name of names) if (!suites[name]) throw new Error(`Unknown suite ${name}. Choose from ${Object.keys(suites).join(', ')}.`);
 
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);

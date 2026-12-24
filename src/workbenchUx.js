@@ -3,7 +3,7 @@ import { resolveTarget } from './sqlPlus.js';
 
 const searchText = value => String(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ı','i');
 
-export const searchKinds = ['All', 'Open editors', 'Files', 'Symbols', 'Oracle objects', 'Connections', 'History', 'Settings', 'Commands'];
+export const searchKinds = ['All', 'Open editors', 'Files', 'Symbols', 'Oracle objects', 'Connections', 'History', 'Commands', 'Settings'];
 
 export function workbenchSearch({ mode = 'files', query = '', category = 'All', files = [], objects = [], connections = [], history = [], commands = [], outline = [], settings = [] }) {
   const entries = mode === 'outline' ? outline.map(item => ({ ...item, id: `outline:${item.start}:${item.depth}`, label: item.name, detail: item.kind, kind: 'outline', category: 'Outline' })) : [
@@ -17,7 +17,7 @@ export function workbenchSearch({ mode = 'files', query = '', category = 'All', 
   ];
   const words = searchText(query.trim()).split(/\s+/).filter(Boolean);
   const matches = entries.filter(item => (category === 'All' || item.category === category) && words.every(word => searchText(`${item.label} ${item.detail || ''} ${item.settingId||''} ${item.kind === 'history' ? item.sql : ''}`).includes(word)));
-  const groups = mode === 'commands' ? ['Commands', ...searchKinds.slice(1, -1)] : mode === 'outline' ? ['Outline'] : searchKinds.slice(1);
+  const groups = mode === 'commands' ? ['Commands', ...searchKinds.slice(1).filter(kind => kind !== 'Commands')] : mode === 'outline' ? ['Outline'] : searchKinds.slice(1);
   // Give each source a bounded share, so large schemas cannot bury other types.
   return groups.flatMap(group => matches.filter(item => item.category === group).slice(0, category === 'All' ? 40 : 300));
 }

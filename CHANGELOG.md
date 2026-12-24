@@ -8,6 +8,7 @@
 - The PDF preview of a BLOB value opens; the window blocked it.
 - Moving a tab to another window waits for the Git status check instead of refusing the move.
 - Project rules are checked and normalized when they are saved.
+- Search Everywhere (Ctrl+P) lists commands before settings, the form definition icon in the bind parameter dialog is easier to see, and two connection buttons have names for screen readers.
 - The download is smaller.
 - The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 

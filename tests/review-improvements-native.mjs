@@ -228,7 +228,11 @@ try {
   const text=await cdp.evaluate(`document.querySelector('.tab-source-preview').textContent`);assert.match(text,/api_demo/);assert.match(text,/UX Development/);assert.match(text,/Last query failed/);assert.doesNotMatch(text,/Latest status/);
   await cdp.key('Escape');await cdp.until(`!document.querySelector('.tab-source-preview')`);
   const point=await cdp.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(tab)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
-  await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',...point});await cdp.until(`document.querySelector('.tab-source-preview')`,'Hover tab preview');
+  // A scroll or resize that arrives during the hover delay cancels the preview, so the pointer enters again if needed.
+  for(let attempt=0;;attempt++){
+   await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+   try{await cdp.until(`document.querySelector('.tab-source-preview')`,'Hover tab preview',4000);break}catch(error){if(attempt===2)throw error}
+  }
   await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
   await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Filter vertical editor tabs"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'absent-editor');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`);
   await cdp.until(`document.querySelector('.open-editors-vertical')?.textContent.includes('No matching editors')`,'Vertical filter');
@@ -1166,7 +1170,7 @@ try {
    await cdp.until(`document.querySelector('.monaco-hover-content')&&/Adds a customer\./.test(document.querySelector('.monaco-hover-content').textContent)`,`Rendered documentation at line ${line}`);
    const text=await cdp.evaluate(`document.querySelector('.monaco-hover-content').textContent`);
    assert.match(text,/Parameters/);assert.match(text,/p_name/);assert.match(text,/display name/);assert.match(text,/Returns/);
-   await cdp.key('Escape');
+   await cdp.key('Escape');await cdp.until(`![...document.querySelectorAll('.monaco-hover')].some(hover=>hover.offsetParent&&hover.textContent)`,'Documentation closed');
   }
  });
  await check('quick evaluation: a selected expression runs only on Evaluate; user-defined calls need a second confirmation',async()=>{

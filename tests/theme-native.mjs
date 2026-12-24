@@ -6,12 +6,14 @@ import {writeFileSync} from 'node:fs';
 import {productionStyles} from './productionStyles.mjs';
 import palettes from '../src/themePalettes.json' with {type:'json'};
 const endpoint=process.argv[2]||'http://127.0.0.1:9339';
-let target;for(let i=0;i<100;i++){try{target=(await(await fetch(endpoint+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith('http://127.0.0.1:'));if(target)break}catch{}await new Promise(r=>setTimeout(r,100))}
+let target;for(let i=0;i<450;i++){try{target=(await(await fetch(endpoint+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith('http://127.0.0.1:'));if(target)break}catch{}await new Promise(r=>setTimeout(r,100))}
 assert.ok(target,'Native fbsDB WebView2 required');
 const socket=new WebSocket(target.webSocketDebuggerUrl);await new Promise(r=>socket.addEventListener('open',r,{once:true}));
 let seq=0;const pending=new Map();socket.addEventListener('message',e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}});
 const call=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}))});
 async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
+// The window is listed before the application has loaded; a frame added earlier is lost with the first page.
+for(let i=0;;i++){if(await evaluate(`location.href!=='about:blank'&&Boolean(document.querySelector('.desktop-shell .monaco-editor'))`).catch(()=>false))break;assert.ok(i<450,'Workbench did not load');await new Promise(r=>setTimeout(r,100))}
 const inner=code=>evaluate(`document.getElementById('theme-qa').contentWindow.eval(${JSON.stringify(code)})`);
 const settle=()=>inner('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))).then(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))))');
 async function forceControls(){

@@ -448,7 +448,7 @@ try{
       await cdp.evaluate(`window.__desktopRegression.post({type:'command',id:'qa-foreign-tab',tabId:${quote(moved)},command:'file.activate',payload:{tabId:${quote(moved)},path:null}})`);
       await cdp.until(`window.__desktopRegression.replies.some(reply=>reply.type==='host.error'&&reply.requestId==='qa-foreign-tab')`,'A command for the moved tab is refused in the main window');
       await second.key('p',10);await second.until(`document.querySelector('[aria-label="Search workbench"]')`);
-      await second.evaluate(`(()=>{const input=document.querySelector('[aria-label="Search workbench"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Window: Move to Main Window');input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await second.frame();
+      await second.evaluate(`(()=>{const input=document.querySelector('[aria-label="Search workbench"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Window: Move to Main Window');input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await second.until(`document.querySelector('.ide-palette-results [role="option"][aria-selected="true"] b')?.textContent.startsWith('Window: Move to Main Window')`,'Move command listed in Window 2');
       // Window 2 closes as soon as its last tab leaves, possibly before the key is released.
       await second.key('Enter').catch(error=>{if(!/disconnected/.test(error.message))throw error});
       await cdp.until(`document.querySelector('.file-tab.active')?.dataset.editorTab===${quote(moved)}&&${editor}?.getValue()===${quote(sql)}`,'The tab came back to the main window',30000);
