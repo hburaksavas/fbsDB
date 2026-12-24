@@ -81,6 +81,8 @@ export async function connectNativePage(endpoint, timeoutMs = 45000, match = () 
     close() { socket.close(); },
   };
   await api.call('Page.enable'); await api.call('Runtime.enable');
+  // Suites run side by side and Windows gives focus to one window only. Each page behaves as the focused one, as it would alone.
+  await api.call('Emulation.setFocusEmulationEnabled', { enabled: true });
   // The target can be listed under its address while about:blank is still shown; a reload then would stay there.
   await api.until(`location.href !== 'about:blank' && document.readyState !== 'loading'`, 'Initial navigation', 45000);
   return api;

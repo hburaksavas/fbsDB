@@ -9,6 +9,8 @@
 - Moving a tab to another window waits for the Git status check instead of refusing the move.
 - Project rules are checked and normalized when they are saved.
 - Search Everywhere (Ctrl+P) lists commands before settings, the form definition icon in the bind parameter dialog is easier to see, and two connection buttons have names for screen readers.
+- No interface text is smaller than 11 px.
+- Open Editors is a tab beside Explorer in the default layout, which leaves more height for connections and objects. A layout you arranged yourself stays; one you never changed is updated once. **Reset panel layout** applies the new default.
 - The download is smaller.
 - The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 

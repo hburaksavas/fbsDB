@@ -5,4 +5,4 @@
 .icon-theme-settings h4{margin:0;font-size:11px}
 .icon-theme-preview{display:flex;gap:10px;align-items:center;padding:4px 0}
 .icon-theme-actions{display:flex;gap:6px;flex-wrap:wrap}
-.icon-theme-settings small{color:var(--muted);font-size:10px;word-break:break-word}
+.icon-theme-settings small{color:var(--muted);font-size:11px;word-break:break-word}
