@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 - 2026-12-23
+
+- Query results stay reachable in small windows and at higher zoom levels; on narrow panels the inspector opens below the table.
+- Better panel and column resizing, drag cancellation and window placement.
+
+## 0.4.1 - 2026-12-22
+
+- Bundles Oracle `orai18n`, which fixes ORA-17056 for additional character sets such as TR8MSWIN1254.
+
+## 0.4.0 - 2026-12-13
+
+fbsDB is now a Java app: one `fbsdb.jar` for Windows x64 with Java 21 and WebView2. The interface is the same. Connection definitions of the .NET app are read on first use; passwords must be entered again.
+
 ## 0.3.0 - 2026-12-01
 
 Portable Windows x64 build. Extract the whole ZIP and run `fbsDB.exe`. Needs Microsoft Edge WebView2 Runtime; .NET and the Oracle driver are bundled. The build is not code-signed, so Windows SmartScreen may warn on first launch. Compare the ZIP with the `.sha256` file to check the download.

@@ -1,16 +1,24 @@
 # fbsDB
 
-**A focused Oracle SQL workspace for Windows.** fbsDB is a native WinUI 3 desktop app with a Monaco editor, one database session per SQL tab, schema exploration, PL/SQL development tools and a results grid you can investigate and edit.
+**A focused Oracle SQL workspace for Windows.** fbsDB is a Java desktop app, shipped as one JAR, with a Monaco editor, one database session per SQL tab, schema exploration, PL/SQL development tools and a results grid you can investigate and edit.
 
 > In active development. Live SQL features need Windows and a reachable Oracle database; the browser build is a UI preview only.
 
 ## Download
 
-Get `fbsDB-win-x64.zip` from the [latest release](https://github.com/hburaksavas/fbsDB/releases/latest), extract the whole ZIP and run `fbsDB.exe`. Keep the `app/` folder beside it.
+Get `fbsdb.jar` from the [latest release](https://github.com/hburaksavas/fbsDB/releases/latest) and run it from the download folder:
 
-- Needs Windows x64 and Microsoft Edge WebView2 Runtime. .NET and the Oracle driver are bundled; no Oracle client is required for ordinary TCP connections.
-- Builds are not code-signed yet, so SmartScreen may warn on first launch.
+```powershell
+java -jar fbsdb.jar
+```
+
+- Needs Windows x64, 64-bit Java 21 or later and Microsoft Edge WebView2 Runtime. The Oracle JDBC driver is inside the JAR; no Oracle client is required for ordinary TCP connections.
+- Compare the file with the attached `.sha256` to check the download.
 - Changes are listed in the [changelog](CHANGELOG.md).
+
+### Coming from the .NET app (0.3.0 and earlier)
+
+The Java app reads the saved connection definitions of the .NET app on first use and leaves its settings file unchanged. Passwords must be entered again once. Interface preferences, SQL history and unsaved drafts are kept separately by each app; save open SQL to files before switching.
 
 ## What it does
 
@@ -61,7 +69,7 @@ Get `fbsDB-win-x64.zip` from the [latest release](https://github.com/hburaksavas
 - **Workspace Git** stages, reviews and commits changed workspace files. Nothing is pushed.
 - Dockable, resizable panels with layout presets and a layout lock, themes, editor preferences and customizable shortcuts.
 
-User settings live in `%LOCALAPPDATA%\fbsDB\settings.json`.
+Connections and workspaces are stored in `%LOCALAPPDATA%\fbsDB\java\settings.json`. Interface preferences, SQL history and drafts live in the WebView2 profile under `%LOCALAPPDATA%\fbsDB\java-webview2`.
 
 ### Error log
 
@@ -71,95 +79,58 @@ Unexpected errors of the app and its interface are written to `%LOCALAPPDATA%\fb
 
 | Layer | Technology |
 | --- | --- |
-| Desktop shell | WinUI 3, Windows App SDK, .NET 10 |
-| Editor and UI | WebView2, React 19, Vite 6, Monaco |
-| Oracle access | ODP.NET Core (`Oracle.ManagedDataAccess.Core`) |
+| Desktop shell | Java 21, SWT, WebView2 |
+| Editor and UI | React 19, Vite 6, Monaco |
+| Oracle access | Oracle JDBC Thin (`ojdbc11`, `orai18n`) |
 | Credential storage | Windows current-user DPAPI |
 
-The UI and the Oracle service talk through a tab-aware WebView2 message bridge generated from `contracts/native-bridge.json`. Monaco and the fonts ship inside the app, so the editor needs no network access at runtime.
+The UI talks to a private loopback host inside the Java process, through commands and replies defined in `contracts/native-bridge.json`. The host listens on 127.0.0.1 only, under a random path. Monaco and the fonts ship inside the JAR, so the editor needs no network access at runtime.
+
+Closing the window closes its Oracle sessions and rolls back uncommitted work. If the interface stops responding for 120 seconds the host does the same; nothing is replayed. A Commit whose reply is lost is reported as unconfirmed.
 
 ## Build from source
 
-### Java Windows desktop preview
-
-Build the executable Windows x64 JAR with JDK 21, Node.js and npm. Gradle installs the locked frontend dependencies, builds the existing React/Monaco workbench and packages it with SWT and the Oracle JDBC Thin driver.
+You need JDK 21, Node.js and npm. Gradle installs the locked frontend packages, builds the interface and packages everything into one JAR.
 
 ```powershell
 .\gradlew.bat build
+```
+
+```powershell
 java -jar build/libs/fbsdb.jar
 ```
 
-The JAR needs Windows x64, Java 21 x64 or later and Microsoft Edge WebView2 Runtime. It opens its own SWT desktop window with the existing React/Monaco interface, served by an in-process private loopback host. SWT native libraries are inside the JAR; no .NET installation is needed. Closing the window stops the host and closes its JDBC sessions, rolling back uncommitted work. WebView2 data lives under `%LOCALAPPDATA%/fbsDB/java-webview2`. The first selected port is saved for later launches; set `FBSDB_HTTP_PORT` to override it.
-
-Run `java -jar build/libs/fbsdb.jar --desktop-smoke` to open the packaged window, wait up to 60 seconds for Monaco and the Java host ready handshake, then close and return a nonzero exit code on failure. Use `--no-browser` for the HTTP-only host; it prints a URL to open manually and stops with Ctrl+C.
-
-The Java connection manager supports saved Basic (service name or SID), TNS and custom-descriptor profiles, environment labels, folders and groups. With no saved definitions it offers `localhost:1521/FREEPDB1`; `FBSDB_ORACLE_HOST`, `FBSDB_ORACLE_PORT` and `FBSDB_ORACLE_SERVICE` override that initial profile. Definitions are stored atomically in `%LOCALAPPDATA%/fbsDB/java/settings.json`; set `FBSDB_JAVA_SETTINGS_PATH` for an isolated installation. On first use, existing WinUI profile definitions can be read from `%LOCALAPPDATA%/fbsDB/settings.json` without changing that file. Re-enter credentials when moving from WinUI: Java's credential directory is separate. Remembered passwords use Windows current-user DPAPI and are never stored in settings or returned to the renderer. Editing or deleting a target is refused while any host tab uses it.
-
-TNS aliases are discovered through `TNS_ADMIN`, `ORACLE_HOME`, Windows Oracle registry entries and files added with the SWT picker. Nested IFILE includes, multiple aliases and duplicate sources are supported. NLS overrides can be saved or tested on a separate connection; they apply only to new physical sessions. The settings screen shows initial and effective values for the current tab. The Java host also supplies schema objects, dictionary columns and routine parameters for completion, synonym resolution and object-source/DDL navigation. Keyword catalog access is optional and falls back to the bundled reference when Oracle denies it.
-
-Java file services support SQL open/save with SWT pickers, UTF BOM decoding, an 8 MB limit, external-change polling, version-checked writes and previous disk-version history. Workspace services load existing folders, list/search/create source files, preserve file-to-profile mappings, discover bounded source snapshots and read/save project rules with revision checks. Shared bind forms omit execution values and sensitive defaults. Git supports status, staged/unstaged diffs, stage/unstage and local commits; hooks run and nothing is pushed. Hidden/generated paths are excluded and workspace operations cannot follow links outside the selected root. SQL history and draft recovery continue to use renderer storage. The first launch records its selected HTTP port so later launches retain the same browser origin; an explicit `FBSDB_HTTP_PORT` takes priority. Advanced workspace management, bulk changes and full migration acceptance remain in progress.
-
-The Java host supports tab-local connections, SELECT and DML with IN binds, cursor paging, cancellation, Commit and Rollback. Closing or reloading the browser page ends its sessions and rolls back pending changes. The renderer sends a heartbeat every 15 seconds; after 120 seconds without a heartbeat or command, the host expires that browser session on its next sweep (within 5 seconds), aborts its JDBC work and releases cursors. Other browser sessions stay independent. After expiry, reload and reconnect; SQL and transactions are never replayed automatically. A lost Commit response is reported as an unknown outcome, and the broken connection is discarded so the tab can reconnect. Grid edits, LOB results, DDL execution and PL/SQL development tools still require the WinUI desktop build.
-
-Run `.\scripts\test\test-java-oracle.ps1` to provision a temporary test schema using local SQL*Plus SYSDBA, run the Java live regression and remove the schema afterwards. This opens `FREEPDB1` if it is mounted and leaves it open. The schema has CREATE SESSION, CREATE TABLE, CREATE PROCEDURE and a 16 MB USERS quota; generated credentials are not saved. Alternatively, supply `FBSDB_TEST_USER` and `FBSDB_TEST_PASSWORD` for a dedicated local test schema and run `gradlew.bat oracleSmoke`. The suite creates and removes one uniquely named test table and covers binds, paging, tab isolation, cancellation, expiry with blocked work, and real TCP loss of Commit/Rollback requests and replies. Its metadata-only report is `.artifacts/java-oracle/report.json`.
-
-See the [Java migration plan](docs/product-and-release.md#java-migration-plan) for preview validation, feature parity and release criteria.
-
-For the packaged SWT UI regression, run `.\scripts\test\test-java-oracle.ps1 -Desktop`. It builds the JAR, launches a separate WebView2 profile with a temporary debugging port and drives the real Monaco editor, authentication dialog, bind form, paging and transaction controls against the temporary Oracle schema. It also tests tab isolation, cancellation under row contention, rollback after renderer reload, uncertain-Commit/reconnect, schema columns, persisted profiles/DPAPI, NLS settings and actual Unicode workspace file open/save/conflicts. Reports and a final screenshot are under `.artifacts/java-desktop/<run>/`. The runner stops only its own application process and removes the test schema even on failure. `gradlew.bat build` also writes `build/libs/fbsdb.jar.sha256`.
-
-### Windows desktop
-
-You need Windows, Node.js with npm and WebView2 Runtime. No .NET installation is needed: `global.json` names the oldest .NET SDK that works (any newer one is accepted too), and when the machine has none the build and test scripts download it into `.tools/dotnet/` on first use.
-
-```powershell
-npm ci
-.\scripts\build\run-desktop.ps1
-```
-
-| Command | What it does |
+| Option | Effect |
 | --- | --- |
-| `scripts\build\run-desktop.ps1` | Builds the web bundle and the unpackaged x64 app, then starts it |
-| `scripts\build-run.cmd` | Builds and starts the app directly |
-| `scripts\run.cmd` | Starts the last build without rebuilding |
-| `scripts\build\build-desktop.ps1` | Builds without starting |
-| `scripts\release\package-desktop.ps1` | Creates the portable x64 ZIP under `artifacts/` |
-| `npm run dev` | Vite UI preview; it cannot connect to Oracle |
+| `--desktop-smoke` | Opens the window, waits for the editor and host, closes; non-zero exit on failure |
+| `--no-browser` | Runs only the HTTP host and prints its URL |
+| `FBSDB_HTTP_PORT` | Overrides the saved local port |
+| `FBSDB_JAVA_SETTINGS_PATH` | Uses another settings file, for an isolated run |
 
-Building the portable launcher needs Visual Studio Build Tools with **Desktop development with C++** and the Windows SDK.
-
-After changing `contracts/native-bridge.json`, run `npm run generate:bridge`. The production build fails when the generated JavaScript, TypeScript or C# files are out of date.
+`npm run dev` starts a browser preview of the interface; it cannot connect to Oracle. After changing `contracts/native-bridge.json`, run `npm run generate:bridge`.
 
 ## Test
 
-```powershell
-npm run build
-npm test
-npm run typecheck:bridge
-npm run typecheck:domain
-.\scripts\test\test-native.ps1
-```
-
 | Command | Covers |
 | --- | --- |
-| `npm test` | JavaScript unit tests for editor, workbench, results and bridge behaviour |
-| `scripts\test\test-native.ps1` | Eleven database-independent .NET smoke projects |
-| `npm run test:load` | Database-independent load scenarios; see [load testing](docs/load-testing.md) |
-| `npm run test:desktop` | An isolated WinUI/WebView2 copy with Oracle commands blocked: startup, tabs, file open/save, dirty close and draft recovery |
-| `scripts\test\test-portable.ps1` | Extracts and starts the portable ZIP from a path with spaces and Turkish characters |
-| `npm run test:release -- -OracleProfile <profile id>` | The release gate, including the live Oracle regression |
+| `.\gradlew.bat build` | Build plus host, settings, workspace, export and script checks without Oracle |
+| `npm test` | JavaScript unit tests |
+| `npm run test:ui` | Result grid layout in Edge |
+| `npm run test:load` | Load scenarios without a database; see [load testing](docs/load-testing.md) |
+| `.\scripts\test\test-java-oracle.ps1` | Live Oracle services |
+| `.\scripts\test\test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle |
 
-The live Oracle regression (`tests/OracleLiveRegression`) accepts only localhost profiles and needs a dedicated test user with CREATE SESSION, CREATE TABLE, CREATE PROCEDURE and a tablespace quota. It creates uniquely named temporary objects and drops them afterwards. Reports are written under `.artifacts/`.
+The Oracle scripts use local SQL*Plus SYSDBA access to create a temporary schema in `FREEPDB1` and drop it afterwards. Reports go to `.artifacts/`.
 
 ## Repository map
 
 | Path | Purpose |
 | --- | --- |
 | `src/` | React workbench, Monaco integration, SQL helpers, results UI |
-| `contracts/` | Native bridge contract that generates the JavaScript, TypeScript and C# bindings |
-| `native/FbsDb/` | WinUI shell, WebView2 host, Oracle and local services |
-| `native/PortableLauncher/` | Launcher at the root of the portable ZIP |
-| `tests/` | JavaScript and .NET checks |
-| `scripts/` | Build, release, test and code generation scripts |
+| `contracts/` | Bridge contract and shared fixtures |
+| `java/` | Desktop window, loopback host, Oracle and local services |
+| `tests/` | JavaScript, packaged UI and load checks |
+| `scripts/` | Test, release and code generation scripts |
 | `docs/` | Project documentation |
 
 ## Documentation
@@ -167,5 +138,5 @@ The live Oracle regression (`tests/OracleLiveRegression`) accepts only localhost
 - [Architecture](docs/architecture.md): document state, workbench modules, the error log, native command handlers and the bridge contract
 - [Accepted UI decisions](docs/ui-decisions.md): user-approved product decisions that later changes must keep
 - [Product and release](docs/product-and-release.md): product focus, execution acceptance, release gate and publishing
-- [Windows CI](docs/ci.md): what runs on pull requests and `master`, and the release workflow
+- [CI](docs/ci.md): what runs on pull requests and `master`, and the release workflow
 - [Load testing](docs/load-testing.md) and [large-scale load results](docs/large-scale-load-testing.md)
