@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { EditorContextMenu } from './EditorContextMenu';
 import { changeSetting } from './settingsModel';
 import { RelatedSourcesDialog } from './RelatedSourcesDialog';
-import { IdentifierCaseDialog } from './IdentifierCaseDialog';
 import { ProjectRulesDialog } from './ProjectRulesDialog';
 import { SourceCompileDialog } from './SourceCompileDialog';
 import { RunConfigurationsDialog } from './RunConfigurationsDialog';
@@ -16,11 +15,11 @@ import { CallHierarchyDialog, ChangeSignatureDialog, DependencyGraphDialog, Embe
 
 export function renderEditorDialogs(ctx) {
   const {
-    activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyIdentifierCase, applyLocalRename, applyQuickFix, applySettings,
+    activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyLocalRename, applyQuickFix, applySettings,
     applySurround, callHierarchy, changeSignature, codeCell, dbConnections, dependencyGraph, documents, editorRef, editorThemeName, embeddedSql,
-    enabledStatusIndicators, executeStatement, expressionExplanation, extractProcedure, identifierCase, localRename, newSqlFileNow,
+    enabledStatusIndicators, executeStatement, expressionExplanation, extractProcedure, localRename, newSqlFileNow,
     openCallHierarchyPlace, openWorkspaceFile, quickFix, relatedSources, runConfigurations, sessionsRef, setCallHierarchy, setChangeSignature,
-    setCodeCell, setDependencyGraph, setEmbeddedSql, setExpressionExplanation, setExtractProcedure, setIdentifierCase, setLocalRename,
+    setCodeCell, setDependencyGraph, setEmbeddedSql, setExpressionExplanation, setExtractProcedure, setLocalRename,
     setObjectTabActive, setQuickFix, setRelatedSources, setRunConfigurations, setRunState, setShowProjectRules, setSourceCompile, setStatusMenu,
     setStructuralSearch, setSurroundMenu, setWorkspace, settings, showProjectRules, sourceCompile, sql, statusMenu, structuralSearch, surroundMenu,
     tabResults, tabSession, tabSessions, tabs, workspace
@@ -34,7 +33,6 @@ export function renderEditorDialogs(ctx) {
     {statusMenu&&<EditorContextMenu context={statusMenu} onClose={()=>setStatusMenu(null)} onAction={id=>{settings&&applySettings(changeSetting(settings,'ui.statusIndicators',toggleStatusIndicator(enabledStatusIndicators,id)))}} actions={statusIndicators.filter(item=>!item.fixed).map(item=>({id:item.id,label:`${enabledStatusIndicators.includes(item.id)?'✓ ':'    '}${item.label}`}))}/>}
     {surroundMenu&&<EditorContextMenu context={surroundMenu} onClose={()=>setSurroundMenu(null)} onAction={applySurround} actions={surroundMenu.options.map(option=>({id:surroundMenu.paste?option.id:`surround:${option.id}`,label:option.label}))}/>}
     {codeCell&&<CodeCellDialog cell={codeCell} theme={editorThemeName} onClose={()=>setCodeCell(null)} onOpenSql={text=>{setCodeCell(null);setObjectTabActive(false);newSqlFileNow(text)}}/>}
-    {identifierCase&&<IdentifierCaseDialog request={identifierCase} onApply={applyIdentifierCase} onClose={()=>{setIdentifierCase(null);editorRef.current?.focus()}}/>}
     {localRename&&<Suspense fallback={null}><LocalRenameDialog request={localRename} onApply={applyLocalRename} onClose={()=>{setLocalRename(null);editorRef.current?.focus()}}/></Suspense>}
     {changeSignature&&<Suspense fallback={null}><ChangeSignatureDialog request={changeSignature} onApply={applyChangeSignature} onClose={()=>{setChangeSignature(null);editorRef.current?.focus()}}/></Suspense>}
     {extractProcedure&&<Suspense fallback={null}><ExtractProcedureDialog request={extractProcedure} onApply={applyExtractProcedure} onClose={()=>{setExtractProcedure(null);editorRef.current?.focus()}}/></Suspense>}

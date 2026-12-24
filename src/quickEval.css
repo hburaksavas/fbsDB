@@ -9,7 +9,7 @@
 .quick-eval-result{display:grid;gap:2px;margin:8px 18px;padding:8px;border:1px solid var(--line);border-radius:5px}
 .quick-eval-result output{font-size:13px;font-weight:700;word-break:break-all}
 .quick-eval-result small{color:var(--muted)}
-.subquery-trial-dialog{max-width:min(760px,96vw)}
+.evaluate-query{max-width:min(760px,96vw)}
 .trial-table{margin:8px 18px;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:5px}
 .trial-table table{border-collapse:collapse;width:100%;font-size:11px}
 .trial-table th,.trial-table td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}

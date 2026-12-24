@@ -1,9 +1,9 @@
-import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {ModalBackdrop} from './ModalBackdrop';
 import {useDialogFocus} from './ConnectionManager';
 import {sendNativeCommand,subscribeNativeMessages} from './nativeBridge';
 import {databaseSourceChanged,sourceBaselineMatches} from './sourceCompilation';
-const DiffEditor=lazy(()=>import('./monacoEditor.js').then(module=>({default:module.DiffEditor})));
+import {SourceDiff} from './SourceDiff';
 
 export function SourceCompileDialog({document,prepared,tabId,profileId,theme,valid,transactionPending,onBaseline,onCompile,onClose,confirmLabel="Compile reviewed source",reviewContext}) {
   const ref=useRef(null);useDialogFocus(ref,onClose);
@@ -32,7 +32,7 @@ export function SourceCompileDialog({document,prepared,tabId,profileId,theme,val
       {!sourceBaselineMatches(baseline,snapshot)&&<p>No earlier database baseline is recorded for this object and context. Compare the current server source below.</p>}
       {!snapshot.exists&&<p role="status">No object of this type exists in the current schema. This will create it.</p>}
       <div className="source-compare-labels"><span>Current database source</span><span>Source to compile</span></div>
-      <div className="source-compare-editor"><Suspense fallback={<p>Loading source comparison…</p>}><DiffEditor original={snapshot.source} modified={prepared.sql} language="sql" theme={theme} options={{readOnly:true,originalEditable:false,automaticLayout:true,minimap:{enabled:false},renderSideBySide:true,scrollBeyondLastLine:false}}/></Suspense></div>
+      <div className="source-compare-editor"><SourceDiff left={snapshot.source} right={prepared.sql} theme={theme}/></div>
       <p>The server version is checked again immediately before compilation. Other sessions can still change the object after that check; Oracle DDL has no conditional source-version replacement here.</p>
       <label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>I reviewed the current server source and the code to compile.</label>
     </>}

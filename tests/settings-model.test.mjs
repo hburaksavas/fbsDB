@@ -113,3 +113,9 @@ test('export settings are global across workspaces, including legacy imports and
  // A stale in-memory workspace layer cannot override global export preferences either.
  assert.equal(resolveSetting(parsed,'export.delimiter','D:/SQL').value,';');
 });
+
+test('values of removed settings are dropped and the others stay',()=>{
+ const user={'ui.shortcutCoach':true,'ui.iconTheme':'pack:Mine','ui.keyTips':false};
+ const saved=JSON.stringify({version:2,migrations:{legacyPreferences:1,dockLayout:3},user,workspaces:{}});
+ for(const settings of [loadSettings({getItem:key=>key===SETTINGS_KEY?saved:null}),importSettingsDocument(saved)])assert.deepEqual(settings.user,{'ui.keyTips':false});
+});

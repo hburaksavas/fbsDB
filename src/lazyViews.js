@@ -27,15 +27,12 @@ export const DraftRecoveryDialog = lazy(() => import("./DraftRecoveryDialog.jsx"
 
 export const BindLookupDialog = lazy(() => import("./BindLookupDialog.jsx").then(module => ({ default: module.BindLookupDialog })));
 
-export const DateFormatDialog = lazy(() => import("./DateFormatDialog.jsx").then(module => ({ default: module.DateFormatDialog })));
 
-export const SubqueryTrialDialog = lazy(() => import("./SubqueryTrialDialog.jsx").then(module => ({ default: module.SubqueryTrialDialog })));
 
-export const QuickEvalDialog = lazy(() => import("./QuickEvalDialog.jsx").then(module => ({ default: module.QuickEvalDialog })));
+export const EvaluateDialog = lazy(() => import("./EvaluateDialog.jsx").then(module => ({ default: module.EvaluateDialog })));
 
 export const CompareDialog = lazy(() => import("./CompareDialog.jsx").then(module => ({ default: module.CompareDialog })));
 
-export const LocalHistoryDialog = lazy(() => import("./LocalHistoryDialog.jsx").then(module => ({ default: module.LocalHistoryDialog })));
 
 export const RelatedFileCreateDialog = lazy(() => import("./RelatedFileCreateDialog.jsx").then(module => ({ default: module.RelatedFileCreateDialog })));
 

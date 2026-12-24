@@ -12,13 +12,12 @@ export function useWorkspaceState() {
   const [workspaceDev, setWorkspaceDev] = useState({});
   const [showProjectRules, setShowProjectRules] = useState(false);
   const [relatedFileCreate, setRelatedFileCreate] = useState(null);
-  const [showLocalHistory, setShowLocalHistory] = useState(false);
   const [filePanelView, setFilePanelView] = useState('files');
   return {
     showOpenWorkspace, setShowOpenWorkspace, showWorksets, setShowWorksets, showWorkspaceManager, setShowWorkspaceManager,
     workspaceSearchScope, setWorkspaceSearchScope, workspaceReplaceScope, setWorkspaceReplaceScope, workspaceDevMode, setWorkspaceDevMode,
     workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules, relatedFileCreate, setRelatedFileCreate,
-    showLocalHistory, setShowLocalHistory, filePanelView, setFilePanelView
+    filePanelView, setFilePanelView
   };
 }
 
@@ -104,13 +103,11 @@ export function useSqlToolState() {
   const [sourceCompile, setSourceCompile] = useState(null);
   const [compareSources, setCompareSources] = useState(null);
   const [quickEval, setQuickEval] = useState(null);
-  const [subqueryTrial, setSubqueryTrial] = useState(null);
   const [expressionExplanation, setExpressionExplanation] = useState(null);
   const [relatedSources, setRelatedSources] = useState(null);
   const [callHierarchy, setCallHierarchy] = useState(null);
   const [structuralSearch, setStructuralSearch] = useState(null);
   const [dependencyGraph, setDependencyGraph] = useState(null);
-  const [identifierCase, setIdentifierCase] = useState(null);
   const [localRename, setLocalRename] = useState(null);
   const [changeSignature, setChangeSignature] = useState(null);
   const [extractProcedure, setExtractProcedure] = useState(null);
@@ -121,9 +118,9 @@ export function useSqlToolState() {
   return {
     pendingDdl, setPendingDdl, pendingBindSql, setPendingBindSql, bindStoreVersion, setBindStoreVersion, lookupPicker, setLookupPicker,
     scriptDialog, setScriptDialog, showRunConsole, setShowRunConsole, runConfigurations, setRunConfigurations,
-    sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval, subqueryTrial, setSubqueryTrial,
+    sourceCompile, setSourceCompile, compareSources, setCompareSources, quickEval, setQuickEval,
     expressionExplanation, setExpressionExplanation, relatedSources, setRelatedSources, callHierarchy, setCallHierarchy,
-    structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph, identifierCase, setIdentifierCase,
+    structuralSearch, setStructuralSearch, dependencyGraph, setDependencyGraph,
     localRename, setLocalRename, changeSignature, setChangeSignature, extractProcedure, setExtractProcedure, embeddedSql, setEmbeddedSql,
     quickFix, setQuickFix, surroundMenu, setSurroundMenu, codeCell, setCodeCell
   };
@@ -156,7 +153,6 @@ export function useEditorViewState() {
 // Result tabs, search, key lookup and presentation.
 export function useResultViewState() {
   const [draftGuard, setDraftGuard] = useState(null);
-  const [dateFormatDesigner, setDateFormatDesigner] = useState(null);
   const [resultSetSearch, setResultSetSearch] = useState('');
   const [renameResult, setRenameResult] = useState(null);
   const [newResultName, setNewResultName] = useState('');
@@ -168,7 +164,7 @@ export function useResultViewState() {
   const [resultLiveAppearance, setResultLiveAppearance] = useState(null);
   const [linkedProjectionColumn, setLinkedProjectionColumn] = useState(null);
   return {
-    draftGuard, setDraftGuard, dateFormatDesigner, setDateFormatDesigner, resultSetSearch, setResultSetSearch,
+    draftGuard, setDraftGuard, resultSetSearch, setResultSetSearch,
     renameResult, setRenameResult, newResultName, setNewResultName, relatedAutoRun, setRelatedAutoRun, keyLookup, setKeyLookup,
     keyValues, setKeyValues, resultSearchOpen, setResultSearchOpen, copiedResults, setCopiedResults,
     resultLiveAppearance, setResultLiveAppearance, linkedProjectionColumn, setLinkedProjectionColumn

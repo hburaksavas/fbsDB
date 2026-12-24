@@ -78,7 +78,7 @@ User-approved product decision. Preserve these choices in later changes.
 - The result toolbar shows nine actions by default: Table view options, Edit rows, Filters, Sorting, Find in results, Copy selection formats, Load result rows, Export results and Reset result view.
 - The other ten wait in the toolbar's overflow menu and in the command palette with a "Result: " prefix: Descriptions, Pivot options, Navigate to row or column, Marks, Highlights, SQL generation, Pin result, Result memory, Generate execution plan and Result commands. Settings → Toolbars can bring any of them back as a button; a user's own saved choice is kept.
 - The editor context menu keeps what belongs to the clicked place: Run, Explain plan, Format, Undo, Redo, Cut, Copy, Paste, Select all, Toggle comment, Rename local variable or parameter, Quick fixes, Surround with, Find and Replace (plus the bind entries on a bind).
-- Removed from the context menu and available from the command palette only; do not put them back without asking: Explain CASE or analytic function, Convert identifier case, Change local procedure signature, Extract PL/SQL assignments, Move statement up/down, Edit SQL inside EXECUTE IMMEDIATE, Review references before delete, Extract query into CTE, Generate documentation comment, Paste column names as cursors and Paste as.
+- Removed from the context menu and available from the command palette only; do not put them back without asking: Explain CASE or analytic function, Change local procedure signature, Extract PL/SQL assignments, Move statement up/down, Edit SQL inside EXECUTE IMMEDIATE, Review references before delete, Extract query into CTE, Generate documentation comment and Paste as.
 - Commands shown in both the palette and the context menu are described once in `src/editorCommands.js`.
 
 ## 2026-11-13 — Four more side features removed
@@ -105,3 +105,14 @@ User-approved goal: no text below 11 px and more room on the left side.
 - The default layout has three groups on the left: Explorer with Open Editors as a second tab, Connections, Object Explorer. Panels can still be dragged apart.
 - A saved layout nobody had changed from the old default was moved to the new one once. Arranged layouts are never changed.
 - The connection buttons (refresh, manage, new) sit beside the connection search.
+
+## 2026-12-24 — Six side features removed, four windows became two
+
+User-approved product decision. Do not bring these back without asking.
+
+- Removed: icon themes with imported packs (`ui.iconTheme`), shortcut hints (`ui.shortcutCoach`), the time zone lens in the cell value viewer, the date format designer, identifier case conversion and Paste column names as multiple cursors. Stored values of the two settings are ignored.
+- The project naming dictionary was used only by identifier case conversion, so Project rules no longer shows it. A dictionary already in `.fbsdb/workspace.json` is kept when the rules are saved.
+- Evaluate expression and Try subquery are one command and one window, `Evaluate the selected expression or subquery`. A SELECT or WITH query shows at most 20 rows; anything else is evaluated as one value.
+- Comparing with the clipboard, dropped files and local history is one window. `Local history` stays as its own command and opens that window with the newest saved version.
+- Review and compile source stays a separate window: it is the confirmation before DDL. It only shares the side-by-side view.
+- Kept on purpose, pending the user's decision: pivot, worksets, dependency graph, structural search and Explain CASE.

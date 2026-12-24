@@ -84,16 +84,13 @@ createRoot(document.getElementById("root")).render(
 import './oracleSourceHeader.css';
 import './runConsole.css';
 import './relatedFiles.css';
-import './localHistory.css';
 import './compare.css';
 import './keyTips.css';
 import './toolbarSettings.css';
 import './serverSources.css';
 import './quickEval.css';
 import './inlineBinds.css';
-import './iconTheme.css';
 import './gridEdit.css';
-import './dateFormat.css';
 import './spacing.css';
 import './contrast.css';
 import './motion.css';
