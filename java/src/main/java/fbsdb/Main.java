@@ -52,18 +52,27 @@ public final class Main implements AutoCloseable {
         Thread.setDefaultUncaughtExceptionHandler((thread,error)->{error.printStackTrace(System.err);DiagnosticLog.error(DiagnosticLog.directory(),"host/"+thread.getName(),error.getClass().getName()+": "+error.getMessage(),java.util.Arrays.toString(error.getStackTrace()));});
         String version = Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(),"development");
         DiagnosticLog.info("app","fbsDB " + version + " started on " + System.getProperty("os.name") + ", Java " + System.getProperty("java.version"));
+        if (List.of(args).contains("--no-browser")) { launch(); return; }
+        // The desktop window opens its splash first and starts the host behind it.
+        var app = new java.util.concurrent.atomic.AtomicReference<Main>();
+        try {
+            WindowsDesktop.open(splash -> {
+                app.set(launch());
+                splash.step(1);
+                app.get().connections.state();
+                return app.get().url();
+            }, version, List.of(args).contains("--desktop-smoke"), () -> app.get() != null && app.get().workbenchReady,
+                List.of(args).contains("--two-windows"), token -> app.get().releaseWindow(token));
+        } finally {
+            if (app.get() != null) app.get().close();
+        }
+    }
+
+    private static Main launch() throws IOException {
         var app = new Main();
         Runtime.getRuntime().addShutdownHook(new Thread(app::close));
-        URI url = app.start();
-        System.out.println("fbsDB: " + url + "  (Ctrl+C to stop)");
-        if (!List.of(args).contains("--no-browser")) {
-            try {
-                WindowsDesktop.open(url, List.of(args).contains("--desktop-smoke"), () -> app.workbenchReady,
-                    List.of(args).contains("--two-windows"),app::releaseWindow);
-            } finally {
-                app.close();
-            }
-        }
+        System.out.println("fbsDB: " + app.start() + "  (Ctrl+C to stop)");
+        return app;
     }
 
     private void releaseWindow(String token) {
@@ -75,8 +84,10 @@ public final class Main implements AutoCloseable {
 
     URI start() {
         server.start();
-        return URI.create("http://" + authority + path);
+        return url();
     }
+
+    private URI url() { return URI.create("http://" + authority + path); }
 
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;

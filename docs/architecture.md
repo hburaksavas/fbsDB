@@ -6,7 +6,7 @@ The React workbench runs in WebView2 inside a Java SWT window. Oracle access and
 
 Monaco ships inside the application bundle and is never downloaded at runtime. `src/monacoEditor.js` is the only module that imports `@monaco-editor/react`; it passes the bundled `monaco-editor` to the loader, whose default would otherwise fetch the editor from a CDN. The module is loaded lazily to stay out of the startup chunk. `monaco-editor` is pinned to an exact version, so upgrades are deliberate.
 
-The native splash stays up until `ui.ready`. The workbench sends it after `src/editorStartup.js` reports the editor presentable, meaning mounted, with SQL colors and fonts loaded and painted, so the user never sees the editor finish loading. That wait is time-limited and cannot fail, so it can never keep the splash up.
+The native splash (`Splash`, drawn with SWT) opens before the host and WebView2 start and shows their real progress in the theme saved last. The main window loads hidden behind it. The splash stays up until `ui.ready`, or 20 seconds for a page that never reports. The workbench sends it after `src/editorStartup.js` reports the editor presentable, meaning mounted, with SQL colors and fonts loaded and painted, so the user never sees the editor finish loading. That wait is time-limited and cannot fail, so it can never keep the splash up.
 
 ## Documents and sessions
 

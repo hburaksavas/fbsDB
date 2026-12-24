@@ -50,6 +50,8 @@ final class ConnectionStore {
     private void write(JsonObject root) throws IOException {root.addProperty("fbsdbSettingsVersion",2);atomicWrite(path,new GsonBuilder().setPrettyPrinting().create().toJson(root).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     JsonObject state()throws IOException{synchronized(gate){return read().deepCopy();}}
     void updateState(java.util.function.Consumer<JsonObject> update)throws IOException{synchronized(gate){var root=read();update.accept(root);write(root);}}
+    String interfaceTheme()throws IOException{return text(state(),"interfaceTheme","default");}
+    void saveInterfaceTheme(String theme)throws IOException{synchronized(gate){if(!theme.equals(interfaceTheme()))updateState(root->root.addProperty("interfaceTheme",theme));}}
     private JsonObject defaultProfile() {
         return object("id","jdbc","name",System.getenv().getOrDefault("FBSDB_ORACLE_SERVICE","FREEPDB1"),"method","basic",
                 "host",System.getenv().getOrDefault("FBSDB_ORACLE_HOST","localhost"),"port",System.getenv().getOrDefault("FBSDB_ORACLE_PORT","1521"),
