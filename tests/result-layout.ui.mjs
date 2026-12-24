@@ -16,6 +16,8 @@ try {
   browser = await chromium.launch(process.platform === 'win32' ? {channel:'msedge'} : {});
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
+  // The first visit waits for Vite to prebundle dependencies, which is slow on a busy machine.
+  page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/layout.html', async route => route.fulfill({

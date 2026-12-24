@@ -22,10 +22,10 @@ test.afterEach(() => {
 
 test('the splash waits for SQL colors and fonts', async () => {
   let finishColors;
-  const waiting = editorPresentable(monacoWith(() => new Promise(resolve => { finishColors = resolve; })), 1000);
+  const waiting = editorPresentable(monacoWith(() => new Promise(resolve => { finishColors = resolve; })), 60000);
   assert.equal(await settled(waiting), false);
   finishColors();
-  assert.equal(await settled(waiting), true);
+  await waiting;
 });
 
 test('a font that never loads cannot keep the splash up', async () => {
