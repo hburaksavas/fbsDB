@@ -14,7 +14,7 @@
 .editor-overflow-menu :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .editor-overflow-menu>button{width:100%;padding:10px;text-align:left;display:flex;justify-content:space-between;gap:8px;background:transparent;color:inherit}
 .editor-overflow-menu>button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
-.editor-overflow-menu kbd{font-size:9px;opacity:.7}
+.editor-overflow-menu kbd{font-size:11px;opacity:.7}
 .editor-overflow-menu label{padding:8px;display:grid;gap:8px}
 .editor-overflow-menu select{color:inherit;background:var(--surface);border:1px solid var(--line);padding:6px}
 @container sql-workspace (max-width:620px){.editor-status>span:not(.editor-position):not(.execution-target-status){display:none}}
@@ -24,8 +24,8 @@
 .ide-search-kinds button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .ide-palette-results [role="option"]>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
 .ide-palette-results [role="option"] b,.ide-palette-results [role="option"] small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
-.ide-palette-results [role="option"] small{font-size:10px;opacity:.75}
-.ide-search-help,.ide-search-empty{padding:10px 12px;font-size:10px;color:var(--muted)}
+.ide-palette-results [role="option"] small{font-size:11px;opacity:.75}
+.ide-search-help,.ide-search-empty{padding:10px 12px;font-size:11px;color:var(--muted)}
 .ide-search-empty button,.editor-tabs-empty button{padding:6px;color:var(--accent-text);background:transparent;text-align:left}
 .editor-tabs-search{display:block;padding:6px;position:sticky;top:0;z-index:1;background:var(--surface)}
 .editor-tabs-search input{width:100%;box-sizing:border-box;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px;font:inherit}
@@ -33,7 +33,7 @@
 .actionable-state{display:flex;flex-direction:column;gap:10px;align-items:flex-start;padding:14px;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 .actionable-state>span{white-space:pre-wrap;max-height:180px;overflow:auto}
 .actionable-state.output-empty{align-items:center;justify-content:center}
-.result-scope{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:10px;max-height:110px;overflow:auto;flex:none}
+.result-scope{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:11px;max-height:110px;overflow:auto;flex:none}
 .scope-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 6px;min-height:24px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit}
 .scope-chip>span:first-child{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scope-chip.server-scope{border-color:var(--accent);color:var(--accent-text)}
@@ -42,7 +42,7 @@
 .ide-palette-results{min-height:0;overflow:auto}
 @media(forced-colors:active){.desktop-shell :focus-visible{outline-color:Highlight!important}.sql-execution-target{outline:1px solid Highlight}.scope-chip{border-color:ButtonText}}
 
-.ide-search-group{padding:8px 12px 4px;font-size:10px;font-weight:600;color:var(--muted);border-top:1px solid var(--line)}
+.ide-search-group{padding:8px 12px 4px;font-size:11px;font-weight:600;color:var(--muted);border-top:1px solid var(--line)}
 
 /* FI-000: left-aligned editor toolbar; overflow and maximize sit together at the far right. */
 .editor-workspace>.commandbar{justify-content:flex-start;flex-wrap:nowrap;overflow:hidden}.commandbar .command-left{flex:0 1 auto;min-width:0}.editor-workspace>.commandbar .command-left{flex-wrap:nowrap}.commandbar .command-end{display:flex;align-items:center;gap:4px;margin-left:auto;flex:none}

@@ -85,3 +85,17 @@ test('layout locking persists and blocks panel movement without losing the store
  assert.equal(resolveSetting(loadSettings(storage),'ui.layout').value.locked,true);
  assert.equal(moveDockPanel({...locked,locked:false},'objects','left').groups.find(group=>group.panels.includes('objects')).side,'left');
 });
+
+test('a stacked layout nobody changed takes the new default once; an arranged one stays', () => {
+  const heights = [100, 220, 220, 280];
+  const groups = PANEL_IDS.map((panel, i) => ({ id: `group-${panel}`, side: 'left', panels: [panel], active: panel, height: heights[i] }));
+  const stacked = { ...defaultDockLayout(), widths: { left: 300, right: 258 }, hidden: ['objects'], groups, trees: { left: { kind: 'split', axis: 'y', children: groups.map(group => ({ kind: 'group', id: group.id })), weights: heights }, right: null } };
+  const load = (layout, dockLayout = 2) => resolveSetting(loadSettings({ getItem: key => key === SETTINGS_KEY ? JSON.stringify({ version: 2, migrations: { legacyPreferences: 1, dockLayout }, user: { 'ui.layout': layout }, workspaces: {} }) : null }), 'ui.layout').value;
+  const upgraded = load(stacked);
+  assert.deepEqual(upgraded.groups, defaultDockLayout().groups); assert.deepEqual(upgraded.trees, defaultDockLayout().trees);
+  assert.equal(upgraded.widths.left, 300); assert.deepEqual(upgraded.hidden, ['objects']);
+  const resized = structuredClone(stacked); resized.trees.left.weights = [90, 230, 220, 280];
+  assert.deepEqual(load(resized), normalizeDockLayout(resized));
+  assert.deepEqual(load(moveDockPanel(stacked, 'files', 'right')), moveDockPanel(stacked, 'files', 'right'));
+  assert.deepEqual(load(stacked, 3).groups, groups, 'A user may restore the stacked arrangement later.');
+});

@@ -96,3 +96,12 @@ User-approved product decision. Preserve these choices in later changes.
 - The vertical view walks every loaded row, not only the current page, and offers previous/next, Copy row and the same foreign key entries as the table.
 - While grid edits are unapplied the switch is refused with the reason, because the vertical view replaces the grid.
 - The cell menu has `Go to referenced row` and `Show referencing rows…`. They use the existing related/child record lookups and open the generated SELECT in a new query tab, which connects with its own session and runs the SELECT once (updated the same day: it first opened without running). Only a single SELECT without binds runs by itself, and only on that tab; if the user leaves the tab or the connection fails it is dropped and never runs later. UPDATE drafts and primary key lookups still open without running. The entries are enabled for columns with a known source table.
+
+## 2026-12-24 — Readable text and a calmer left side
+
+User-approved goal: no text below 11 px and more room on the left side.
+
+- No interface text is smaller than 11 px; a unit test checks the style sheets.
+- The default layout has three groups on the left: Explorer with Open Editors as a second tab, Connections, Object Explorer. Panels can still be dragged apart.
+- A saved layout nobody had changed from the old default was moved to the new one once. Arranged layouts are never changed.
+- The connection buttons (refresh, manage, new) sit beside the connection search.

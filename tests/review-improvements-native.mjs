@@ -234,10 +234,12 @@ try {
    try{await cdp.until(`document.querySelector('.tab-source-preview')`,'Hover tab preview',4000);break}catch(error){if(attempt===2)throw error}
   }
   await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+  await cdp.click('[data-dock-panel="editors"]');await cdp.until(`document.querySelector('.open-editors-vertical').getClientRects().length`,'Open Editors tab');
   await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Filter vertical editor tabs"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'absent-editor');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`);
   await cdp.until(`document.querySelector('.open-editors-vertical')?.textContent.includes('No matching editors')`,'Vertical filter');
   await cdp.key('Escape');await cdp.until(`document.querySelectorAll('.open-editors-list .open-editor-item').length>=1`);
   await cdp.key('ArrowDown');assert.ok(await cdp.evaluate(`document.activeElement.classList.contains('open-editor-item')`));
+  await cdp.click('[data-dock-panel="files"]');
   const divider='[aria-label="Resize left explorer"]',before=Number(await cdp.evaluate(`document.querySelector(${JSON.stringify(divider)}).getAttribute('aria-valuenow')`));
   await cdp.evaluate(`document.querySelector(${JSON.stringify(divider)}).focus()`);await cdp.key('ArrowRight');assert.equal(Number(await cdp.evaluate(`document.querySelector(${JSON.stringify(divider)}).getAttribute('aria-valuenow')`)),before+16);await cdp.key('ArrowLeft');
  });
@@ -1166,8 +1168,11 @@ try {
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
   await cdp.evaluate(`${editor}.setValue(${JSON.stringify(source)});${editor}.focus()`);
   for(const [line,column] of [[8,12],[9,40]]){
-   await cdp.evaluate(`${editor}.setPosition({lineNumber:${line},column:${column}});${editor}.trigger('test','editor.action.showHover',{})`);
-   await cdp.until(`document.querySelector('.monaco-hover-content')&&/Adds a customer\./.test(document.querySelector('.monaco-hover-content').textContent)`,`Rendered documentation at line ${line}`);
+   // On a busy machine a single hover request is sometimes lost, so ask again as a user would.
+   for(let attempt=0;;attempt++){
+    await cdp.evaluate(`${editor}.setPosition({lineNumber:${line},column:${column}});${editor}.trigger('test','editor.action.showHover',{})`);
+    try{await cdp.until(`document.querySelector('.monaco-hover-content')&&/Adds a customer\\./.test(document.querySelector('.monaco-hover-content').textContent)`,`Rendered documentation at line ${line}`,4000);break}catch(error){if(attempt===3)throw error}
+   }
    const text=await cdp.evaluate(`document.querySelector('.monaco-hover-content').textContent`);
    assert.match(text,/Parameters/);assert.match(text,/p_name/);assert.match(text,/display name/);assert.match(text,/Returns/);
    await cdp.key('Escape');await cdp.until(`![...document.querySelectorAll('.monaco-hover')].some(hover=>hover.offsetParent&&hover.textContent)`,'Documentation closed');

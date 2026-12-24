@@ -3,7 +3,7 @@ import {defaultEditorShortcuts,normalizeEditorShortcuts} from './editorShortcuts
 import {defaultStatusIndicators,normalizeStatusIndicators} from './statusBarModel.js';
 import {loadCompletionSettings,normalizeCompletionSettings,defaultCompletionSettings} from './editorCompletionSettings.js';
 import {defaultToolbarPrefs,normalizeToolbarPrefs} from './toolbarPrefs.js';
-import {defaultDockLayout,normalizeDockLayout,migrateDockLayout} from './dockLayout.js';
+import {defaultDockLayout,normalizeDockLayout,migrateDockLayout,upgradeStackedLayout} from './dockLayout.js';
 import {detectedRegion,usesCommaDecimal} from './localeProfile.js';
 import {defaultSqlFormatterSettings,normalizeSqlFormatterSettings} from './sqlFormatterSettings.js';
 export const SETTINGS_KEY='fbsdb.settings.v2';
@@ -123,7 +123,7 @@ export function loadSettings(storage){
     const parsed=JSON.parse(storage.getItem(SETTINGS_KEY)||storage.getItem(LEGACY_SETTINGS_KEY)||'null');
     if(parsed?.version===1||parsed?.version===2){
       const user=parsed.migrations?.legacyPreferences===1?normalizeLayer(parsed.user):migrateLegacy(storage,normalizeLayer(parsed.user));
-      if(parsed.migrations?.dockLayout!==2){
+      if(!(parsed.migrations?.dockLayout>=2)){
         const migrated=migrateDockLayout(storage);
         if(!Object.hasOwn(user,'ui.layout'))user['ui.layout']=migrated;
         else {
@@ -133,19 +133,20 @@ export function loadSettings(storage){
         }
         try{if(!Object.hasOwn(user,'ui.density')&&storage.getItem('fbsdb.workbenchDensity')==='comfortable')user['ui.density']='comfortable'}catch{}
       }
-      return {version:2,migrations:{legacyPreferences:1,dockLayout:2},user,workspaces:Object.fromEntries(Object.entries(parsed.workspaces||{}).map(([root,layer])=>[workspaceKey(root),normalizeLayer(layer,'workspace')]))};
+      if(!(parsed.migrations?.dockLayout>=3)&&Object.hasOwn(user,'ui.layout'))user['ui.layout']=upgradeStackedLayout(user['ui.layout']);
+      return {version:2,migrations:{legacyPreferences:1,dockLayout:3},user,workspaces:Object.fromEntries(Object.entries(parsed.workspaces||{}).map(([root,layer])=>[workspaceKey(root),normalizeLayer(layer,'workspace')]))};
     }
     // A newer schema belongs to the newer application; never overwrite it.
     if(parsed?.version>1)return {version:parsed.version,user:{},workspaces:{},readOnly:true};
   }catch{}
   const user=migrateLegacy(storage,{});user['ui.layout']=migrateDockLayout(storage);try{if(storage.getItem('fbsdb.workbenchDensity')==='comfortable')user['ui.density']='comfortable'}catch{}
-  return {version:2,migrations:{legacyPreferences:1,dockLayout:2},user,workspaces:{}};
+  return {version:2,migrations:{legacyPreferences:1,dockLayout:3},user,workspaces:{}};
 }
 export function saveSettings(storage,settings){if(!settings.readOnly){storage.setItem(SETTINGS_KEY,JSON.stringify({...settings,version:2}));storage.removeItem(LEGACY_SETTINGS_KEY)}}
 export function importSettingsDocument(text,current){
   const parsed=JSON.parse(text);if(!parsed||![1,2].includes(parsed.version)||!parsed.user||typeof parsed.user!=='object'||Array.isArray(parsed.user))throw new Error('This file is not a supported fbsDB settings export.');
   const workspaces=Object.fromEntries(Object.entries(parsed.workspaces||{}).map(([root,layer])=>[workspaceKey(root),normalizeLayer(layer,'workspace')]));
-  return {version:2,migrations:{legacyPreferences:1,dockLayout:2},user:normalizeLayer(parsed.user),workspaces};
+  return {version:2,migrations:{legacyPreferences:1,dockLayout:3},user:normalizeLayer(parsed.user),workspaces};
 }
 const workspaceKey=root=>String(root||'').replaceAll('\\','/').replace(/\/$/,'').toLowerCase();
 export function resolveSetting(settings,id,workspace,systemLocale){

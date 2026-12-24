@@ -2,8 +2,19 @@ export const PANEL_IDS = ['editors', 'files', 'connections', 'objects'];
 export const PANEL_LABELS = { editors: 'Open Editors', files: 'Explorer', connections: 'Connections', objects: 'Object Explorer' };
 const clamp = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 export function defaultDockLayout() {
-  const groups = PANEL_IDS.map((panel, i) => ({ id: `group-${panel}`, side: 'left', panels: [panel], active: panel, height: [100, 220, 220, 280][i] }));
+  // Open Editors shares a tab strip with Explorer: the editor's own tabs show the same list, and four stacked panels leave too little height.
+  const groups = [['explorer', ['files', 'editors'], 240], ['connections', ['connections'], 260], ['objects', ['objects'], 280]]
+    .map(([id, panels, height]) => ({ id: `group-${id}`, side: 'left', panels, active: panels[0], height }));
   return { version: 1, locked:false, visible: true, hidden: [], widths: { left: 258, right: 258 }, inspectorWidth: 280, expandedPaths: {}, resultsHeight: 34, resultsCollapsed: false, groups, trees: { left: dockSplit('y', groups.map(group => dockLeaf(group.id)), groups.map(group => group.height)), right: null } };
+}
+// The default until 0.4.2 stacked all four panels. A layout nobody changed moves to the current default; any other stays as arranged.
+export function upgradeStackedLayout(layout) {
+  const heights = { editors: 100, files: 220, connections: 220, objects: 280 }, tree = layout.trees.left;
+  const untouched = layout.groups.length === 4 && layout.groups.every((group, i) => group.side === 'left' && group.panels.length === 1 && group.panels[0] === PANEL_IDS[i] && group.height === heights[group.panels[0]])
+    && tree?.kind === 'split' && tree.axis === 'y' && tree.children.length === 4 && tree.children.every((child, i) => child.id === layout.groups[i].id && tree.weights[i] === layout.groups[i].height);
+  if (!untouched) return layout;
+  const { groups, trees } = defaultDockLayout();
+  return { ...layout, groups, trees };
 }
 export function normalizeDockLayout(value) {
   if (!value || value.version !== 1 || !Array.isArray(value.groups)) return defaultDockLayout();
@@ -30,7 +41,7 @@ export function migrateDockLayout(storage) {
   const next = defaultDockLayout();
   try { next.widths.left = clamp(Number(storage.getItem('fbsdb.sidebarWidth')), 180, 520, 258) || 258; if (!storage.getItem('fbsdb.sidebarWidth')) next.widths.left = 258; } catch {}
   try { const raw = storage.getItem('fbsdb.resultsHeight'); if (raw) next.resultsHeight = clamp(Number(raw), 15, 70, 34); } catch {}
-  try { const sizes = JSON.parse(storage.getItem('fbsdb.explorerSectionHeights') || '{}'); next.groups.forEach((group, i) => { group.height = clamp(sizes[['workspace', 'files', 'connections', 'objects'][i]], 70, 2000, group.height); }); } catch {}
+  try { const sizes = JSON.parse(storage.getItem('fbsdb.explorerSectionHeights') || '{}'); next.groups.forEach(group => { group.height = clamp(sizes[group.active], 70, 2000, group.height); }); } catch {}
   try { const width = storage.getItem('fbsdb.resultsInspectorWidth'); if (width) next.inspectorWidth = clamp(Number(width), 220, 560, 280); next.expandedPaths = JSON.parse(storage.getItem('fbsdb.explorerExpandedPaths') || '{}'); } catch {}
   next.trees = Object.fromEntries(['left','right'].map(side=>[side,repairDockTree(null,next.groups.filter(group=>group.side===side))]));
   return normalizeDockLayout(next);

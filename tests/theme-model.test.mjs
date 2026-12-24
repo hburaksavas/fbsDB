@@ -78,3 +78,9 @@ test('component CSS has no palette literals or unresolved color variables',()=>{
   }
   assert.deepEqual(literals,[]);assert.deepEqual([...new Set(references.filter(name=>!definitions.has(name)))],[]);
 });
+
+test('no stylesheet sets text below 11 pixels', () => {
+  const small = readdirSync(new URL('../src/', import.meta.url)).filter(name => name.endsWith('.css')).flatMap(name =>
+    [...readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8').matchAll(/(?<![\w-])font(?:-size)?\s*:[^;{}]*?(\d*\.?\d+)px/g)].filter(match => Number(match[1]) < 11).map(match => `${name}: ${match[0]}`));
+  assert.deepEqual(small, []);
+});
