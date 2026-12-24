@@ -10,7 +10,7 @@ export const themeContrastAudit=`(()=>{
   const s=getComputedStyle(e),r=e.getBoundingClientRect();if(!r.width||!r.height||s.visibility==='hidden'||e.closest('[disabled],[aria-disabled="true"],.theme-option,.syntax-preview,.monaco-editor,.binary-image'))continue;
   if(e.matches(':focus-visible')&&e.matches('button,input,select,textarea,summary,a,[tabindex="0"]')){
    const focusBackground=bg(e.parentElement),ring=ratio(over(color(s.outlineColor),focusBackground),focusBackground);
-   const composite=e.closest('.explorer-search,.picker-search,.workspace-search-input,.fetch-limit-picker,.result-settings-search,.result-popover-search,.ide-palette-search,.password-entry-frame');
+   const composite=e.closest('.explorer-search,.picker-search,.workspace-search-input,.fetch-limit-picker,.result-settings-search,.result-popover-search,.ide-palette-search,.password-entry-frame,.bind-input');
    const field=e.matches('input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),textarea,select');
    const borderContrast=ratio(over(color(s.borderTopColor),focusBackground),focusBackground);
    const existingFrame=field&&parseFloat(s.borderTopWidth)>=1&&s.borderTopStyle!=='none'&&borderContrast+.02>=3;
@@ -19,7 +19,7 @@ export const themeContrastAudit=`(()=>{
   }
   const text=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ').trim();const input=e.matches('input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),textarea,select');
   if(input){
-   const composite=e.closest('.explorer-search,.picker-search,.workspace-search-input,.fetch-limit-picker,.result-settings-search,.result-popover-search,.ide-palette-search,.password-entry-frame'),expected=composite?[0,0,0,0]:color(s.getPropertyValue('--input'));
+   const composite=e.closest('.explorer-search,.picker-search,.workspace-search-input,.fetch-limit-picker,.result-settings-search,.result-popover-search,.ide-palette-search,.password-entry-frame,.bind-input'),expected=composite?[0,0,0,0]:color(s.getPropertyValue('--input'));
    if(color(s.backgroundColor).some((v,i)=>Math.abs(v-expected[i])>.01))failures.push({tag:e.tagName,cls:e.className,text:'field surface '+(e.getAttribute('aria-label')||''),background:s.backgroundColor,expected});
   }
   if(!text&&!input&&!e.matches('svg.lucide'))continue;

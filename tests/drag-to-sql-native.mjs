@@ -59,8 +59,8 @@ try{
   await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`,'Embedded SQL context');
   await cdp.key('Escape');await cdp.paletteCommand('Edit static SQL inside EXECUTE IMMEDIATE');
   await cdp.until(`window.monaco.editor.getEditors().some(e=>e.getDomNode()?.closest('[aria-label="Edit embedded SQL"]'))`,'Embedded Monaco editor');
-  await cdp.evaluate(`window.monaco.editor.getEditors().find(e=>e.getDomNode()?.closest('[aria-label="Edit embedded SQL"]')).setValue("SELECT 'new' FROM dual")`);
-  await cdp.until(`document.querySelector('[aria-label="Edit embedded SQL"] pre')?.textContent.includes("''new''")`,'Escaped literal preview');
+  // The editor exists slightly before the dialog listens to it, so the text is entered until the preview shows it.
+  await cdp.until(`(()=>{if(document.querySelector('[aria-label="Edit embedded SQL"] pre')?.textContent.includes("''new''"))return true;const e=window.monaco.editor.getEditors().find(e=>e.getDomNode()?.closest('[aria-label="Edit embedded SQL"]'));e.setValue('');e.setValue("SELECT 'new' FROM dual");return false})()`,'Escaped literal preview');
   await cdp.textClick('[aria-label="Edit embedded SQL"] button','Write back SQL');await cdp.until(`${editor}.getValue().includes("''new''")`,'Embedded SQL written back');
   await cdp.evaluate(`${editor}.trigger('test','undo',{})`);assert.equal(await cdp.evaluate(`${editor}.getValue()`),embeddedSource);
   console.log('PASS embedded SQL edit, escape and undo');
