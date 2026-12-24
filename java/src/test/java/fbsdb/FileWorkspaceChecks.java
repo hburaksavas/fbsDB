@@ -152,6 +152,14 @@ public final class FileWorkspaceChecks {
         var status=workspace.dispatch("workspace.git",object());require(status.getAsJsonObject("state").getAsJsonArray("otherStaged").size()==1,"other staged paths are disclosed before committing");
         var diff=workspace.dispatch("workspace.gitDiff",object("path",file.toString()));Contract.reply(diff);require(!diff.has("error")&&!text(diff.getAsJsonObject("diff"),"staged","").isBlank(),"staged diff is real Git output");
         var commit=workspace.dispatch("workspace.gitCommit",object("root",root.toString(),"message","Isolated Java Git check"));Contract.reply(commit);require(!commit.has("error")&&!text(commit.getAsJsonObject("commit"),"hash","").isBlank(),"local test commit succeeds");
+        if(java.io.File.separatorChar=='\\') {
+            Path busy=root.resolve("busy.sql");Files.writeString(busy,"old");String busyVersion=text(SourceFiles.read(busy),"version","");
+            var reader=java.nio.channels.FileChannel.open(busy,StandardOpenOption.READ);
+            var release=Thread.startVirtualThread(()->{try{Thread.sleep(300);reader.close();}catch(Exception failure){throw new AssertionError(failure);}});
+            require(text(files.save(busy,"new",busyVersion),"content","").equals("new")&&Files.readString(busy).equals("new"),"a save waits for a short read by another program");release.join();
+            try(var held=java.nio.channels.FileChannel.open(busy,StandardOpenOption.READ)){refuse(()->files.save(busy,"lost",text(SourceFiles.read(busy),"version","")));}
+            require(Files.readString(busy).equals("new"),"a save refused by a lasting lock leaves the file unchanged");
+        }
         byte[] bom="\uFEFFSELECT 'ş' FROM dual".getBytes(StandardCharsets.UTF_8);Path utf=root.resolve("bom.sql");Files.write(utf,bom);require(text(SourceFiles.read(utf),"content","").startsWith("SELECT"),"UTF-8 BOM removed from editor text");
         Path huge=root.resolve("huge.sql");try(var channel=java.nio.channels.FileChannel.open(huge,StandardOpenOption.CREATE,StandardOpenOption.WRITE)){channel.position(SourceFiles.MAX_BYTES);channel.write(java.nio.ByteBuffer.wrap(new byte[]{1}));}require(SourceFiles.read(huge).has("error"),"oversize source refused");
         files.closed("a");refuse(()->files.dispatch("a","file.history.list",object("path",file.toString())));

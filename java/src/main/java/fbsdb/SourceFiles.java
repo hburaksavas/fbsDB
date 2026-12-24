@@ -81,7 +81,8 @@ final class SourceFiles {
             for(var value:data.getAsJsonArray("files")) {
                 var watch=value.getAsJsonObject();Path path=Path.of(text(watch,"path","")).toAbsolutePath().normalize();
                 if(!active.containsValue(path))continue;
-                var snapshot=read(path);count++;size+=text(snapshot,"content","").length()*2L;
+                // Saving opens the file without sharing, so a read at the same moment would make the save fail.
+                JsonObject snapshot;synchronized(GATES.computeIfAbsent(path,p->new Object())){snapshot=read(path);}count++;size+=text(snapshot,"content","").length()*2L;
                 if(!text(snapshot,"version","").equals(text(watch,"version",""))||snapshot.has("error")||watch.has("hasError")&&watch.get("hasError").getAsBoolean())changes.add(object("path",path.toString(),"expectedVersion",watch.get("version"),"snapshot",snapshot));
                 if(count>=100||size>32*1024*1024)break;
             }
@@ -108,7 +109,7 @@ final class SourceFiles {
         Set<OpenOption> options=new HashSet<>(List.of(StandardOpenOption.READ,StandardOpenOption.WRITE));
         if(expected==null)options.add(StandardOpenOption.CREATE);
         if(System.getProperty("os.name").startsWith("Windows"))options.addAll(List.of(com.sun.nio.file.ExtendedOpenOption.NOSHARE_READ,com.sun.nio.file.ExtendedOpenOption.NOSHARE_WRITE,com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE));
-        try(var file=FileChannel.open(path,options)) {
+        try(var file=openExclusively(path,options)) {
             if(file.size()>MAX_BYTES)throw new IOException("SQL file exceeds the 8 MB editor limit.");
             byte[] previous=new byte[(int)file.size()];ByteBuffer old=ByteBuffer.wrap(previous);while(old.hasRemaining()&&file.read(old)!=-1){}
             if(expected!=null&&!version(previous).equals(expected))return object("path",path.toString(),"version",version(previous),"content",decode(previous),"conflict",true,"missing",false);
@@ -116,6 +117,16 @@ final class SourceFiles {
             if(expected!=null&&!Arrays.equals(previous,bytes))try{capture(path,previous);}catch(IOException ignored){/* A history failure must not report a completed disk write as failed. */}
             return object("path",path.toString(),"version",version(bytes),"content",content);
         }catch(NoSuchFileException e){return object("path",path.toString(),"version","missing","content",null,"missing",true,"conflict",true);}
+    }
+    /** Another program, such as a virus scanner, may be reading the file for a moment. Nothing has been written while this waits. */
+    private static FileChannel openExclusively(Path path,Set<OpenOption> options)throws IOException {
+        long end=System.nanoTime()+2_000_000_000L;
+        while(true)try{return FileChannel.open(path,options);}
+        catch(FileSystemException e) {
+            // Windows reports a sharing violation as a plain FileSystemException; the subclasses are lasting failures.
+            if(e.getClass()!=FileSystemException.class||System.nanoTime()>end)throw e;
+            try{Thread.sleep(50);}catch(InterruptedException stopped){Thread.currentThread().interrupt();throw e;}
+        }
     }
     private void capture(Path path,byte[] bytes)throws IOException {
         if(bytes.length==0||bytes.length>2*1024*1024)return;
