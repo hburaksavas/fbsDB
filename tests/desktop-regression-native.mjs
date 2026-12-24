@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { connectNativePage } from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 import { desktopRegressionFixture } from './desktopRegressionFixture.mjs';
 
 const [endpoint, runDirectory] = process.argv.slice(2);
@@ -62,8 +62,8 @@ try {
   new Function(fixture); // Fail early if the document-start fixture is invalid.
   // A debugger target can advertise the requested URL before the first native
   // navigation has committed. Reloading at that point can leave about:blank.
-  await cdp.until(`location.hostname === 'fbsdb.local' && document.getElementById('root') && document.readyState !== 'loading'`, 'Initial native navigation', 45000);
-  installed = await cdp.call('Page.addScriptToEvaluateOnNewDocument', { source: fixture });
+  await cdp.until(`location.hostname==='127.0.0.1' && document.getElementById('root') && document.readyState !== 'loading'`, 'Initial native navigation', 45000);
+  installed = await cdp.call('Page.addScriptToEvaluateOnNewDocument', {source:onHostReady(fixture)});
   await cdp.call('Page.reload', { ignoreCache: true });
   await check('startup: real Monaco mount and native initialization', async () => {
     await cdp.until(`window.__desktopRegression?.ready && ${editor} && ['workspace.state', 'connection.profiles'].every(type => window.__desktopRegression.replies.some(reply => reply.type === type))`, 'Desktop startup', 60000);

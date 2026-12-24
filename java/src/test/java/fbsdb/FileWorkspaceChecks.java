@@ -9,6 +9,28 @@ import static fbsdb.Contract.*;
 
 public final class FileWorkspaceChecks {
     private static void require(boolean value,String message){if(!value)throw new AssertionError(message);}
+    private static void projectRules()throws Exception {
+        var rules=Workspace.defaultRules();
+        rules.getAsJsonArray("associations").add(object("extension",".SPEC","type","PACKAGE"));
+        rules.add("packagePairs",new Gson().toJsonTree(List.of(object("specification","spec\\{name}.spec","body","{directory}/{name}.pkb"))));
+        rules.getAsJsonArray("testPatterns").add("TESTS/test_{name}.sql");
+        rules.getAsJsonObject("project").add("variables",new Gson().toJsonTree(List.of(object("name","customer_id","type","NUMBER","required",true,"description",""))));
+        var valid=ProjectRules.validate(rules);
+        require(valid.getAsJsonArray("associations").get(6).getAsJsonObject().get("extension").getAsString().equals(".spec")
+            &&valid.getAsJsonArray("packagePairs").get(0).getAsJsonObject().get("specification").getAsString().equals("spec/{name}.spec")
+            &&valid.getAsJsonArray("testPatterns").size()==2
+            &&valid.getAsJsonObject("project").getAsJsonArray("variables").get(0).getAsJsonObject().get("name").getAsString().equals("CUSTOMER_ID"),"project rules are normalized");
+        for(String pattern:List.of("../{name}.sql","/abs/{name}.sql","C:/x/{name}.sql",".git/{name}.sql","bin/{name}.sql","tests/{name}.txt","tests/plain.sql","tests/{directory}/{name}.sql")){
+            var bad=valid.deepCopy();bad.getAsJsonArray("testPatterns").add(pattern);refuse(()->ProjectRules.validate(bad));
+        }
+        for(String area:List.of("../out","node_modules","a//b","")){
+            var bad=valid.deepCopy();bad.getAsJsonObject("project").getAsJsonObject("areas").addProperty("tests",area);refuse(()->ProjectRules.validate(bad));
+        }
+        var orphan=valid.deepCopy();orphan.getAsJsonObject("project").addProperty("defaultConnectionId","missing");refuse(()->ProjectRules.validate(orphan));
+        var page=valid.deepCopy();page.getAsJsonObject("project").getAsJsonObject("run").addProperty("pageSize",7);refuse(()->ProjectRules.validate(page));
+        var noSql=valid.deepCopy();noSql.getAsJsonArray("associations").remove(0);refuse(()->ProjectRules.validate(noSql));
+        var words=valid.deepCopy();words.getAsJsonObject("project").add("dictionary",new Gson().toJsonTree(object("style","snake","terms",List.of(object("name","customer","abbreviation","cust","aliases","CUST")))));refuse(()->ProjectRules.validate(words));
+    }
     private static void refuse(Checked check)throws Exception{try{check.run();throw new AssertionError("Expected refusal");}catch(java.io.IOException expected){}}
     interface Checked{void run()throws Exception;}
     private static void git(Path root,String... args)throws Exception {
@@ -56,6 +78,7 @@ public final class FileWorkspaceChecks {
         var snapshot=ruleSnapshot.getAsJsonObject("snapshot");var next=snapshot.getAsJsonObject("rules").deepCopy();next.getAsJsonArray("associations").add(object("extension",".ddl","type","SQL"));
         var changed=workspace.dispatch("workspace.projectRules.save",object("root",root.toString(),"rules",next,"revision",snapshot.get("revision")));changed.addProperty("requestId","save-rules");Contract.reply(changed);
         refuse(()->workspace.dispatch("workspace.projectRules.save",object("root",root.toString(),"rules",next,"revision",snapshot.get("revision"))));
+        projectRules();
         require(workspace.connection(file).equals("profile-test"),"project rules save preserves file associations");
         var binds=workspace.dispatch("workspace.binds.save",object("path",file.toString(),"definitions",List.of(object("name","N","type","NUMBER","value","not-stored","defaultValue","7"),object("name","PASSWORD","type","VARCHAR2","defaultValue","not-stored"))));Contract.reply(binds);
         require(binds.getAsJsonArray("definitions").get(1).getAsJsonObject().get("defaultValue").isJsonNull(),"sensitive bind default removed");

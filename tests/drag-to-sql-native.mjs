@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {connectNativePage} from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 import {nativeUxFixture} from './nativeUxFixture.mjs';
 
 const [endpoint,root]=process.argv.slice(2),cdp=await connectNativePage(endpoint),editor=`window.monaco?.editor.getEditors().find(e=>document.contains(e.getDomNode()))`;
 let installed,failure;
 try{
-  await cdp.until(`location.hostname==='fbsdb.local'&&document.readyState!=='loading'`,'Initial native navigation',45000);
-  installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:nativeUxFixture});
+  await cdp.until(`location.hostname==='127.0.0.1'&&document.readyState!=='loading'`,'Initial native navigation',45000);
+  installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(nativeUxFixture)});
   await cdp.call('Page.reload');await cdp.until(`window.__uxFixture&&${editor}`,'Monaco startup',60000);
   await cdp.evaluate(`(()=>{const tabId=document.querySelector('.file-tab.active').dataset.editorTab;__uxFixture.emit({type:'schema.loaded',tabId,schema:'APP',objects:[{owner:'APP',name:'ORDERS',type:'TABLE',columns:[{name:'ID'},{name:'CUSTOMER_ID'}],foreignKeys:[{owner:'APP',table:'ORDERS',name:'FK_CUST',column:'CUSTOMER_ID',targetOwner:'APP',targetTable:'CUSTOMERS',targetColumn:'ID',position:1}]},{owner:'APP',name:'CUSTOMERS',type:'TABLE',columns:[{name:'ID'},{name:'NAME'}]}]})})()`);
   const search=async value=>{await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Search Oracle objects"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await cdp.until(`document.querySelector('.oracle-object-row')`,'Oracle object row')};

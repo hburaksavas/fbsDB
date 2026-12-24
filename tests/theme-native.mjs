@@ -1,12 +1,12 @@
 // Real native WebView2: production CSS, isolated React surfaces, computed colors,
-// and actual WinUI title/caption brushes. No screenshots or Oracle operations.
+// and the theme the Java window applied. No screenshots or Oracle operations.
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {writeFileSync} from 'node:fs';
 import {productionStyles} from './productionStyles.mjs';
 import palettes from '../src/themePalettes.json' with {type:'json'};
 const endpoint=process.argv[2]||'http://127.0.0.1:9339';
-let target;for(let i=0;i<100;i++){try{target=(await(await fetch(endpoint+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith('https://fbsdb.local/'));if(target)break}catch{}await new Promise(r=>setTimeout(r,100))}
+let target;for(let i=0;i<100;i++){try{target=(await(await fetch(endpoint+'/json/list')).json()).find(t=>t.type==='page'&&t.url.startsWith('http://127.0.0.1:'));if(target)break}catch{}await new Promise(r=>setTimeout(r,100))}
 assert.ok(target,'Native fbsDB WebView2 required');
 const socket=new WebSocket(target.webSocketDebuggerUrl);await new Promise(r=>socket.addEventListener('open',r,{once:true}));
 let seq=0;const pending=new Map();socket.addEventListener('message',e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}});
@@ -22,7 +22,7 @@ async function forceControls(){
  await Promise.all(nodeIds.map(nodeId=>call('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:['hover','focus-visible']})));
 }
 async function wait(code){for(let i=0;i<100;i++){if(await inner(`Boolean(${code})`))return;await new Promise(r=>setTimeout(r,25))}throw Error('Timed out '+code)}
-const stub=`const listeners=new Set();let id=0;export const isNativeHost=true;export const setNativeTabId=()=>{};export const subscribeNativeMessages=f=>{listeners.add(f);return()=>listeners.delete(f)};export const notifyUiReady=()=>{};export function sendNativeCommand(command,payload={}){const requestId='fixture-'+(++id);return requestId}`;
+const stub=`const listeners=new Set();let id=0;export const isNativeHost=true;export const setNativeTabId=()=>{};export const getNativeTabId=()=>'tab-1';export const subscribeNativeMessages=f=>{listeners.add(f);return()=>listeners.delete(f)};export const notifyUiReady=()=>{};export function sendNativeCommand(command,payload={}){const requestId='fixture-'+(++id);return requestId}`;
 const bundle=await build({entryPoints:['tests/themeGallery.jsx'],bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',minify:true,define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-native',setup(b){b.onResolve({filter:/nativeBridge$/},()=>({path:'bridge',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:stub,loader:'js'}))}}]});
 const html=`<!doctype html><style>${productionStyles()}\nhtml,body,#root{width:100%;height:100%;margin:0;min-width:0!important}.theme-fixture{position:relative}.theme-fixture>.result-hover-popover{position:relative;inset:auto}.theme-fixture>.oracle-object-inspector{height:800px}.theme-fixture .editor-toolbar-overflow{display:block!important}</style><div id="root"></div><script>${bundle.outputFiles[0].text.replaceAll('</script','<\\/script')}</script>`;
 
@@ -34,7 +34,7 @@ const pages=['appearance','profile','tns','bind','diagnostics','drafts','script'
 const report=[];
 try{
  await call('DOM.enable');await call('CSS.enable');
- await evaluate(`(()=>{document.getElementById('theme-qa')?.remove();const f=document.createElement('iframe');f.id='theme-qa';f.style.cssText='position:fixed;left:-10000px;top:0;width:1280px;height:1000px;border:0';f.srcdoc=${JSON.stringify(html)};document.body.appendChild(f)})()`);
+ await evaluate(`(()=>{document.getElementById('theme-qa')?.remove();const f=document.createElement('iframe');f.id='theme-qa';f.style.cssText='position:fixed;left:-10000px;top:0;width:1280px;height:1000px;border:0';document.body.appendChild(f);f.contentDocument.open();f.contentDocument.write(${JSON.stringify(html)});f.contentDocument.close()})()`);
  await wait('window.themeGallery');
  for(const theme of Object.keys(palettes)){
   await inner(`window.themeGallery.setTheme(${JSON.stringify(theme)})`);await settle();
@@ -60,9 +60,9 @@ try{
   assert.equal(await inner(`document.querySelector('.app-tooltip').dataset.theme`),theme);
   report.push({theme,page:'open tooltip theme change',...await inner(audit)});
   // Test native chrome using the same command sent by App's theme effect.
-  const reply=await evaluate(`new Promise((resolve,reject)=>{const id='theme-audit-${theme}';const listener=e=>{let m=e.data;if(typeof m==='string')m=JSON.parse(m);if(m.type==='ui.theme'&&m.requestId===id){chrome.webview.removeEventListener('message',listener);resolve(m)}};chrome.webview.addEventListener('message',listener);chrome.webview.postMessage(JSON.stringify({type:'command',id,tabId:document.querySelector('.file-tab.active')?.dataset.editorTab||'tab-1',command:'ui.setTheme',payload:{theme:${JSON.stringify(theme)}}}));setTimeout(()=>reject(Error('Native theme reply timeout')),5000)})`);
+  const reply=await evaluate(`new Promise((resolve,reject)=>{const id='theme-audit-${theme}';const listener=e=>{let m=e.data;if(typeof m==='string')m=JSON.parse(m);if(m.type==='ui.theme'&&m.requestId===id){fbsdbJavaHost.removeEventListener('message',listener);resolve(m)}};fbsdbJavaHost.addEventListener('message',listener);fbsdbJavaHost.postMessage(JSON.stringify({type:'command',id,tabId:document.querySelector('.file-tab.active')?.dataset.editorTab||'tab-1',command:'ui.setTheme',payload:{theme:${JSON.stringify(theme)}}}));setTimeout(()=>reject(Error('Native theme reply timeout')),5000)})`);
   assert.equal(reply.theme,theme);assert.ok(!reply.error,reply.error);
-  const t=palettes[theme].tokens;assert.deepEqual(reply.chrome,{requestedTheme:theme==='light'?'Light':'Dark',background:t['--bg'],titleBar:t['--chrome'],foreground:t['--foreground'],captionBackground:t['--chrome'],captionForeground:t['--foreground']});
+  const t=palettes[theme].tokens;assert.equal(reply.background,t['--bg']);
   report.push({theme,native:reply});
   console.log('AUDIT',theme,pages.length,'surfaces',report.filter(r=>r.theme===theme).reduce((n,r)=>n+(r.samples||0),0),'text/icon samples');
  }

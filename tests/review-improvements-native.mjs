@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {connectNativePage} from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 import {nativeUxFixture} from './nativeUxFixture.mjs';
 import {defaultProjectRules} from '../src/projectRules.js';
 const [endpoint,root]=process.argv.slice(2),cdp=await connectNativePage(endpoint),checks=[];
@@ -15,14 +15,16 @@ try {
  const source=nativeUxFixture+`;(()=>{
  localStorage.setItem('fbsdb.settings.v2',JSON.stringify({version:2,migrations:{legacyPreferences:1,dockLayout:2},workspaces:{},user:{'privacy.historyLimit':10,'privacy.historyDays':1,'privacy.excludedProfiles':'UX_PROD'}}));
  localStorage.setItem('fbsdb.queryHistory',JSON.stringify([{id:'current',sql:'SELECT current_row FROM dual',profile:'UX_DEV',status:'Succeeded',startedAt:Date.now(),detail:'Current'},{id:'old',sql:'SELECT expired_row FROM dual',profile:'UX_DEV',status:'Succeeded',startedAt:1,detail:'Old'},{id:'excluded',sql:'SELECT private_row FROM dual',profile:'UX_PROD',status:'Succeeded',startedAt:Date.now(),detail:'Excluded'}]));
- const post=chrome.webview.postMessage.bind(chrome.webview);
- chrome.webview.postMessage=value=>{post(value);const m=JSON.parse(value);
+ const post=fbsdbJavaHost.postMessage.bind(fbsdbJavaHost);
+ fbsdbJavaHost.postMessage=value=>{post(value);const m=JSON.parse(value);
  if(m.command==='completion.definition'&&m.payload.objectType==='PLSQL FRAME')setTimeout(()=>window.__uxFixture.emit({type:'completion.reply',requestId:m.id,tabId:m.tabId,epoch:m.payload.epoch,result:{owner:'APP',name:'BROKEN_PKG',type:'PACKAGE BODY',text:'PACKAGE BODY broken_pkg AS\\nPROCEDURE run IS BEGIN\\nraise_application_error(-20001,"fixture");\\nEND;\\nEND;'}}),10);
  if(m.command==='completion.metadata'&&m.payload.name==='INVOICES')setTimeout(()=>window.__uxFixture.emit({type:'completion.reply',requestId:m.id,tabId:m.tabId,epoch:m.payload.epoch,result:{owner:'APP',name:'INVOICES',type:'TABLE',columns:[{name:'ID',type:'NUMBER(20,0)'},{name:'NAME',type:'VARCHAR2(30)'}]}}),10);
  };
  window.__reviewErrors=[];window.__errorLog=[];window.addEventListener('error',e=>{window.__reviewErrors.push(e.message);window.__errorLog.push({message:e.message,file:e.filename,line:e.lineno,stack:e.error?.stack?.slice(0,200),during:window.__currentCheck})});window.addEventListener('unhandledrejection',e=>window.__reviewErrors.push(String(e.reason)));
  })();`;
- installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source});await cdp.call('Page.reload');
+ // A fixed viewport keeps drags away from the grid's auto-scroll edge whatever the screen size.
+ await cdp.call('Emulation.setDeviceMetricsOverride',{width:1600,height:1100,deviceScaleFactor:1,mobile:false});
+ installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(source)});await cdp.call('Page.reload');
  await cdp.until(`window.__uxFixture && ${editor} && document.querySelector('.app-status')?.textContent.includes('UX fixture')`,'Fixture ready',60000);
  await check('empty result area: the idle state says what to do next and offers the matching action',async()=>{
   await cdp.until(`document.querySelector('.result-idle')`, 'Idle result area');
@@ -1692,6 +1694,12 @@ try {
   assert.equal(await cdp.evaluate(`${button('Delete row')}.disabled`), true); assert.match(await cdp.evaluate(`${button('Delete row')}.dataset.appTooltip`), /no DELETE privilege/);
   assert.match(await cdp.evaluate(`[...document.querySelectorAll('[data-edit-lock="locked"]')].map(h=>h.dataset.appTooltip||h.title).join(' ')`), /Locked: You have no UPDATE privilege on this column/, 'The locked column says why');
   assert.equal(await cdp.evaluate(`[...document.querySelectorAll('[data-edit-lock="locked"]')].some(h=>h.textContent.includes('CODE'))`), false, 'The granted column stays editable');
+ });
+ await check('navigation: a frame may show data the page made, as the PDF preview does; leaving the app stays blocked',async()=>{
+  await cdp.evaluate(`(()=>{const f=document.createElement('iframe');f.id='qa-preview';f.src=URL.createObjectURL(new Blob(['preview content'],{type:'text/plain'}));document.body.appendChild(f)})()`);
+  await cdp.until(`document.getElementById('qa-preview').contentDocument?.body?.textContent==='preview content'`,'Preview frame',10000);
+  await cdp.evaluate(`document.getElementById('qa-preview').remove();window.__stayed=true;location.href='http://127.0.0.1:9/'`);await new Promise(resolve=>setTimeout(resolve,500));
+  assert.equal(await cdp.evaluate('window.__stayed'),true,'The page left the app.');
  });
  const errorLog=await cdp.evaluate('window.__errorLog');
  assert.deepEqual(errorLog,[],JSON.stringify(errorLog));

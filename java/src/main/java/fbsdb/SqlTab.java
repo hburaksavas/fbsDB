@@ -169,7 +169,7 @@ final class SqlTab {
             checkScriptCancellation();stage(data,progress,"Executing statement");
             boolean dml=Set.of("INSERT","UPDATE","DELETE","MERGE").contains(verb);if(dml)pending=true;
             if (!stmt.execute()) {
-                pending = true;if(autoCommit&&dml){connection.commit();pending=false;}
+                pending = true;if(autoCommit&&dml)commitStatement(data,progress);
                 return object("type","sql.result","rowsAffected",stmt.getUpdateCount(),"columns",List.of(),"rows",List.of(),
                         "returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",pending,"autoCommit",autoCommit);
             }
@@ -197,7 +197,11 @@ final class SqlTab {
             throw e;
         } finally {
             active = null;
-            if (!cursorOwnsStatement){if(cursorId!=null)lobs.release(cursorId);stmt.close();}
+            if (!cursorOwnsStatement) {
+                if(cursorId!=null)lobs.release(cursorId);
+                // On a lost connection closing fails too, and must not replace the failure that matters.
+                try {stmt.close();}catch(SQLException e){if(!connectionLost(e))throw e;}
+            }
         }
     }
 
@@ -308,6 +312,12 @@ final class SqlTab {
 
     void requireClean() throws SQLException {
         if (pending) throw new SQLException("Commit or roll back this tab first.");
+    }
+
+    void commitStatement(JsonObject data,java.util.function.Consumer<JsonObject> progress) throws SQLException {
+        stage(data,progress,"Committing statement");
+        try {connection.commit();pending=false;}
+        catch(SQLException e){if(connectionLost(e))throw new CommitOutcomeUnknownException(e);throw e;}
     }
 
     boolean connectionLost(SQLException failure) {

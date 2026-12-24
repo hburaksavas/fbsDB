@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 
+// A fixture replaces parts of the Java host's page object. That object is created by a script of the page itself, so the
+// fixture runs at the moment it is assigned, before the workbench reads it.
+export const onHostReady = source => `(()=>{let host;Object.defineProperty(window,'fbsdbJavaHost',{configurable:true,get:()=>host,set(value){host=value;${source}}})})()`;
+
 // match picks one window's page when several application windows are open.
-export async function connectNativePage(endpoint, timeoutMs = 45000, match = () => true, urlPrefix = 'https://fbsdb.local/') {
+export async function connectNativePage(endpoint, timeoutMs = 45000, match = () => true, urlPrefix = 'http://127.0.0.1:') {
   const deadline = Date.now() + timeoutMs;
   let target;
   while (Date.now() < deadline) {
@@ -77,5 +81,7 @@ export async function connectNativePage(endpoint, timeoutMs = 45000, match = () 
     close() { socket.close(); },
   };
   await api.call('Page.enable'); await api.call('Runtime.enable');
+  // The target can be listed under its address while about:blank is still shown; a reload then would stay there.
+  await api.until(`location.href !== 'about:blank' && document.readyState !== 'loading'`, 'Initial navigation', 45000);
   return api;
 }

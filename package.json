@@ -14,7 +14,7 @@
     "typecheck:bridge": "tsc -p tsconfig.bridge.json",
     "test": "node scripts/test/test-unit.mjs",
     "test:load": "node scripts/test/test-load.mjs",
-    "test:desktop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-desktop.ps1",
+    "test:desktop": "node scripts/test/test-desktop.mjs",
     "clean:test-output": "node scripts/test/clean-test-output.mjs",
     "typecheck:domain": "tsc -p tsconfig.domain.json",
     "check:names": "node scripts/check/check-names.mjs",

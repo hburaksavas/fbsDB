@@ -5,11 +5,11 @@ import { desktopRegressionFixture } from './desktopRegressionFixture.mjs';
 
 function fixture(workspace = false) {
   const forwarded = [], listeners = new Set(), window = { addEventListener() {} };
-  const chrome = { webview: { postMessage: value => forwarded.push(JSON.parse(value)),
-    addEventListener: (_, listener) => listeners.add(listener), removeEventListener: (_, listener) => listeners.delete(listener) } };
-  vm.runInNewContext(desktopRegressionFixture('D:\\qa\\files',workspace), { window, chrome });
-  const send = (command, payload) => chrome.webview.postMessage(JSON.stringify({ type: 'command', id: 'r', tabId: 'a', command, payload }));
-  return { state: window.__desktopRegression, send, forwarded, listeners, chrome };
+  const fbsdbJavaHost = { postMessage: value => forwarded.push(JSON.parse(value)),
+    addEventListener: (_, listener) => listeners.add(listener), removeEventListener: (_, listener) => listeners.delete(listener) };
+  vm.runInNewContext(desktopRegressionFixture('D:\\qa\\files',workspace), { window, fbsdbJavaHost });
+  const send = (command, payload) => fbsdbJavaHost.postMessage(JSON.stringify({ type: 'command', id: 'r', tabId: 'a', command, payload }));
+  return { state: window.__desktopRegression, send, forwarded, listeners, fbsdbJavaHost };
 }
 
 test('desktop fixture forwards actual native saves only to queued isolated paths', () => {
@@ -29,13 +29,13 @@ test('desktop fixture blocks Oracle commands and delays genuine replies without 
   const f = fixture(), received = [], listener = event => received.push(event.data);
   f.send('sql.execute', { sql: 'SELECT 1' }); f.send('connection.connect', { profileId: 'DEV' });
   assert.equal(f.forwarded.length, 0); assert.equal(f.state.blocked.length, 2);
-  f.chrome.webview.addEventListener('message', listener);
+  f.fbsdbJavaHost.addEventListener('message', listener);
   f.state.holdSaves = true;
   const reply = { type: 'file.saved', requestId: 'r', path: 'D:\\qa\\files\\a.sql', diskVersion: 'v2' };
   for (const callback of f.listeners) callback({ data: reply });
   assert.equal(received.length, 0);
   f.state.releaseSaves(); assert.equal(received[0], reply);
-  f.chrome.webview.removeEventListener('message', listener);
+  f.fbsdbJavaHost.removeEventListener('message', listener);
   assert.equal(f.state.pendingReplies.length, 0);
 });
 

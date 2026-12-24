@@ -17,6 +17,7 @@ dependencies {
     runtimeOnly "com.oracle.database.nls:orai18n:${oracleVersion}"
 }
 
+def appVersion = new groovy.json.JsonSlurper().parse(file('package.json')).version
 def npm = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
 tasks.register('installFrontend', Exec) {
     commandLine npm, 'ci'
@@ -42,7 +43,7 @@ tasks.named('jar') {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     archiveFileName = 'fbsdb.jar'
-    manifest { attributes 'Main-Class': 'fbsdb.Main', 'Multi-Release': 'true' }
+    manifest { attributes 'Main-Class': 'fbsdb.Main', 'Multi-Release': 'true', 'Implementation-Version': appVersion }
     from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
         exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', '**/module-info.class'
     }

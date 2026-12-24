@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
-import {connectNativePage} from './nativeCdp.mjs';
+import {connectNativePage,onHostReady} from './nativeCdp.mjs';
 import {nativeUxFixture} from './nativeUxFixture.mjs';
 const [endpoint,directory]=process.argv.slice(2),cdp=await connectNativePage(endpoint),quote=JSON.stringify;
 const editor=`window.monaco?.editor.getEditors().find(editor=>document.contains(editor.getDomNode()))`;
 let installed,failure;
 try {
- const fixture=nativeUxFixture+`;(()=>{const post=chrome.webview.postMessage.bind(chrome.webview);chrome.webview.postMessage=value=>{post(value);const m=JSON.parse(value);if(m.command==='source.review')setTimeout(()=>__uxFixture.emit({type:'source.review',tabId:m.tabId,requestId:m.id,review:{reviewId:'token-'+m.id,sql:m.payload.sql,reviewedAt:new Date().toISOString(),snapshot:{owner:'APP',name:'QA_ROUTINE',type:'PROCEDURE',exists:true,source:'PROCEDURE qa_routine AS BEGIN server_call; END;',version:m.id,context:'DEV/ORA$BASE',profileId:'UX_DEV'}}}),10)}})();`;
- installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:fixture});await cdp.call('Page.reload');
+ const fixture=nativeUxFixture+`;(()=>{const post=fbsdbJavaHost.postMessage.bind(fbsdbJavaHost);fbsdbJavaHost.postMessage=value=>{post(value);const m=JSON.parse(value);if(m.command==='source.review')setTimeout(()=>__uxFixture.emit({type:'source.review',tabId:m.tabId,requestId:m.id,review:{reviewId:'token-'+m.id,sql:m.payload.sql,reviewedAt:new Date().toISOString(),snapshot:{owner:'APP',name:'QA_ROUTINE',type:'PROCEDURE',exists:true,source:'PROCEDURE qa_routine AS BEGIN server_call; END;',version:m.id,context:'DEV/ORA$BASE',profileId:'UX_DEV'}}}),10)}})();`;
+ installed=await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(fixture)});await cdp.call('Page.reload');
  await cdp.until(`window.__uxFixture&&${editor}&&document.querySelector('.app-status')?.textContent.includes('UX fixture')`,'Fixture start',60000);
  await cdp.evaluate(`__uxFixture.emit({type:'connection.connected',tabId:'tab-1',profile:{id:'UX_DEV',name:'UX Development',env:'DEV'},serverVersion:'23'})`);
  const source='CREATE OR REPLACE PROCEDURE one AS BEGIN NULL; END;\n/\nCREATE OR REPLACE PROCEDURE two AS BEGIN NULL; END;\n/';

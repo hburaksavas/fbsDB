@@ -73,7 +73,7 @@ Connections and workspaces are stored in `%LOCALAPPDATA%\fbsDB\java\settings.jso
 
 ### Error log
 
-Unexpected errors of the app and its interface are written to `%LOCALAPPDATA%\fbsDB\logs`, one file per day; **Open log folder** in the command palette shows it. The log stays on the computer and never contains executed SQL, bind values or credentials. Attach the day's file when reporting a problem.
+Unexpected errors of the app and its interface are written to `%LOCALAPPDATA%\fbsDB\java\logs`, one file per day; **Open log folder** in the command palette shows it. The log stays on the computer and never contains executed SQL, bind values or credentials. Attach the day's file when reporting a problem.
 
 ## Tech stack
 
@@ -116,11 +116,13 @@ java -jar build/libs/fbsdb.jar
 | `.\gradlew.bat build` | Build plus host, settings, workspace, export and script checks without Oracle |
 | `npm test` | JavaScript unit tests |
 | `npm run test:ui` | Result grid layout in Edge |
+| `npm run test:desktop` | The packaged window with simulated Oracle replies; add suite names to run only those, such as `npm run test:desktop -- review rules` |
 | `npm run test:load` | Load scenarios without a database; see [load testing](docs/load-testing.md) |
 | `.\scripts\test\test-java-oracle.ps1` | Live Oracle services |
 | `.\scripts\test\test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle |
+| `.\scripts\test\test-java-oracle.ps1 -Flow` | Editing, debugging, transactions and lost connections through the interface against live Oracle |
 
-The Oracle scripts use local SQL*Plus SYSDBA access to create a temporary schema in `FREEPDB1` and drop it afterwards. Reports go to `.artifacts/`.
+The desktop tests open real windows for a few minutes; leave them alone while they run. The Oracle scripts use local SQL*Plus SYSDBA access to create a temporary schema in `FREEPDB1` and drop it afterwards. Reports go to `.artifacts/`.
 
 ## Repository map
 

@@ -52,7 +52,7 @@ final class ScriptExecution {
                         if(type.equals("sql.result"))result.addProperty("sqlVersion",SourceFiles.version(sql.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                         if(!success)error=type.equals("sql.compilation")?"Oracle compilation errors or unavailable diagnostics were reported.":"Statement cancelled or timed out.";
                         publish.accept(result);
-                    }catch(SQLException e){error=e.getMessage();var failure=object("type","host.error","message",error,"transactionPending",tab.pending);if(tab.connectionLost(e)){tab.discardConnection();cancelled=true;failure.addProperty("connected",false);failure.addProperty("transactionPending",false);failure.addProperty("message","Connection lost; statement and transaction outcomes could not be confirmed. No statement was retried. "+error);}publish.accept(failure);}
+                    }catch(SQLException e){error=e.getMessage();var failure=object("type","host.error","message",error,"transactionPending",tab.pending);if(tab.connectionLost(e)){tab.discardConnection();cancelled=true;failure.addProperty("connected",false);failure.addProperty("transactionPending",e instanceof CommitOutcomeUnknownException?null:Boolean.FALSE);failure.addProperty("message","Connection lost; statement and transaction outcomes could not be confirmed. No statement was retried. "+error);}publish.accept(failure);}
                 }
                 completed++;if(!success)failed++;
                 var step=object("type","script.step","index",index,"sql",sql,"offset",offset,"status",cancelled?"Cancelled":success?"Succeeded":"Failed","elapsedMs",(System.nanoTime()-start)/1000000,"transactionPending",tab.pending,"error",error);

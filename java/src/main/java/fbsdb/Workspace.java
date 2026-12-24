@@ -309,9 +309,7 @@ final class Workspace {
                     cachedRules=null;var current=rules();String revision=SourceFiles.version(current.toString().getBytes(StandardCharsets.UTF_8));
                     if(command.endsWith(".save")) {
                         if(!revision.equals(text(data,"revision","")))throw new IOException("Project rules changed on disk. Reopen the dialog before saving.");
-                        var next=data.getAsJsonObject("rules");Contract.validateModel(next,"ProjectRules");
-                        if(next.get("version").getAsInt()!=1)throw new IOException("Unsupported project rules version.");
-                        for(var association:next.getAsJsonArray("associations"))if(!text(association.getAsJsonObject(),"extension","").matches("\\.[A-Za-z0-9_]{1,16}"))throw new IOException("Invalid source extension.");
+                        var next=ProjectRules.validate(data.getAsJsonObject("rules"));
                         var config=config();config.add("projectRules",next.deepCopy());ConnectionStore.atomicWrite(settingsPath(),config.toString().getBytes(StandardCharsets.UTF_8));cachedRules=next.deepCopy();current=cachedRules;revision=SourceFiles.version(current.toString().getBytes(StandardCharsets.UTF_8));
                     }
                     return object("type","workspace.projectRules","root",root.toString(),"snapshot",object("rules",current,"revision",revision));

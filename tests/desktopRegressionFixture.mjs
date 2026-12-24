@@ -12,16 +12,16 @@ export function desktopRegressionFixture(root, workspace = false) {
     // Monaco leaves some cancelled delays unhandled, such as WordHighlighter when a
     // peek editor closes. Its own error handler does not count cancellation as an error.
     window.addEventListener('unhandledrejection', event => { if (event.reason?.name !== 'Canceled') state.errors.push(String(event.reason?.stack || event.reason)); });
-    const nativePost = chrome.webview.postMessage.bind(chrome.webview);
-    const nativeAdd = chrome.webview.addEventListener.bind(chrome.webview);
-    const nativeRemove = chrome.webview.removeEventListener.bind(chrome.webview);
+    const nativePost = fbsdbJavaHost.postMessage.bind(fbsdbJavaHost);
+    const nativeAdd = fbsdbJavaHost.addEventListener.bind(fbsdbJavaHost);
+    const nativeRemove = fbsdbJavaHost.removeEventListener.bind(fbsdbJavaHost);
     const wrappers = new Map();
     nativeAdd('message', event => {
       const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       state.replies.push({ type: message.type, requestId: message.requestId, tabId: message.tabId, path: message.path });
       if (state.replies.length > 512) state.replies.shift();
     });
-    chrome.webview.addEventListener = (name, listener) => {
+    fbsdbJavaHost.addEventListener = (name, listener) => {
       if (name !== 'message') return nativeAdd(name, listener);
       const wrapped = event => {
         const message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
@@ -30,10 +30,10 @@ export function desktopRegressionFixture(root, workspace = false) {
       };
       wrappers.set(listener, wrapped); nativeAdd(name, wrapped);
     };
-    chrome.webview.removeEventListener = (name, listener) => { nativeRemove(name, wrappers.get(listener) || listener); wrappers.delete(listener); };
+    fbsdbJavaHost.removeEventListener = (name, listener) => { nativeRemove(name, wrappers.get(listener) || listener); wrappers.delete(listener); };
     state.releaseSaves = () => { state.holdSaves = false; const callbacks = state.pendingReplies.splice(0); callbacks.forEach(callback => callback()); };
-    state.post = message => chrome.webview.postMessage(JSON.stringify(message));
-    chrome.webview.postMessage = value => {
+    state.post = message => fbsdbJavaHost.postMessage(JSON.stringify(message));
+    fbsdbJavaHost.postMessage = value => {
       const message = typeof value === 'string' ? JSON.parse(value) : value;
       if (message.type === 'ui.ready') { state.ready = true; nativePost(value); return; }
       const allowed = ['ui.logError', 'file.new', 'file.activate', 'file.open', 'file.openPath', 'file.save', 'file.poll', 'tab.close', 'system.locale', 'ui.setTheme', 'ui.setZoom', 'connection.list', 'window.state', 'window.moveTab', 'window.focus', 'window.close', 'window.closeCancelled'];
