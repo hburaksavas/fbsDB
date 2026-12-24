@@ -28,8 +28,7 @@ export default defineConfig({
     include: ["react", "react-dom/client"],
   },
   server: {
-    host: "0.0.0.0",
-    allowedHosts: ["terminal.local"],
+    host: "127.0.0.1",
     watch: {
       // Test and build output, which grows with every desktop run. Watching
       // .artifacts alone keeps the dev server from ever answering.

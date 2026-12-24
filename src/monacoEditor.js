@@ -3,7 +3,12 @@
 // application bundle. Import this lazily: it is too large for the startup chunk.
 import { createElement, useEffect, useRef } from 'react';
 import { DiffEditor as WrappedDiffEditor, loader } from '@monaco-editor/react';
-import * as monaco from 'monaco-editor';
+// The editor core plus the languages the app opens. The package's main entry also
+// brings the TypeScript, CSS and HTML services, about 9 MB of unused workers.
+import * as monaco from 'monaco-editor/esm/vs/editor/edcore.main.js';
+import 'monaco-editor/esm/vs/basic-languages/sql/sql.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/xml/xml.contribution.js';
+import 'monaco-editor/esm/vs/language/json/monaco.contribution.js';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/esm/vs/language/json/json.worker.js?worker';
 

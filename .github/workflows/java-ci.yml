@@ -40,6 +40,9 @@ jobs:
         run: bash ./gradlew build
       - name: Run JavaScript checks
         run: npm test
+      - name: Check the result layout in Edge
+        if: matrix.os == 'windows-2025'
+        run: npm run test:ui
       - name: Upload Windows JAR
         if: matrix.os == 'windows-2025'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
