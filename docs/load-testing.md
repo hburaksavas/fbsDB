@@ -1,6 +1,6 @@
 # Yük testleri
 
-Bu paket Oracle bağlantısı gerektirmeden, uygulamanın kullandığı JavaScript işlevlerini sentetik veriyle tekrar tekrar çalıştırır. Her tekrarda sonuç doğruluğu da kontrol edilir. WinUI/WebView2 çizim süresi, ağ gecikmesi ve Oracle sunucu kapasitesi bu ölçümlerin kapsamı dışındadır.
+Bu paket Oracle bağlantısı gerektirmeden, uygulamanın kullandığı JavaScript işlevlerini sentetik veriyle tekrar tekrar çalıştırır. Her tekrarda sonuç doğruluğu da kontrol edilir. WebView2 çizim süresi, ağ gecikmesi ve Oracle sunucu kapasitesi bu ölçümlerin kapsamı dışındadır.
 
 ## Çalıştırma
 
@@ -35,8 +35,6 @@ npm run test:load -- --profile standard --scenario result-filter-sort --duration
 
 Her sonuç satırı dört kolondur. Basit şema tamamlama dört kolonlu tabloları, geniş şema senaryosu yalnızca başvurulan tablolarda yüklenmiş kolonları temsil eder. İş yükü sabittir; rastgele veri, gerçek kullanıcı dosyası veya kayıtlı bağlantı kullanılmaz. Tekrar sayıları sırasıyla 3, 10 ve 20'dir. Bu senaryolar eşzamanlı Oracle kullanıcıları simüle etmez.
 
-Büyük TNS dosyaları, gerçek katalog nesneleri ve fiziksel milyon satırlık tabloyla yapılan testler: [ölçek testi komutları ve sonuçları](large-scale-load-testing.md).
-
 ## Raporları yorumlama
 
 Senaryolar sırayla ve ayrı Node süreçlerinde çalışır. Her biri veri hazırlığı ve doğrulamalı bir ısınma turundan sonra ölçülür. Ölçülen süre, üretim işleviyle birlikte doğruluk kontrollerini de içerir. JSON raporu şunları kaydeder:
@@ -51,6 +49,8 @@ p95 bütçesi tamamlamada 1.500 ms, diğer senaryolarda 3.000 ms'dir. Bunlar tak
 Karşılaştırmaları aynı makinede, aynı Node sürümüyle ve başka yük çalıştırmadan yapın. Uzun süreli bellek incelemesinde birden fazla süreyi karşılaştırın; tek kısa çalıştırmadan sızıntı kararı vermeyin.
 
 ## Yerel doğrulama — 31 Ekim 2026
+
+Bu bölümdeki masaüstü ve Oracle ölçümleri eski .NET sürümüyle alındı.
 
 Windows x64, Node v25.8.0, Intel Core i7-12700 üzerinde standard profilinin 10 tekrarlı ölçümünde, filtre metnini her hücre için yeniden normalize etmek yerine işlem başına bir kez normalize eden düzenleme şu sonucu verdi:
 
@@ -85,18 +85,9 @@ Beş örnekte p95 maksimuma eşittir. Toplam 19 long task gözlendi; en uzunu 71
 Canlı Oracle ve masaüstü testleri Node yük paketinden ayrı çalıştırılır:
 
 ```powershell
-# Yerel Oracle profili ve kayıtlı kimlik bilgileri gerekir; yalnızca SELECT yükü.
-.\.tools\dotnet\dotnet.exe run --project tests/OracleLoad/OracleLoad.csproj -c Release -- FBSDB_LOCAL .artifacts/oracle-live/load.json
-
-# Gerçek Oracle iptal/timeout/transaction/sayfalama regresyonları.
-.\.tools\dotnet\dotnet.exe run --project tests/OracleLiveRegression/OracleLiveRegression.csproj -c Release -- FBSDB_LOCAL .artifacts/oracle-live/current-regression.json
-
-# İzole WinUI/WebView2 uygulaması içinde gerçek ResultsGrid ve üretim yardımcıları.
-npm run test:desktop -- -LoadTest
-# Güncel web derlemesini kullanmak için: npm run test:desktop -- -SkipBuild -LoadTest
+# İzole WebView2 uygulaması içinde gerçek ResultsGrid ve üretim yardımcıları.
+npm run test:desktop -- load
 ```
-
-`OracleLoad`, 2/4/8 bağımsız oturumda 500 ve 5.000 satırlık sayfalarla üçer tur 100.000 satır okur. Bütün değerlerin sırasını ve offset'lerini doğrular, her cursor'ı kapatır. Ardından iki oturumda 10.000 satırlık sorgu/fetch/close döngüsünü en az 60 saniye çalıştırır. Bir sorgu için iptal süresi 90 saniye, provider timeout'u 60 saniyedir. Yalnızca localhost profilleri kabul edilir; kayıtlı kimlik bilgileri değiştirilmez. Sunucu açık cursor sayısı ölçülmez; rapordaki yönetilen heap farkı uzun süreli sızıntı analizi yerine geçmez.
 
 Masaüstü yük testi, ayrı ayarlar ve WebView2 profiliyle başlatılan uygulamada 50.000 ve 200.000 sentetik satırı beşer tur kullanır. Tam veri üzerinde sayısal sıralama ve Türkçe filtreleme, son satıra kaydırma, sanal DOM satır sayısı ve CSV doğruluğu kontrol edilir. Render ölçümü React güncellemesini ve iki animation frame bekleyişini içerir; fiziksel ekran sunum süresi değildir. İşlemler test API'siyle tetiklenir. SQL'in masaüstü köprüsünden Oracle'a gidip sonuç dönmesi, Monaco etkileşimleri, dosya indirme diyaloğu ve uçtan uca kullanıcı tıklaması gecikmesi bu fixture'ın kapsamında değildir. p95 ve long-task süreleri raporlanır; bu iki veri boyutu için performans eşiği uygulanmaz.
 
@@ -112,4 +103,4 @@ Aşağıdaki daha uzun veya sunucu izleme gerektiren senaryolar ayrıca uygulana
 | Süreli kullanım | 15–30 dakika boyunca sorgu → sayfalama → sonuç kapatma döngüsü uygulayın. Hata oranı, p95, açık cursor/oturum ve bellek eğilimini kaydedin. |
 | Masaüstü sonuç çizimi | 50 bin/200 bin yüklenmiş satırda filtre, sıralama, kaydırma, sekme değiştirme ve dışa aktarmayı WebView2 üzerinde ölçün. Node sürelerinden ayrı olarak ana iş parçacığı takılmalarını ve kullanıcı etkileşim gecikmesini kaydedin. |
 
-Mevcut `tests/OracleLiveRegression` projesi gerçek oturumlarda sayfalama, iptal, timeout, transaction izolasyonu, yeniden bağlanma ve grid Apply doğruluğunu kontrol eder; bir yük üreticisi değildir. Çalıştırma komutu ve veritabanı önkoşulları README'dedir. Bu proje benzersiz adlı geçici test tabloları ve kaynak nesneleri oluşturup sonunda kaldırır; yukarıdaki SELECT yük senaryoları kullanıcı tablosu gerektirmez.
+Gerçek oturumlarda sayfalama, iptal, transaction izolasyonu, yeniden bağlanma ve tablo düzenleme doğruluğunu `scripts/test/test-java-oracle.ps1` kontrol eder; bir yük üreticisi değildir.

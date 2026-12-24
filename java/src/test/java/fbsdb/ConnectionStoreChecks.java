@@ -47,6 +47,11 @@ public final class ConnectionStoreChecks {
         var tnsProfile=object("name","TNS test","user","TEST_USER","method","tns","alias","SECOND","source",tns.toAbsolutePath().toString(),"environment","DEV");
         String tnsId=store.manage("connection.save",tnsProfile);
         expect(text(store.profile(tnsId),"host","").equals("localhost"),"quoted TNS host");
+        var many=new StringBuilder();for(int i=0;i<10_000;i++)many.append("LOAD_").append(i).append("=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=h").append(i).append(")(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=S").append(i).append(")))\n");
+        Path large=root.resolve("large.ora");Files.writeString(large,many);long began=System.nanoTime();
+        var found=TnsAliases.discover(object("tnsPaths",List.of(large.toString()))).asList().stream().filter(a->text(a.getAsJsonObject(),"alias","").startsWith("LOAD_")).toList();
+        expect(found.size()==10_000&&text(found.getLast().getAsJsonObject(),"service","").equals("S9999"),"every alias of a large TNS file");
+        expect(System.nanoTime()-began<5_000_000_000L,"a large TNS file reads within five seconds");
         Files.delete(tns);rejects(()->store.profile(tnsId));
         var unavailable=store.profiles().getAsJsonArray("profiles");expect(unavailable.asList().stream().anyMatch(p->text(p.getAsJsonObject(),"id","").equals(tnsId)&&!p.getAsJsonObject().get("available").getAsBoolean()),"missing TNS stays visible as unavailable");
         var org=store.organize(object("operation","folder.create","name","Parent"));String parent=text(org.getAsJsonArray("folders").get(0).getAsJsonObject(),"id","");

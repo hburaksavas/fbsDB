@@ -11,6 +11,6 @@ for (const fixture of fixtures) test(`shared bridge contract: ${fixture.name}`, 
   else assert.throws(() => validate(fixture.message), TypeError);
 });
 
-test('generated JavaScript, TypeScript and C# contracts match the source schema', () => {
+test('generated JavaScript and TypeScript contracts match the source schema', () => {
   execFileSync(process.execPath, ['scripts/generate/generate-bridge-contract.mjs', '--check']);
 });

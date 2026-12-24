@@ -23,7 +23,7 @@ test('Java transport owns commands and replies when SWT also exposes chrome.webv
 });
 test('native commands retain their explicit SQL-tab scope', async () => {
  const original=globalThis.window, messages=[];
- globalThis.window={chrome:{webview:{postMessage:value=>messages.push(JSON.parse(value)),addEventListener(){},removeEventListener(){}}}};
+ globalThis.window={fbsdbJavaHost:{postMessage:value=>messages.push(JSON.parse(value)),addEventListener(){},removeEventListener(){}}};
  try {
   const source=(await readFile(new URL('../src/nativeBridge.js',import.meta.url),'utf8')).replace("'./oracleTemporal.js'",JSON.stringify(new URL('../src/oracleTemporal.js',import.meta.url).href)).replace("'./bridge/validation.js'",JSON.stringify(new URL('../src/bridge/validation.js',import.meta.url).href));
   const bridge=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -38,7 +38,7 @@ test('native commands retain their explicit SQL-tab scope', async () => {
 
 test('the bridge rejects malformed commands before posting and drops malformed native replies', async () => {
  const originalWindow=globalThis.window, originalWarn=console.warn, posted=[], received=[], warnings=[], handlers=new Set();
- globalThis.window={chrome:{webview:{postMessage:value=>posted.push(JSON.parse(value)),addEventListener:(_,handler)=>handlers.add(handler),removeEventListener:(_,handler)=>handlers.delete(handler)}}};
+ globalThis.window={fbsdbJavaHost:{postMessage:value=>posted.push(JSON.parse(value)),addEventListener:(_,handler)=>handlers.add(handler),removeEventListener:(_,handler)=>handlers.delete(handler)}};
  console.warn=(...args)=>warnings.push(args);
  try {
   const source=(await readFile(new URL('../src/nativeBridge.js',import.meta.url),'utf8'))

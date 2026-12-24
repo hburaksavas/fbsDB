@@ -46,6 +46,6 @@ The effect and its dependency list stay in the component and only the body moves
 1. Copy the stage files (not `original/` or `plan-files.json`) into `src`.
 2. Run `npx tsc --allowJs --checkJs --noEmit --jsx react-jsx --module esnext --target esnext --moduleResolution bundler --skipLibCheck src/App.jsx` and confirm it reports no "Cannot find name".
 3. Some tests read `src/App.jsx` as text and cut functions out of it (`tests/tab-connection-restoration.test.mjs`). Do not move a function such a test runs from the source.
-4. Run `npm test`, `scripts/test/test-native.ps1` and the desktop suites (`npm run test:desktop`, then `scripts/test/test-desktop.ps1 -SkipBuild` with `-DragTest`, `-ProjectRulesTest` and, with the local database running, `-OracleFlowTest`), and compare the counts and test names with a run from before the move.
+4. Run `gradlew.bat build`, `npm test`, `npm run test:desktop` and, with the local database running, `scripts/test/test-java-oracle.ps1 -Flow`.
 
 `tests/refactor-tools.test.mjs` covers the tools on a small component.

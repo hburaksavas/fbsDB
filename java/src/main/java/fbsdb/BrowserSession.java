@@ -231,6 +231,11 @@ final class BrowserSession {
                 }
             }
         } catch (Exception e) {
+            // Refused actions, missing files and Oracle errors are normal work and may name the user's objects; programming errors are not.
+            if(e instanceof NullPointerException||e instanceof ClassCastException||e instanceof IndexOutOfBoundsException) {
+                var stack=new java.io.StringWriter();e.printStackTrace(new java.io.PrintWriter(stack));
+                DiagnosticLog.error(DiagnosticLog.directory(),"host/"+text(message,"command","message"),e.getClass().getName(),stack.toString());
+            }
             var error = object("type","host.error","message",Objects.toString(e.getMessage(),"Command failed."));
             if (message.get("tabId") instanceof JsonPrimitive id && id.isString()) {
                 var tab = tabs.get(id.getAsString());

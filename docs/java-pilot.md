@@ -1,6 +1,6 @@
-# Java preview pilot
+# Pilot
 
-Use the [release criteria](product-and-release.md#success-criteria-for-a-moderated-pilot) and the [workflow inventory](java-workflow-parity.md) with five representative Oracle developers or analysts. The table below is blank. Automated test runs do not count as participant sessions.
+Use the [release criteria](product-and-release.md#success-criteria-for-a-moderated-pilot) with five representative Oracle developers or analysts. The table below is blank. Automated test runs do not count as participant sessions.
 
 ## Before each session
 
@@ -26,4 +26,4 @@ Use the [release criteria](product-and-release.md#success-criteria-for-a-moderat
 
 ## Decision
 
-At least four of five participants should connect and return the correct result within 300 seconds. All five should identify the environment and explain both transaction actions before editing. Report incomplete sessions explicitly. Repeat affected tasks after material workflow changes. The release owner must review pilot results, scope exceptions, hosted CI and rollback evidence before changing the default download.
+At least four of five participants should connect and return the correct result within 300 seconds. All five should identify the environment and explain both transaction actions before editing. Report incomplete sessions explicitly. Repeat affected tasks after material workflow changes. The release owner must review pilot results, scope exceptions, hosted CI and rollback evidence before recommending the app more widely.

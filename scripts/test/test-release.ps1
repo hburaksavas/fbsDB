@@ -1,23 +1,25 @@
-param([Parameter(Mandatory=$true)][string]$OracleProfile, [string]$CertificateThumbprint = '', [switch]$RequireSigned)
+# Everything a release needs to pass on the release owner's machine. Needs JDK 21, WebView2 and a local FREEPDB1.
 $ErrorActionPreference = 'Stop'
-$releaseRepo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-Push-Location $releaseRepo
+Push-Location (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 try {
-    npm test
-    if ($LASTEXITCODE -ne 0) { throw 'JavaScript regression failed.' }
-    npm run typecheck:bridge
-    if ($LASTEXITCODE -ne 0) { throw 'Bridge types failed.' }
-    npm run typecheck:domain
-    if ($LASTEXITCODE -ne 0) { throw 'Domain types failed.' }
-    npm run test:load -- --profile smoke --enforce-budgets
-    if ($LASTEXITCODE -ne 0) { throw 'Load smoke budgets failed.' }
-    & ./scripts/test/test-native.ps1
-    & ./scripts/test/test-desktop.ps1
-    & (& ./scripts/build/resolve-dotnet.ps1) run --project tests/OracleLiveRegression/OracleLiveRegression.csproj -c Release -- $OracleProfile
-    if ($LASTEXITCODE -ne 0) { throw 'Live Oracle release checks failed.' }
-    & ./scripts/release/package-desktop.ps1 -CertificateThumbprint $CertificateThumbprint -RequireSigned:$RequireSigned
-    & ./scripts/test/test-portable.ps1
-    if ($LASTEXITCODE -ne 0) { throw 'Portable smoke failed.' }
-    & ./scripts/release/package-hash.ps1 -ArchivePath ./artifacts/fbsDB-win-x64.zip | Format-List
+    $steps = [ordered]@{
+        'Build and host checks' = { ./gradlew.bat build }
+        'JavaScript tests' = { npm test }
+        'Bridge types' = { npm run typecheck:bridge }
+        'Domain types' = { npm run typecheck:domain }
+        'Load smoke budgets' = { npm run test:load -- --profile smoke --enforce-budgets }
+        'Result layout' = { npm run test:ui }
+        'Interface suites' = { npm run test:desktop }
+        'Restart recovery' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-desktop-restart.ps1 -SkipBuild }
+        'Oracle through the window' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -Desktop }
+        'Window transfer' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -WindowTransfer }
+        'Interface flow' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -Flow }
+    }
+    foreach ($step in $steps.GetEnumerator()) {
+        Write-Host "== $($step.Key)"
+        & $step.Value
+        if ($LASTEXITCODE -ne 0) { throw "$($step.Key) failed." }
+    }
+    Get-Content build/libs/fbsdb.jar.sha256
 }
 finally { Pop-Location }
