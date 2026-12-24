@@ -372,8 +372,12 @@ final class WindowsDesktop {
             var browser=main.browser();
             if(twoWindows&&!smoke)createWindow(display,url,"second","Window 2",release);
             browser.addProgressListener(org.eclipse.swt.browser.ProgressListener.completedAdapter(event->splash.status("Loading the SQL workbench…")));
-            // Loads behind the splash, at its final size.
-            shell.layout();
+            // Opens maximized; its normal size stays for Restore. The page loads behind the splash at the maximized size, so nothing moves when it appears.
+            shell.setMaximized(true);
+            var area=shell.getMonitor().getClientArea();
+            var trim=shell.computeTrim(0,0,0,0);
+            // A maximized window shows its title bar but not its frame, which is as thick at the top and bottom as at the sides.
+            browser.setBounds(0,0,area.width,area.height-(trim.height-trim.width));
             browser.setUrl(main.url());
             revealWhenReady(splash,main,hostReady);
             if (smoke) {

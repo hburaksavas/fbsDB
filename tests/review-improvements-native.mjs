@@ -677,7 +677,7 @@ try {
   await cdp.key('Enter');
   await cdp.until(`${editor}.getValue().startsWith('CREATE OR REPLACE PROCEDURE procedure_name (')`,'Expanded template');
   assert.equal(await cdp.evaluate(`${editor}.getModel().getValueInRange(${editor}.getSelection())`),'procedure_name');
-  await cdp.key('Tab');assert.equal(await cdp.evaluate(`${editor}.getModel().getValueInRange(${editor}.getSelection())`),'p_id');
+  await cdp.key('Tab');await cdp.until(`${editor}.getModel().getValueInRange(${editor}.getSelection())==='p_id'`,'Next placeholder selected');
   await cdp.key('Escape');
  });
  await check('structural selection: Shift+Alt+Right grows through name, condition and parentheses; Shift+Alt+Left shrinks',async()=>{

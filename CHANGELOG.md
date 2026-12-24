@@ -14,7 +14,7 @@
 - Removed: icon themes and icon packs, shortcut hints, the time zone lens, the date format designer, identifier case conversion with the project naming dictionary editor, and pasting column names as multiple cursors.
 - **Evaluate the selected expression or subquery** replaces two commands and windows.
 - One comparison window covers the clipboard, dropped files and earlier saved versions of the file; it is also wider. **Local history** opens it with the newest version.
-- The startup window with progress steps is back; it was missing since the move to Java. The main window opens when the editor is ready.
+- The startup window with progress steps is back; it was missing since the move to Java. The main window opens maximized when the editor is ready.
 - The download is smaller.
 - The .NET app is no longer in the repository; its last state is the Git tag `winui-final`.
 

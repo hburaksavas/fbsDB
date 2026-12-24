@@ -274,6 +274,8 @@ try {
           await child.until(`${activeId}===${JSON.stringify(id)} && document.querySelector('.result-presentation-layout')?.textContent.includes('MOVE_704')`,'Result in new window');
           await child.evaluate('window.__javaQa={errors:[],replies:[]};true');
           cdp=child;await observeReplies();
+          // The moved result can be painted a moment before the editor is mounted.
+          await child.until(`!!(${editor})`,'Editor in new window',5000);
           const moved=await query(sql);
           assert.deepEqual(moved.rows,initial.rows);
           assert.equal(moved.transactionPending,true);

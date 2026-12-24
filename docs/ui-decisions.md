@@ -122,4 +122,4 @@ User-approved product decision. Do not bring these back without asking.
 The user asked for the startup window of the earlier .NET app back, looking as it did.
 
 - Borderless, 640 x 400, centered: logo, version, four real startup steps, the database drawing and the progress bar. It uses the theme saved last and respects the Windows animation setting.
-- The main window appears only when the editor is ready. Closing the startup window closes the application.
+- The main window appears only when the editor is ready, and maximized; Restore gives it its normal size. Additional windows open at their normal size. Closing the startup window closes the application.
