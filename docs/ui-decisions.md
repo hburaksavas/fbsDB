@@ -115,7 +115,7 @@ User-approved product decision. Do not bring these back without asking.
 - Evaluate expression and Try subquery are one command and one window, `Evaluate the selected expression or subquery`. A SELECT or WITH query shows at most 20 rows; anything else is evaluated as one value.
 - Comparing with the clipboard, dropped files and local history is one window. `Local history` stays as its own command and opens that window with the newest saved version.
 - Review and compile source stays a separate window: it is the confirmation before DDL. It only shares the side-by-side view.
-- Kept on purpose, pending the user's decision: pivot, worksets, dependency graph, structural search and Explain CASE.
+- Kept by the user's decision of 2026-12-25, after a review of each: pivot, worksets, dependency graph, structural search and Explain CASE. Do not propose removing them again without a new reason.
 
 ## 2026-12-24 — The startup window stays
 
