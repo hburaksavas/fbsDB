@@ -9,7 +9,6 @@
 .connection-context-menu hr{border:0;border-top:1px solid var(--line);margin:4px}
 .connection-context-menu .connection-context-check{width:14px;flex:0 0 14px;display:grid;place-items:center;color:var(--accent-text)}
 .connection-context-menu p{padding:8px 8px;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
-.connection-context-menu .connection-context-error{color:var(--danger)}
 .connection-tree-entry[data-context-selected="true"],.connection-tree-folder>summary[data-context-selected="true"]{background:var(--selection-bg);color:var(--selection-text);border-radius:4px}
 .connection-tree-entry[data-context-selected="true"] small{color:var(--selection-text)}
 

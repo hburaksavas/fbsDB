@@ -223,7 +223,7 @@ try {
  });
  await check('tab previews provide bounded source and session status on hover and keyboard; vertical editors filter and resize',async()=>{
   const tab='[data-editor-tab="tab-1"] [role="tab"]';
-  await cdp.evaluate(`document.querySelector(${JSON.stringify(tab)}).focus()`);await cdp.key('ArrowDown',1);
+  await cdp.evaluate(`document.querySelector(${JSON.stringify(tab)}).focus()`);await cdp.frame();await cdp.key('ArrowDown',1); // Focusing can scroll the tab strip, and scrolling closes a preview.
   await cdp.until(`document.querySelector('.tab-source-preview')`,'Keyboard tab preview');
   const text=await cdp.evaluate(`document.querySelector('.tab-source-preview').textContent`);assert.match(text,/api_demo/);assert.match(text,/UX Development/);assert.match(text,/Last query failed/);assert.doesNotMatch(text,/Latest status/);
   await cdp.key('Escape');await cdp.until(`!document.querySelector('.tab-source-preview')`);

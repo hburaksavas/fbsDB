@@ -42,7 +42,6 @@
 .desktop-shell :is(.result-grid td em,.result-grid td small){color:var(--muted)}
 .desktop-shell .syntax-preview{background:var(--editor-bg);color:var(--foreground);--preview-keyword:var(--syntax-keyword);--preview-string:var(--syntax-string);--preview-comment:var(--syntax-comment);--preview-number:var(--syntax-number)}
 .desktop-shell :is(.result-selection-stats,.result-footer,.app-status,.editor-status){color:var(--muted);border-color:var(--line)}
-.desktop-shell .result-action-feedback{color:var(--muted)}
 .desktop-shell :is(.success-state,.query-history-label.succeeded){color:var(--success)}
 .desktop-shell :is(.oracle-explorer-error,.auth-error,.snippet-form-error,.problem-error,.query-history-label.failed){color:var(--danger)}
 .desktop-shell :is(.oracle-explorer-stale,.result-warnings,.query-history-label.cancelled,.session-status-pending){color:var(--warning)}

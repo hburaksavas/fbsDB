@@ -18,9 +18,8 @@
 .compact-editor-tabs .file-tab{max-width:220px}.compact-editor-tabs .file-tab-select{gap:4px}
 .compact-editor-tabs .file-tab-name{flex:0 1 auto;min-width:4ch}
 .compact-editor-tabs .file-tab-path{flex:0 4 auto;min-width:0;max-width:72px;margin-left:0;font-size:8px}
-.compact-editor-tabs .package-tab-label{flex:0 0 auto;margin:0;font-size:8px;font-weight:600;letter-spacing:.02em;color:var(--tabs-muted)}
 .file-tab-status{display:inline-flex;align-items:center;flex:0 0 auto;gap:4px;margin-left:auto;padding-left:2px}.file-tab-status:empty{display:none}
-.file-tab-status .tab-connection-badge{gap:1px}.file-tab-status .tab-connection-badge:not([data-pending]):is([data-state=connected]){color:var(--dim)}.file-tab-status .source-edited-marker{font-size:9px;line-height:1}
+.file-tab-status .tab-connection-badge{gap:1px}.file-tab-status .tab-connection-badge:not([data-pending]):is([data-state=connected]){color:var(--dim)}
 .environment-badge.compact,.environment-badge.compact[data-env]{padding:0;border:0;border-radius:2px;background:none;font-size:8px;font-weight:600;letter-spacing:.03em;line-height:11px}
 .environment-badge.compact[data-env=PROD][data-env]{padding:0 4px;background:var(--danger-bg)}
 .environment-badge.compact.environment-dot[data-env]{width:5px;height:5px;min-width:5px;padding:0;border-radius:50%;background:currentColor}

@@ -4,7 +4,6 @@
 .oracle-source-header button{margin-left:auto;font-size:11px;flex-shrink:0}
 .oracle-source-header small{margin-left:6px;color:var(--muted)}
 .package-source-views{display:flex;gap:4px;margin-left:auto}.package-source-views button{margin-left:0}.package-source-views button[aria-pressed=true]{background:var(--selection-bg);color:var(--foreground)}
-.package-tab-label{font-size:9px;color:var(--muted);margin-left:4px}
 .related-sources-dialog{max-width:min(720px,95vw)}.related-sources-dialog>p{margin:10px 18px;overflow-wrap:anywhere}.related-sources-dialog>details{margin:10px 18px;max-height:150px;overflow:auto}.related-source-list{display:flex;flex-direction:column;gap:6px;margin:10px 18px;max-height:45vh;overflow:auto}.related-source-list button{text-align:left;display:flex;flex-direction:column;gap:6px;white-space:normal;overflow-wrap:anywhere}.related-source-list small{color:var(--muted)}
 
 .project-rules-dialog{max-width:min(820px,95vw);max-height:90vh;overflow:auto}.project-rules-dialog>p,.project-rules-dialog fieldset{margin:12px 18px}.project-rules-dialog fieldset{border:1px solid var(--line);padding:10px;min-width:0}.project-rules-dialog fieldset>p{overflow-wrap:anywhere}.project-rule-row{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.project-rule-row input,.project-rule-row select{flex:1 1 160px;min-width:0}.project-rules-dialog textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px}
