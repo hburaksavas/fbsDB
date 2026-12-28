@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { monacoDompurify } from "./scripts/build/monaco-dompurify.mjs";
+import { monacoInterfaceZoom } from "./scripts/build/monaco-interface-zoom.mjs";
 
 export default defineConfig({
   base: "./",
@@ -30,5 +32,5 @@ export default defineConfig({
       clientFiles: ["./src/main.jsx"],
     },
   },
-  plugins: [react()],
+  plugins: [react(), monacoInterfaceZoom(), monacoDompurify()],
 });

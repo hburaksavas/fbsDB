@@ -13,7 +13,7 @@ import { isNativeHost, sendNativeCommand } from "./nativeBridge";
 
 export function renderCommandPalette(ctx) {
   const {
-    setDatabaseTool, setImportTarget,
+    setDatabaseTool, setImportTarget, newTestWindow, toggleTestWindow, newCommandWindow, toggleCommandWindow,
     activeEditorTab, activeSource, activeTabReadonly, applyProjectRunDefaults, beginReadOnlyAnalysis, cancelQuery, cancelling, choosePaletteItem,
     completionObjects, connecting, dbConnections, documentOutline, documents, editorCommandRunners, editorCommandState, editorRef, executing,
     fetchingPage, filePath, finishTransaction, formatterRef, layout, moveTabsToWindow, navigateBookmark, navigateEdit, newProjectSqlFile,
@@ -35,6 +35,10 @@ export function renderCommandPalette(ctx) {
         {id:'run',label:'Run current SQL statement',detail:'Ctrl+Enter',disabled:activeTabReadonly||executing||connecting,run:()=>runQueryRef.current?.()},
         {id:'analysis',label:tabSession.analysisReadOnly?'End read-only analysis':'Begin read-only consistent analysis',disabled:!sessionConnected||executing||fetchingPage||view.streamState?.busy||transactionPending&&!tabSession.analysisReadOnly,run:()=>tabSession.analysisReadOnly?sendNativeCommand('analysis.end'):beginReadOnlyAnalysis()},
         {id:'runtimePlan',label:'Show executed cursor plan / statistics',disabled:!queryResult?.sqlId||executing,run:showRuntimePlan},
+        {id:'newTestWindow',label:'New test window: a PL/SQL block with a table of its variables',run:newTestWindow},
+        {id:'toggleTestWindow',label:activeEditorTab?.testWindow?'Close the test variables of this tab':'Show this tab as a test window',disabled:activeTabReadonly,run:toggleTestWindow},
+        {id:'newCommandWindow',label:'New command window: SQL and SQL*Plus commands line by line',run:newCommandWindow},
+        {id:'toggleCommandWindow',label:activeEditorTab?.commandWindow?'Close the command window of this tab':'Show this tab as a command window',disabled:activeTabReadonly||executing,run:toggleCommandWindow},
         {id:'script',label:'Preview / run SQL script',disabled:activeTabReadonly,run:openScriptPreview},
         {id:'cancel',label:'Cancel SQL operation',disabled:(!executing&&!fetchingPage)||cancelling,run:cancelQuery},
         {id:'new',label:'New SQL file',detail:'Ctrl+N',run:newSqlFileFromLastConnection},{id:'open',label:'Open SQL file',detail:'Ctrl+Shift+O',run:openSqlFile},
@@ -89,7 +93,7 @@ export function renderCommandPalette(ctx) {
         {id:'outline',label:'Show file outline',run:()=>setPaletteMode('outline')},
         {id:'sideEditor',label:'Toggle side editor: edit a second document beside this one',run:toggleSideEditor},
         ...(isNativeHost?[{id:'profile.start',label:'Profile: Profile statement at the caret (line times with DBMS_PROFILER)',run:plsqlProfiler.start},...(plsqlProfiler.profile?.status==='running'?[{id:'profile.finish',label:'Profile: Finish profiling now',run:plsqlProfiler.finish}]:[]),...(plsqlProfiler.profile?.status==='done'?[{id:'profile.clear',label:'Profile: Close profile results',run:plsqlProfiler.clear}]:[])]:[]),
-        ...(isNativeHost?[{id:'debug.start',label:'Debug: Debug statement at the caret (pauses at breakpoints)',run:plsqlDebugger.start},{id:'debug.toggle',label:'Debug: Toggle breakpoint (F9)',run:()=>plsqlDebugger.toggleAt(editorRef.current?.getPosition()?.lineNumber||1)},{id:'debug.clear',label:'Debug: Remove all breakpoints',run:plsqlDebugger.clearBreakpoints},...(plsqlDebugger.debug?.status==='paused'?[['continue','Continue (F8)'],['over','Step over (F10)'],['into','Step into (F11)'],['out','Step out (Shift+F11)']].map(([mode,label])=>({id:`debug.${mode}`,label:`Debug: ${label}`,run:()=>plsqlDebugger.step(mode)})):[]),...(plsqlDebugger.debug?[{id:'debug.stop',label:'Debug: Stop debugging',run:plsqlDebugger.stop}]:[])]:[]),
+        ...(isNativeHost?[{id:'debug.start',label:'Debug: Debug statement at the caret (pauses at breakpoints)',run:plsqlDebugger.start},{id:'debug.toggle',label:'Debug: Toggle breakpoint (F9)',run:()=>plsqlDebugger.toggleAt(editorRef.current?.getPosition()?.lineNumber||1)},{id:'debug.condition',label:'Debug: Set breakpoint condition (Shift+F9)',run:()=>plsqlDebugger.editCondition(editorRef.current?.getPosition()?.lineNumber||1)},{id:'debug.clear',label:'Debug: Remove all breakpoints',run:plsqlDebugger.clearBreakpoints},...(plsqlDebugger.debug?.status==='paused'?[['continue','Continue (F8)'],['over','Step over (F10)'],['into','Step into (F11)'],['out','Step out (Shift+F11)']].map(([mode,label])=>({id:`debug.${mode}`,label:`Debug: ${label}`,run:()=>plsqlDebugger.step(mode)})):[]),...(plsqlDebugger.debug?[{id:'debug.stop',label:'Debug: Stop debugging',run:plsqlDebugger.stop}]:[])]:[]),
         ...windowTargets.map(item=>({id:`window.move.${item.id}`,label:`Window: ${item.label} (keeps its session and results)`,run:()=>moveTabsToWindow([documents.activeId],item.id)})),
         ...(isNativeHost?otherWindows.map(item=>({id:`window.focus.${item.id}`,label:`Window: Switch to ${item.label}`,run:()=>sendNativeCommand('window.focus',{target:item.id})})):[]),
         paletteEditorCommand('explainExpression',editorCommandState,editorCommandRunners.explainExpression),

@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {unzoomedRect,unzoomedViewport} from './popupPosition.js';
 import {clippedTreeLabel,treeOverlayRect} from './treeNameOverlayModel';
 
 // Mounted once; reveals clipped tree names on hover and keyboard focus without changing tree layout.
@@ -11,8 +12,8 @@ export function TreeNameOverlay(){
    const label=clippedTreeLabel(event.target);
    if(label===current)return;current=label;
    if(!label){setOverlay(null);return}
-   const rect=label.getBoundingClientRect(),style=getComputedStyle(label);
-   setOverlay({text:label.textContent.trim(),...treeOverlayRect(rect,label.scrollWidth,innerWidth),font:style.font,padding:`${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,lineHeight:style.lineHeight,theme:document.documentElement.dataset.theme||'default'});
+   const rect=unzoomedRect(label.getBoundingClientRect()),style=getComputedStyle(label);
+   setOverlay({text:label.textContent.trim(),...treeOverlayRect(rect,label.scrollWidth,unzoomedViewport().width),font:style.font,padding:`${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,lineHeight:style.lineHeight,theme:document.documentElement.dataset.theme||'default'});
   };
   const clear=()=>{current=null;setOverlay(null)};
   const focusout=event=>{if(current&&!(event.relatedTarget&&clippedTreeLabel(event.relatedTarget)===current))clear()};

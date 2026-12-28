@@ -7,16 +7,19 @@ import { DiffEditor as WrappedDiffEditor, loader } from '@monaco-editor/react';
 // brings the TypeScript, CSS and HTML services, about 9 MB of unused workers.
 import * as monaco from 'monaco-editor/esm/vs/editor/edcore.main.js';
 import 'monaco-editor/esm/vs/basic-languages/sql/sql.contribution.js';
+import { language as sqlLanguage } from 'monaco-editor/esm/vs/basic-languages/sql/sql.js';
 import 'monaco-editor/esm/vs/basic-languages/xml/xml.contribution.js';
 import 'monaco-editor/esm/vs/language/json/monaco.contribution.js';
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/esm/vs/language/json/json.worker.js?worker';
+import { oracleGrammar } from './oracleHighlighting.js';
 
 self.MonacoEnvironment = {
   getWorker: (_moduleId, label) => (label === 'json' ? new JsonWorker() : new EditorWorker()),
 };
 
 loader.config({ monaco });
+monaco.languages.setMonarchTokensProvider('sql', oracleGrammar(sqlLanguage));
 // The native regression suites drive the editor through this global.
 window.monaco = monaco;
 

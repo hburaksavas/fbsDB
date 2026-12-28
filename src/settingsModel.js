@@ -155,7 +155,7 @@ export function resolveSetting(settings,id,workspace,systemLocale){
   if(id==='ui.region')return {value:definition.default,source:'product',when:definition.when};
   const selected=resolveSetting(settings,'ui.region',workspace);
   const region=selected.value==='system'?detectedRegion(systemLocale?.region||globalThis.navigator?.language||'en-US'):selected.value;
-  const regionalDefaults={'results.locale':region,'results.sortLocale':region,'results.grouping':true,'results.dateFormat':'local','export.delimiter':usesCommaDecimal(region)?';':','};
+  const regionalDefaults={'results.locale':region,'results.sortLocale':region,'results.dateFormat':'local','export.delimiter':usesCommaDecimal(region)?';':','};
   return {value:Object.hasOwn(regionalDefaults,id)?regionalDefaults[id]:definition.default,source:'product',when:definition.when,region:regionalDefaults[id]!==undefined?region:undefined};
 }
 export function changeSetting(settings,id,value,scope='user',workspace){

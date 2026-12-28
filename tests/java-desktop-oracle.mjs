@@ -91,6 +91,50 @@ async function observeReplies() {
   await cdp.evaluate(`(()=>{window.__javaQa.metadataCommands=[];const host=window.fbsdbJavaHost,post=host.postMessage.bind(host);host.postMessage=body=>{const r=JSON.parse(body);if(r.command?.startsWith('schema.')||r.command?.startsWith('completion.'))window.__javaQa.metadataCommands.push({command:r.command,id:r.id,tabId:r.tabId,owner:r.payload?.owner,name:r.payload?.name,requestId:r.payload?.requestId,sentAt:Date.now()});return post(body)}})()`);
   await cdp.evaluate(`window.fbsdbJavaHost.addEventListener('message',e=>{const r=e.data;if(r.profiles)window.__javaQa.profiles=r.profiles.map(p=>({id:p.id,name:p.name,env:p.env,hasSavedCredentials:p.hasSavedCredentials}));window.__javaQa.replies.push({receivedAt:Date.now(),error:r.error,type:r.type,tabId:r.tabId,pending:r.pending,transactionPending:r.transactionPending,rows:r.rows,hasMore:r.hasMore,offset:r.offset,complete:r.complete,unconfirmed:r.unconfirmed,connected:r.connected,requestId:r.requestId,message:r.message,profileId:r.profileId,output:r.output,outParameters:r.outParameters,outcomes:r.outcomes,operation:r.operation,success:r.success,compilationErrors:r.compilation?.errors,completed:r.completed,failed:r.failed,columnCount:r.item?.columns?.length,report:r.report});})`);
 }
+async function commandWindowActions() {
+  await check('Command window runs editor text, stops a long statement, saves its spool and compiles Java',async()=>{
+    const previous=await cdp.evaluate(activeId),input='#command-input',log=`(document.querySelector('.command-window-lines')?.innerText||'')`,ready=`document.querySelector('${input}')&&!document.querySelector('${input}').readOnly`;
+    const shown=(text,label,timeout=30000)=>cdp.until(`${log}.includes(${JSON.stringify(text)})`,label,timeout).catch(async error=>{throw new Error(error.message+' | '+await cdp.evaluate(`${log}.slice(-1200)`))});
+    const type=async(text,expected,label)=>{await cdp.until(ready,'Ready for '+label,30000);await fill(input,text);await cdp.key('Enter');if(expected)await shown(expected,label)};
+    const button=text=>cdp.textClick('.command-window-bar button',text);
+    await cdp.paletteCommand('New command window: SQL and SQL*Plus commands line by line');
+    await cdp.until(`document.querySelector('.auth-modal')||${ready}&&document.querySelector('.command-window-bar span').textContent.startsWith('Type HELP')`,'Command window opened',40000);
+    if(await cdp.evaluate(`!!document.querySelector('.auth-modal')`))await connect();
+    await cdp.until(`${ready}&&document.querySelector('.command-window-bar span').textContent.startsWith('Type HELP')`,'Command window connected',40000);
+    const commandTab=await cdp.evaluate(activeId);
+    await setSql("PROMPT editor başladı\nVARIABLE total NUMBER\nBEGIN\n  :total := 40 + 2;\nEND;\n/\nPRINT total\nSELECT 'editörden' AS source\nFROM dual;\n");
+    await button('Run editor text');
+    await shown('1 row selected.','Editor text ran');await shown('42','Editor text variables');await cdp.until(ready,'Editor text finished');
+    // Stop ends the running statement and the rest of the input; the session stays usable.
+    await setSql("PROMPT waiting\nBEGIN DBMS_SESSION.SLEEP(50); END;\n/\nPROMPT must not appear\n");
+    await button('Run editor text');await shown('waiting','Long statement started');
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    assert.equal(await cdp.evaluate(`Boolean(${ready})`),false,'The statement is still running');
+    const stopped=Date.now();await button('Stop');await cdp.until(ready,'Stop releases the window',20000);
+    console.log('Stop took '+(Date.now()-stopped)+' ms');
+    assert.equal(await cdp.evaluate(`${log}.includes('must not appear')`),false,'Stop skips the remaining input');
+    await type("SELECT 'still ' || 'alive' AS s FROM dual;",'still alive','Session after Stop');
+    // The native save dialog receives the spool; cancelling writes nothing.
+    const pick=(name,action,suggestion)=>{const result=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.PackagedSavePicker',process.argv[5],directory,name,action,'Save Oracle source',suggestion],{timeout:20000,encoding:'utf8'});assert.equal(result.status,0,result.stderr)};
+    await type("SPOOL rapor.lst\nSELECT 'şığ' || 'ü' AS t FROM dual;\nSPOOL OFF");pick('rapor.lst','cancel','rapor.lst');
+    await shown('The spool file was not saved.','Cancelled spool');await assert.rejects(readFile(path.join(directory,'rapor.lst')),{code:'ENOENT'});
+    await type("SPOOL rapor.lst\nSELECT 'şığ' || 'ü' AS t FROM dual;\nSPOOL OFF");pick('rapor.lst','save','rapor.lst');
+    await shown('Saved ','Saved spool');
+    const spooled=await readFile(path.join(directory,'rapor.lst'),'utf8');assert.ok(spooled.includes('şığü')&&spooled.includes('1 row selected.'),spooled);
+    // Java keeps its semicolons, quotes and comments up to the slash line.
+    await type(`CREATE OR REPLACE AND COMPILE JAVA SOURCE NAMED "FbsjHello" AS\npublic class FbsjHello {\n  // it's one comment; still Java\n  public static String hello(String n) { String s = "Merhaba; "; return s + n; }\n}\n/\nCREATE OR REPLACE FUNCTION FBSJ_HELLO(n VARCHAR2) RETURN VARCHAR2 AS LANGUAGE JAVA NAME 'FbsjHello.hello(java.lang.String) return java.lang.String';\n/`);
+    for(let step=0;step<4&&!await cdp.evaluate(`Boolean(${ready})`);step++){
+      await cdp.until(`${ready}||document.querySelector('.command-window-question')||document.querySelector('.source-compile-dialog input[type="checkbox"]')`,'Java approval or end',60000);
+      if(await cdp.evaluate(`!!document.querySelector('.command-window-question')`))await cdp.textClick('.command-window-question button','Run DDL');
+      else if(await cdp.evaluate(`!!document.querySelector('.source-compile-dialog')`)){await cdp.click('.source-compile-dialog input[type="checkbox"]');await cdp.textClick('.source-compile-dialog button','Compile reviewed source');await cdp.until(`!document.querySelector('.source-compile-dialog')`,'Review closed',60000)}
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    await type("SELECT FBSJ_HELLO('Oracle') AS h FROM dual;",'Merhaba; Oracle','Stored Java runs');
+    await writeFile(path.join(directory,'command-window-actions.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await activate(previous);
+    assert.ok(commandTab);
+  });
+}
 try {
   await cdp.until(`document.readyState==='complete' && document.querySelector('#root')?.children.length>0`,'Initial workbench navigation',45000);
   await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:`window.__javaQa={errors:[],replies:[]};addEventListener('error',e=>window.__javaQa.errors.push(e.message));addEventListener('unhandledrejection',e=>window.__javaQa.errors.push(String(e.reason)));`});
@@ -100,7 +144,8 @@ try {
   if(await cdp.evaluate(`!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start working')`)) await cdp.textClick('button','Start working');
   await check('SWT packaged workbench startup',async()=>assert.ok(await cdp.evaluate(`!!document.querySelector('.monaco-editor')`)));
   await check('Oracle connection through authentication UI',connect);
-  if(process.argv[7]==='True'){
+  if(process.argv[8]==='True')await commandWindowActions();
+  else if(process.argv[7]==='True'){
     const tabId=await cdp.evaluate(activeId);
     async function send(command,payload={}) {
       const id='qa-'+crypto.randomUUID();
@@ -721,6 +766,99 @@ exit
     await runText('abab?');
     await cdp.textClick('.run-configurations-dialog button','Close');
   });
+  await check('REF CURSOR binds and implicit results open as result sets',async()=>{
+    await activate(liveQueryTab);
+    const grid=`document.querySelector('.result-panel')?.textContent`,tabs=`[...document.querySelectorAll('.result-set-tabs button')].map(b=>b.textContent)`;
+    await setSql(`BEGIN\n  OPEN :first_rc FOR SELECT 'alpha-'||level AS cursor_one FROM dual CONNECT BY level<=3;\n  OPEN :second_rc FOR SELECT 'beta' AS cursor_two FROM dual;\nEND;`);
+    let before=await count('sql.result');
+    await cdp.key('Enter',2);
+    await cdp.until(`document.querySelector('.bind-modal')`,'Cursor bind form');
+    assert.deepEqual(await cdp.evaluate(`[...document.querySelectorAll('.bind-modal .bind-input')].map(e=>[e.querySelector('select').value,e.querySelector('input').disabled])`),[['REFCURSOR',true],['REFCURSOR',true]]);
+    await cdp.textClick('.bind-modal button','Run statement');
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Cursor block executed');
+    await cdp.until(`${grid}.includes('alpha-3')&&${tabs}.includes(':FIRST_RC')&&${tabs}.includes(':SECOND_RC')`,'First cursor shown, both listed');
+    await cdp.textClick('.result-set-tabs button',':SECOND_RC');
+    await cdp.until(`${grid}.includes('beta')&&!${grid}.includes('alpha-3')`,'Second cursor shown');
+    await writeFile(path.join(directory,'cursor-results.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await setSql(`DECLARE c SYS_REFCURSOR; BEGIN OPEN c FOR SELECT 'gamma' AS g FROM dual; DBMS_SQL.RETURN_RESULT(c); END;`);
+    before=await count('sql.result');
+    await cdp.key('Enter',2);
+    await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='sql.result').length>${before}`,'Implicit result executed');
+    await cdp.until(`${grid}.includes('gamma')&&${tabs}.includes('Result set 1')&&!${tabs}.includes(':SECOND_RC')`,'Implicit result replaces the earlier cursors');
+  });
+  await check('Test window calls a package function, keeps its values, debugs it and shows cursors',async()=>{
+    await activate(liveQueryTab);
+    await fill('input[placeholder^="Search objects"]','FBSJ_CALLS');
+    const node='[data-object-key$=".PACKAGE.FBSJ_CALLS"]';
+    await cdp.until(`document.querySelector('${node}')`,'Test package listed',30000);
+    await cdp.evaluate(`document.querySelector('${node}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:160,clientY:500}))`);
+    await cdp.textClick('[role="menuitem"]','Test…');
+    const overload=`[...document.querySelectorAll('[role="menuitem"]')].find(b=>b.textContent.includes('P_N IN NUMBER'))`;
+    await cdp.until(overload,'Overload choice',80000);await cdp.evaluate(`${overload}.click()`);
+    const value='[aria-label="Value of :P_N"]',result=name=>`document.querySelector('[aria-label="Result of :${name}"]')?.textContent`,run='.test-variables .button-primary';
+    await cdp.until(`document.querySelector('${value}')&&!document.querySelector('${run}').disabled`,'Test window connected',40000);
+    assert.equal(await cdp.evaluate(`document.querySelector('[aria-label="Type of :P_N"]').value`),'NUMBER');
+    await fill(value,'21');await cdp.click(run);
+    await cdp.until(`${result('RESULT')}==='42'&&${result('P_N')}==='21'`,'Function result beside its variable',30000);
+    await cdp.until(`!document.querySelector('${run}').disabled`,'Ready again');
+    assert.equal(await cdp.evaluate(`document.querySelector('${value}').value`),'21');
+    await writeFile(path.join(directory,'test-window.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await fill(value,'4');await cdp.textClick('.test-variables button','Debug');
+    await cdp.until(`document.querySelector('[aria-label="Compile for debugging"]')?.textContent.includes('FBSJ_CALLS')`,'Compile prompt for the tested unit',30000);
+    await cdp.textClick('[aria-label="Compile for debugging"] button','Compile and debug');
+    await cdp.until(`document.querySelector('[aria-label="Debugger"] [role="status"]')?.textContent.startsWith('Paused')`,'Debugger paused',60000);
+    const testTab=await cdp.evaluate(`[...document.querySelectorAll('.file-tab')].find(t=>t.textContent.includes('Test FBSJ_CALLS'))?.dataset.editorTab`);
+    for(let step=0;step<10&&await cdp.evaluate(`!!document.querySelector('[aria-label="Debugger"]')`);step++){
+      if(await cdp.evaluate(`document.querySelector('[aria-label="Continue (F8)"]')?.disabled===false`))await cdp.click('[aria-label="Continue (F8)"]');
+      await new Promise(resolve=>setTimeout(resolve,700));
+    }
+    await activate(testTab);
+    await cdp.until(`${result('RESULT')}==='8'`,'Debugged run returns its values',30000);
+    await setSql(`BEGIN\n  OPEN :rows_out FOR SELECT 'delta' AS d FROM dual WHERE 1 = :p_n;\n  :note := 'kept';\nEND;`);
+    await fill(value,'1');await cdp.click(run);
+    await cdp.until(`document.querySelector('.result-panel').textContent.includes('delta')`,'Test cursor opens in Results',30000);
+    await cdp.evaluate(`[...document.querySelectorAll('.result-tabs button')].find(b=>b.textContent.includes('Variables')).click()`);
+    await cdp.until(`${result('NOTE')}==='kept'`,'Other results stay beside the cursor');
+    await fill('input[placeholder^="Search objects"]','');
+    await activate(liveQueryTab);
+    assert.equal(await cdp.evaluate(`!!document.querySelector('.test-variables')`),false);
+  });
+  await check('Command window runs SQL, commands, scripts and compilation in the tab session',async()=>{
+    await writeFile(path.join(directory,'files','komut.sql'),"PROMPT script &1\nSELECT 'from script' AS s FROM dual;\n@@komut_ic\n");
+    await writeFile(path.join(directory,'files','komut_ic.sql'),"PROMPT nested çalıştı\n");
+    await activate(liveQueryTab);await cdp.paletteCommand('New command window: SQL and SQL*Plus commands line by line');
+    const input='#command-input',log=`(document.querySelector('.command-window-lines')?.innerText||'')`,ready=`document.querySelector('${input}')&&!document.querySelector('${input}').readOnly`;
+    await cdp.until(`${ready}&&document.querySelector('.command-window-bar span').textContent.startsWith('Type HELP')`,'Command window connected',40000);
+    const type=async(text,expected,label)=>{await cdp.until(ready,'Ready for '+label,30000);await fill(input,text);await cdp.key('Enter');await cdp.until(`${log}.includes(${JSON.stringify(expected)})`,label,60000).catch(async error=>{throw new Error(error.message+' | '+await cdp.evaluate(`${log}.slice(-900)`))})};
+    await type("SELECT 1 AS one, 'iki' AS two\nFROM dual;",'1 row selected.','Rows are printed');
+    await type('variable n number\nexec :n := 6 * 7\nprint n','42','Variables return from EXEC');
+    await type("variable rc refcursor\nexec open :rc for select 'gamma' as g from dual\nprint rc",'gamma','Cursor is printed');
+    await type("exec dbms_output.put_line('spoken')",'spoken','Server output is printed');
+    await type('describe FBSJ_CALLS','P_N','Package arguments are described');
+    await type('SELECT nope FROM dual;','ORA-00904','Oracle errors are printed');
+    await type('@komut birinci','nested çalıştı','Script and nested script');
+    assert.ok(await cdp.evaluate(`${log}.includes('script birinci')&&${log}.includes('from script')`));
+    await type("SELECT '&city' AS c FROM dual;",'&city','Substitution asks');
+    await cdp.until(`document.querySelector('#command-answer')`,'Value question');await fill('#command-answer','Bursa');await cdp.key('Enter');
+    await cdp.until(`${log}.includes('Bursa')`,'Substituted value',30000);
+    await type('CREATE TABLE FBSJ_CMD (n NUMBER);','CREATE TABLE','DDL asks');
+    await cdp.until(`document.querySelector('.command-window-question')`,'DDL question');await cdp.textClick('.command-window-question button','Run DDL');
+    await cdp.until(`${log}.includes('Done.')`,'DDL ran',30000);
+    await type('INSERT INTO FBSJ_CMD VALUES (1);','1 row affected.','DML is reported');
+    await cdp.until(ready,'Ready after DML');
+    await type('DROP TABLE FBSJ_CMD;','DROP TABLE','DDL with pending work');
+    await cdp.until(`document.querySelector('.command-window-question')`,'Second DDL question');await cdp.textClick('.command-window-question button','Run DDL');
+    await cdp.until(`${log}.includes('Commit or roll back the pending changes')`,'Pending work blocks DDL',30000);
+    await type('ROLLBACK;\nSELECT COUNT(*) AS left_rows FROM FBSJ_CMD;','LEFT_ROWS','Rollback in the same session');
+    assert.equal(await cdp.evaluate(`document.querySelector('.app-status').textContent.includes('Rendering')`),false);
+    await writeFile(path.join(directory,'command-window.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await type('CREATE OR REPLACE PROCEDURE FBSJ_CMD_P IS\nBEGIN\n  missing_call;\nEND;\n/','CREATE OR REPLACE','Source asks for review');
+    await cdp.until(`document.querySelector('.source-compile-dialog input[type="checkbox"]')`,'Source review',60000);
+    await cdp.click('.source-compile-dialog input[type="checkbox"]');await cdp.textClick('.source-compile-dialog button','Compile reviewed source');
+    await cdp.until(`${log}.includes('Compiled with errors.')&&${log}.includes('PLS-00201')`,'Compilation errors are printed',60000);
+    await activate(liveQueryTab);assert.equal(await cdp.evaluate(`!!document.querySelector('.command-window')`),false);
+  });
+  await commandWindowActions();
   for(const [kind,name,error,output] of [
     ['procedure','Saved Oracle call','ORA-20041: Negative procedure input','Procedure accepted'],
     ['function','Double number','ORA-20042: Negative function input','Return value (NUMBER) = 14']

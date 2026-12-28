@@ -24,6 +24,12 @@ External-change notifications are checked against each document's path and disk 
 
 Query ownership, cancellation requests, script runs, cursor requests, and execution snapshots live in one per-workbench operations object. `App` handles presentation and message-driven UI effects using those operation identities.
 
+`DebugExpressions` computes breakpoint conditions and watches. `DBMS_DEBUG` reads and writes single variables only, so the debugger's own session evaluates an expression over typed copies of the variables it names, with the paused session's NLS formats, and rolls back afterwards. Types come from the source (`debugVariables`); an unknown type is taken from the value.
+
+`src/testWindow.js` holds the test window's logic. A test window is an ordinary SQL document with a `testWindow` field (bind types and the unit it calls), so sessions, drafts, window moves, the debugger and the profiler treat it like any SQL tab. Values and results live in the tab's result state and are never written to drafts.
+
+`src/commandWindow.js` interprets command window input without knowing about React or the bridge; `src/useCommandWindow.js` connects it to a tab. Statements go through `executeStatement` with the tab named explicitly, so a script keeps its tab when another one comes to the front. Variables and definitions stay in the window's memory, and a statement that used a hidden `ACCEPT` value, also through a script value or a bind, is left out of query history. `src/oracleHighlighting.js` adapts Monaco's SQL grammar to Oracle; `npm run test:ui` compares its colours with `src/oracleLexer.js`.
+
 `src/resultSessions.js` owns result state independently of React renders. It publishes executions while retaining pinned/script results, appends pages only at the expected cursor offset, invalidates consumed or failed cursors, records render timing once, and releases loaded rows. Closed-tab identities prevent late result updates from recreating removed state. `useResultSessions` subscribes to this store using `useSyncExternalStore`.
 
 `SqlTab` in the Java host owns the physical connection, the transaction and the running statement; results are fetched page by page from its cursors.
@@ -98,6 +104,8 @@ After editing the contract, run `npm run generate:bridge`. `npm run check:bridge
 ## Verification
 
 `npm test` runs JavaScript unit and integration fixtures, including document transitions and saves across tab switches, Save As, closing, external changes, and recovery. `npm run typecheck:bridge` checks the TypeScript API. The Gradle build runs the acceptance and rejection cases of `contracts/bridge-fixtures.json` against the Java validator, and `npm test` runs them against the JavaScript one.
+
+The interface scale is a CSS zoom on the root element. Popups are placed only through `src/popupPosition.js`, which converts screen pixels to style pixels; `scripts/build/monaco-interface-zoom.mjs` does the same inside Monaco during the build and stops it when a Monaco update changes that code. The `popups` suite checks both at three scales.
 
 `npm run test:desktop` runs the interface suites against the packaged JAR. Every suite starts its own application with its own settings file, WebView2 profile and debugger port, three at a time, and the runner stops only the processes it started. The windows are visible, because a hidden window gets almost no animation frames. Reports stay under `.artifacts/desktop-regression/`. `npm run test:desktop -- theme` is a separate contrast audit of the interface colors.
 

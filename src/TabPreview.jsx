@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
+import {placeAnchoredPopup} from './popupPosition.js';
 export function tabPreviewText(tab){
  if(typeof tab?.content!=='string')return tab?.kind==='object'?'Server object · open its details to inspect source':'No source text available';
  const head=tab.content.slice(0,4000).split(/\r?\n/).slice(0,8).join('\n').slice(0,1000);
@@ -12,6 +13,6 @@ export function TabPreviewContent({tab}){
 }
 export function TabPreview({tab,anchor,theme}){
  const ref=useRef(null);
- useLayoutEffect(()=>{const rect=anchor.getBoundingClientRect(),box=ref.current.getBoundingClientRect();ref.current.style.left=`${Math.max(6,Math.min(rect.left,innerWidth-box.width-6))}px`;ref.current.style.top=`${Math.max(6,Math.min(rect.bottom+5,innerHeight-box.height-6))}px`},[anchor,tab]);
+ useLayoutEffect(()=>{placeAnchoredPopup(ref.current,anchor.getBoundingClientRect(),{margin:6})},[anchor,tab]);
  return createPortal(<div ref={ref} className="tab-source-preview theme-scope" data-theme={theme} role="tooltip" aria-label={`Preview ${tab.name}`}><TabPreviewContent tab={tab}/></div>,document.body);
 }

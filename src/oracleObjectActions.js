@@ -28,6 +28,7 @@ export function oracleObjectMenu(object,favorite=false){
  const type=object.type,tabs=oracleInspectorTabs[type]||['Overview'];
  const actions=[{id:'details:Overview',label:'Open details',icon:'details'}];
  if(['TABLE','VIEW','MATERIALIZED VIEW','SYNONYM'].includes(type))actions.push({id:'sql:select',label:'Open SELECT…',icon:'sql'});
+ if(['PACKAGE','PROCEDURE','FUNCTION'].includes(type))actions.push({id:'test',label:'Test…',icon:'sql'});
  const generated=[];
  if(type==='TABLE')for(const kind of ['insert','update','merge'])generated.push({id:'sql:'+kind,label:kind.toUpperCase()+' template',icon:'sql'});
  if(['PACKAGE','PROCEDURE','FUNCTION'].includes(type))generated.push({id:'sql:call',label:type==='PACKAGE'?'Call member…':'Call block…',icon:'sql'});
@@ -80,15 +81,19 @@ export function objectSqlDraft(object,kind,metadata={}){
   const routines=(metadata.members||[]).filter(r=>kind==='call'||String(r.subprogramId)===kind.slice(5));
   if(routines.length!==1)throw Error(routines.length?'Multiple overloads are available. Review Parameters before choosing a call signature.':'No accessible call signature is available.');
   const routine=routines[0],parameters=routine.parameters||[],declarations=[],argumentsList=[],isFunction=type==='FUNCTION'||type==='PACKAGE'&&Boolean(routine.returnType),callName=type==='PACKAGE'?name+'.'+objectIdentifier(routine.name):name;
+  // A cursor cannot be printed or bound here; RETURN_RESULT hands it to the client, which shows its rows.
+  const cursors=[],isCursor=type=>/^(?:SYS\.)?(?:SYS_REFCURSOR|REF CURSOR)$/i.test(type||'');
   parameters.forEach((p,i)=>{
-    declarations.push(`  v_arg${i+1} ${declarationType(p.type)}${p.mode==='OUT'?'':` := :p${i+1}`};`);
+    if(isCursor(p.type)){declarations.push(`  v_arg${i+1} SYS_REFCURSOR;`);if(p.mode!=='IN')cursors.push(`v_arg${i+1}`)}
+    else declarations.push(`  v_arg${i+1} ${declarationType(p.type)}${p.mode==='OUT'?'':` := :p${i+1}`};`);
     argumentsList.push(`${objectIdentifier(p.name)} => v_arg${i+1}`);
   });
   if(isFunction){
     if(!routine.returnType||/[;\r\n]/.test(routine.returnType))throw Error('The return type is unavailable.');
-    declarations.push(`  v_result ${declarationType(routine.returnType)};`);
+    if(isCursor(routine.returnType))cursors.push('v_result');
+    declarations.push(`  v_result ${isCursor(routine.returnType)?'SYS_REFCURSOR':declarationType(routine.returnType)};`);
   }
-  return `${declarations.length?'DECLARE\n'+declarations.join('\n')+'\n':''}BEGIN\n  ${isFunction?'v_result := ':''}${callName}${argumentsList.length?'(\n    '+argumentsList.join(',\n    ')+'\n  )':''};\nEND;\n/\n`;
+  return `${declarations.length?'DECLARE\n'+declarations.join('\n')+'\n':''}BEGIN\n  ${isFunction?'v_result := ':''}${callName}${argumentsList.length?'(\n    '+argumentsList.join(',\n    ')+'\n  )':''};\n${cursors.map(name=>`  DBMS_SQL.RETURN_RESULT(${name});\n`).join('')}END;\n/\n`;
  }
  throw Error('This SQL action is not available for this object type.');
 }

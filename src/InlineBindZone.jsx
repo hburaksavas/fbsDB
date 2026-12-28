@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {getOracleBindNames} from './oracleBinds';
+import {cursorBindNames,getOracleBindNames} from './oracleBinds';
 import {getSqlStatements} from './sqlStatements';
 import {bindOccurrences} from './inlineBinds';
 import {InlineBindBar} from './InlineBindBar';
@@ -53,7 +53,8 @@ export function InlineBindZone({editor,enabled,store,scopeKey,onPick,refresh=0})
       const node=document.createElement('div');node.className='inline-bind-zone';
       editor.changeViewZones(accessor=>{zone.current={id:accessor.addZone({afterLineNumber:line-1,heightInPx:34,domNode:node,suppressMouseDown:true}),node,root:createRoot(node),line}});
     }
-    zone.current.root.render(<InlineBindBar names={names} entryFor={name=>store.get(scopeKey,name)} onChange={(name,patch)=>{store.set(scopeKey,name,patch);setVersion(value=>value+1)}} onFocusName={focusName} onPick={onPick}/>);
+    const cursors=cursorBindNames(info.sql);
+    zone.current.root.render(<InlineBindBar names={names} entryFor={name=>store.get(scopeKey,name)||(cursors.includes(name)?{type:'REFCURSOR',value:'',isNull:false}:undefined)} onChange={(name,patch)=>{store.set(scopeKey,name,patch);setVersion(value=>value+1)}} onFocusName={focusName} onPick={onPick}/>);
   },[info,version,enabled,editor,scopeKey,refresh]);
   useEffect(()=>{
     const focus=event=>{const input=zone.current.node?.querySelector(`[data-bind-input="${event.detail?.name}"]`);input?.focus()};

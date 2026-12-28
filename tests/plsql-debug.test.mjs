@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { debugUnit, toDatabaseLine, toEditorLine, sameUnit, toggleBreakpoint, shiftBreakpoints, debugVariableNames, debugBreakpoints } from '../src/plsqlDebug.js';
+import { replacesDocument, debugUnit, toDatabaseLine, toEditorLine, sameUnit, toggleBreakpoint, shiftBreakpoints, shiftConditions, debugTypes, debugVariables, debugVariableNames, debugBreakpoints } from '../src/plsqlDebug.js';
 
 const body = `-- billing package
 -- second comment
@@ -51,6 +51,24 @@ test('the names asked for at a paused line are the parameters, variables and loo
   for (const name of ['P_LABEL', 'V_TOTAL', 'I']) assert.ok(names.includes(name), name);
   assert.ok(!names.includes('RUN'));
   assert.deepEqual(debugVariableNames(body, 99), []);
+});
+
+test('text that replaces a whole document is not an edit of its lines', () => {
+  assert.ok(replacesDocument([{ startLine: 1, startColumn: 1, endLine: 1, insertedLines: 7 }], 8));
+  assert.ok(!replacesDocument([{ startLine: 1, startColumn: 1, endLine: 1, insertedLines: 1 }], 9));
+  assert.ok(!replacesDocument([{ startLine: 5, startColumn: 1, endLine: 5, insertedLines: 1 }], 9));
+});
+
+test('a condition moves with its breakpoint and disappears with its line', () => {
+  assert.deepEqual(shiftConditions({ 3: 'a = 1', 7: 'b = 2' }, [{ startLine: 5, endLine: 5, insertedLines: 2 }]), { 3: 'a = 1', 9: 'b = 2' });
+  assert.deepEqual(shiftConditions({ 3: 'a = 1', 7: 'b = 2' }, [{ startLine: 6, endLine: 8, insertedLines: 0 }]), { 3: 'a = 1' });
+});
+
+test('variables carry their types; records are listed by field; IN parameters and constants cannot be changed', () => {
+  const source = 'PROCEDURE p(p_in NUMBER, p_out OUT VARCHAR2) IS\n  TYPE r_t IS RECORD(id NUMBER, name VARCHAR2(20));\n  r r_t;\n  k CONSTANT NUMBER := 1;\n  b BOOLEAN;\nBEGIN\n  NULL;\nEND;';
+  const variables = debugVariables(source, 7);
+  assert.deepEqual(debugTypes(variables), { P_IN: 'NUMBER', P_OUT: 'VARCHAR2', 'R.ID': 'NUMBER', 'R.NAME': 'VARCHAR2(20)', K: 'NUMBER', B: 'BOOLEAN' });
+  assert.deepEqual(variables.filter(item => item.fixed).map(item => item.name), ['P_IN', 'K']);
 });
 
 test('breakpoints of open units become database lines; other tabs are left out', () => {

@@ -11,7 +11,7 @@ import static fbsdb.Contract.*;
 /** Shared call definitions contain parameter metadata only, never execution values. */
 final class RunConfigurations {
     private static final Map<Path,Object> GATES=new ConcurrentHashMap<>();
-    private static final Set<String> INPUT=Set.of("NUMBER","VARCHAR2","NVARCHAR2","DATE","TIMESTAMP","CLOB"), OUTPUT=Set.of("NUMBER","VARCHAR2","NVARCHAR2","DATE","TIMESTAMP");
+    private static final Set<String> INPUT=Set.of("NUMBER","VARCHAR2","NVARCHAR2","DATE","TIMESTAMP","CLOB"), OUTPUT=Set.of("NUMBER","VARCHAR2","NVARCHAR2","DATE","TIMESTAMP","REFCURSOR");
     private static boolean identifier(String value,boolean optional){return optional&&value.isEmpty()||!value.isBlank()&&value.getBytes(StandardCharsets.UTF_8).length<=128&&value.chars().noneMatch(Character::isISOControl);}
     static JsonObject normalize(JsonObject input)throws IOException {
         Contract.validateModel(input,"RoutineRunConfiguration");
@@ -21,7 +21,7 @@ final class RunConfigurations {
         String returnType=kind.equals("FUNCTION")?text(input,"returnBindType",""):"";if(kind.equals("FUNCTION")&&!OUTPUT.contains(returnType))throw new IOException("Unsupported function return bind type.");
         var result=new JsonArray();var seen=new HashSet<String>();
         for(var value:parameters){var item=value.getAsJsonObject();String parameter=text(item,"name",""),type=text(item,"bindType",""),mode=text(item,"mode",""),oracleType=text(item,"oracleType","");boolean optional=flag(item,"optional"),useDefault=flag(item,"useDefault");
-            if(!identifier(parameter,false)||!seen.add(parameter)||oracleType.isBlank()||oracleType.length()>256||!Set.of("IN","OUT","IN OUT").contains(mode)||!(mode.equals("IN")?INPUT:OUTPUT).contains(type)||useDefault&&(!optional||!mode.equals("IN")))throw new IOException("Invalid parameter type, mode or default omission.");
+            if(!identifier(parameter,false)||!seen.add(parameter)||oracleType.isBlank()||oracleType.length()>256||!Set.of("IN","OUT","IN OUT").contains(mode)||!(mode.equals("IN")?INPUT:OUTPUT).contains(type)||mode.equals("IN OUT")&&type.equals("REFCURSOR")||useDefault&&(!optional||!mode.equals("IN")))throw new IOException("Invalid parameter type, mode or default omission.");
             result.add(object("name",parameter,"oracleType",oracleType,"bindType",type,"mode",mode,"optional",optional,"useDefault",useDefault,"sensitive",flag(item,"sensitive")));
         }
         return object("version",1,"id",text(input,"id",""),"name",name.strip(),"owner",text(input,"owner",""),"packageName",text(input,"packageName",""),"routineName",text(input,"routineName",""),"kind",kind,"returnBindType",returnType,"parameters",result,"revision",revision);

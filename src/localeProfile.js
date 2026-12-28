@@ -2,8 +2,14 @@ const regionNames={'en-US':'English (United States)','tr-TR':'Türkçe (Türkiye
 export function detectedRegion(locale='en-US'){
   try{const parsed=new Intl.Locale(Intl.getCanonicalLocales(locale)[0]||'en-US');return parsed.region?parsed.baseName:[parsed.language,parsed.script,parsed.maximize().region].filter(Boolean).join('-')}catch{return 'en-US'}
 }
+// Asked for every number cell, and an Intl formatter is slow to build.
+const commaDecimals=new Map();
 export function usesCommaDecimal(locale='en-US'){
-  try{return new Intl.NumberFormat(locale).formatToParts(1.1).some(part=>part.type==='decimal'&&part.value===',')}catch{return false}
+  if(!commaDecimals.has(locale)){
+    let comma=false;try{comma=new Intl.NumberFormat(locale).formatToParts(1.1).some(part=>part.type==='decimal'&&part.value===',')}catch{}
+    commaDecimals.set(locale,comma);
+  }
+  return commaDecimals.get(locale);
 }
 export function effectiveLanguage(){return 'en'}
 export function effectiveRegion(preference,systemLocale){return preference==='system'?detectedRegion(systemLocale?.region||globalThis.navigator?.language||'en-US'):preference||'en-US'}

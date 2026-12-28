@@ -1,0 +1,12 @@
+.test-variables{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.test-variables-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.test-variables-bar span{color:var(--muted);font-size:12px}
+.test-variables-table{flex:1;min-height:0;overflow:auto}
+.test-variables-table table{width:100%;border-collapse:collapse;font-size:12px}
+.test-variables-table th,.test-variables-table td{padding:4px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.test-variables-table thead th{position:sticky;top:0;z-index:1;background:var(--surface-raised);color:var(--muted);font-size:11px}
+.test-variables-table tbody th{padding-top:8px;font-weight:600;white-space:nowrap}
+.test-variables-table input,.test-variables-table textarea,.test-variables-table select{padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:inherit;font-size:12px}
+.test-variables-table input,.test-variables-table textarea{width:100%;min-width:140px;resize:vertical}
+.test-variables-table output{display:block;max-height:120px;padding:4px 0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.test-variables-table .is-changed output{color:var(--foreground);font-weight:600}
+.test-variables-empty{margin:0;padding:16px 10px;color:var(--muted);font-size:12px}

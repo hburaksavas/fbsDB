@@ -34,7 +34,7 @@ function ResultRenderMeasurement({result,onMeasured}){
 }
 
 export function SqlResultsView({ actions = {}, runShortcut, result, editorSql, runState, executing, cancelling, outcome, startedAt, filter = "", pageSize = 1000, region, language='en', fetching = false, pageError = "", initialView = {}, streamState, connected, transactionOpen, sourceDefinition, memoryItems=[], liveAppearance, linkedColumn, budget }) {
-  const { onRun, onFindObject, onCancel, onFetchMore, onViewStateChange, onResultRendered, onSql, onRelated, onStreamExport, onCancelExport, onServerFilter, onClearServerFilter, onConnect, onEdit, onExportColumns, onLookup, onClearFilter, onChildren, onSourceDefinition, onCloseSourceDefinition, onUpdateDraft, onGenerateSql, onMetadata, onPin, onExplain, onReleaseResult, onExportInsert, onAppearanceApplied, onSelectionSummary, onSmartObject, onColumnSource } = actions;
+  const { onRun, onFindObject, onCancel, onFetchMore, onViewStateChange, onResultRendered, onSql, onRelated, onStreamExport, onCancelExport, onServerFilter, onClearServerFilter, onConnect, onEdit, onExportColumns, onLookup, onClearFilter, onChildren, onSourceDefinition, onCloseSourceDefinition, onUpdateDraft, onGenerateSql, onMetadata, onPin, onExplain, onReleaseResult, onExportInsert, onAppearanceApplied, onSmartObject, onColumnSource } = actions;
   const [page, setPage] = useState(initialView.page || 0), [requestedPage, setRequestedPage] = useState(null);
   const [sortColumn, setSortColumn] = useState(initialView.sortColumn ?? -1);
   const [sortDirection, setSortDirection] = useState(initialView.sortDirection || "asc");
@@ -43,10 +43,9 @@ export function SqlResultsView({ actions = {}, runShortcut, result, editorSql, r
   useEffect(()=>{if(!liveAppearance)return;setOptions(current=>liveResultAppearance(current,liveAppearance.patch));onAppearanceApplied?.(liveAppearance.sequence)},[liveAppearance?.sequence]);
   useEffect(() => { if (!pivotPanelOpen) return; const closeOnEscape = event => { if (event.key !== 'Escape' || document.querySelector('.result-hover-popover-anchor, .modal-backdrop')) return; event.preventDefault(); event.stopPropagation(); setPivotPanelOpen(false); document.querySelector('.results-toolbar button[aria-label="Pivot options"]')?.focus(); }; document.addEventListener('keydown', closeOnEscape, true); return () => document.removeEventListener('keydown', closeOnEscape, true); }, [pivotPanelOpen]);
   const openTools=(section='Overview')=>{if(section==='Commands'){window.dispatchEvent(new Event('fbsdb.result.openCommands'));return;}window.dispatchEvent(new CustomEvent('fbsdb.result.openPopover',{detail:{id:section}}));};
-  const selectionSummaryCallback=useRef(onSelectionSummary);selectionSummaryCallback.current=onSelectionSummary;
   const [copySelection,setCopySelection]=useState(null);
   const columnSourceRef=useRef(onColumnSource);columnSourceRef.current=onColumnSource;
-  const handleSelectionChange=useCallback((hasSelectedCells,columnIndex,summary)=>{setHasSelection(hasSelectedCells);columnSourceRef.current?.(hasSelectedCells?columnIndex:null,false);setCopySelection(summary);setSelectedColumn(hasSelectedCells?columnIndex:null);selectionSummaryCallback.current?.(summary)},[]);
+  const handleSelectionChange=useCallback((hasSelectedCells,columnIndex,summary)=>{setHasSelection(hasSelectedCells);columnSourceRef.current?.(hasSelectedCells?columnIndex:null,false);setCopySelection(summary);setSelectedColumn(hasSelectedCells?columnIndex:null)},[]);
   const command = action => { if(action.type==='cancelExport')onCancelExport?.();else if(action.type==='goTo'){ const index=action.kind==='column'?-1:visibleRows.findIndex(item=>item.index+1===Number(action.target)); if(index>=0)setPage(Math.floor(index/pageSize)); setGridCommand({...action,seq:Date.now()}); }else setGridCommand({...action,seq:Date.now()}); };
   const resetResultView=()=>{setOptions(structuredClone(result?.defaultOptions||{}));setSortColumn(-1);setSortDirection("asc");setRowOrder([]);setPage(0);setRequestedPage(null);setLayouts({});onClearFilter?.();setResetGeneration(value=>value+1)};
   const handledResetGeneration=useRef(0);

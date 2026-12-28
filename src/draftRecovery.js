@@ -1,9 +1,11 @@
 // Deliberately allowlist document fields. Session objects include credentials,
 // bind values and result rows and must never be serialized into draft recovery.
+import { normalizeTestWindow } from './testWindow.js';
+
 export function draftSnapshot(tabs, activeTabId, activeFile, now=Date.now()) {
   const files=tabs.filter(tab=>!tab.readOnly).map(tab=>{
     const current=tab.id===activeTabId?{...tab,...activeFile}:tab;
-    return {id:current.id,name:current.name,path:current.path||null,content:String(current.content||''),dirty:Boolean(current.dirty),connectionProfileId:current.connectionProfileId||null};
+    return {id:current.id,name:current.name,path:current.path||null,content:String(current.content||''),dirty:Boolean(current.dirty),connectionProfileId:current.connectionProfileId||null,...(current.testWindow?{testWindow:normalizeTestWindow(current.testWindow)}:{}),...(current.commandWindow===true?{commandWindow:true}:{})};
   });
   return {version:1,savedAt:now,activeTabId,files};
 }

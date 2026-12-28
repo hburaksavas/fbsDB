@@ -1346,6 +1346,36 @@ export const bridgeContract = {
         ]
       }
     },
+    "file.readScript": {
+      "handler": "file",
+      "resumeSession": false,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
     "file.save": {
       "handler": "file",
       "resumeSession": false,
@@ -1378,6 +1408,28 @@ export const bridgeContract = {
           }
         },
         "required": [
+          "content"
+        ]
+      }
+    },
+    "file.saveText": {
+      "handler": "file",
+      "resumeSession": false,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "tabId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileName",
           "content"
         ]
       }
@@ -1925,6 +1977,12 @@ export const bridgeContract = {
           },
           "sourceReviewId": {
             "type": "string"
+          },
+          "previousResultIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -3336,6 +3394,12 @@ export const bridgeContract = {
                 },
                 "line": {
                   "type": "integer"
+                },
+                "condition": {
+                  "type": "string"
+                },
+                "types": {
+                  "type": "object"
                 }
               },
               "required": [
@@ -3398,6 +3462,63 @@ export const bridgeContract = {
         "required": [
           "frame",
           "names"
+        ]
+      }
+    },
+    "debug.evaluate": {
+      "handler": "oracle",
+      "resumeSession": false,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "expressions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "types": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "frame",
+          "expressions"
+        ]
+      }
+    },
+    "debug.setValue": {
+      "handler": "oracle",
+      "resumeSession": false,
+      "payload": {
+        "type": "object",
+        "properties": {
+          "tabId": {
+            "type": "string"
+          },
+          "frame": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "frame",
+          "name",
+          "value"
         ]
       }
     },
@@ -4455,6 +4576,66 @@ export const bridgeContract = {
         "diskVersion"
       ]
     },
+    "file.script": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": []
+    },
+    "file.textSaved": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": []
+    },
     "host.error": {
       "type": "object",
       "properties": {
@@ -5175,6 +5356,59 @@ export const bridgeContract = {
         },
         "sqlVersion": {
           "type": "string"
+        },
+        "cursorResults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "implicit": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "$ref": "SqlColumn"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array"
+                }
+              },
+              "returnedRows": {
+                "type": "number"
+              },
+              "elapsedMs": {
+                "type": "number"
+              },
+              "resultId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hasMore": {
+                "type": "boolean"
+              },
+              "pageSize": {},
+              "offset": {},
+              "profileId": {},
+              "transactionPending": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          }
         }
       },
       "required": [
@@ -6625,6 +6859,15 @@ export const bridgeContract = {
         },
         "frames": {
           "type": "array"
+        },
+        "breakpoint": {
+          "type": "integer"
+        },
+        "conditionError": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -6681,6 +6924,66 @@ export const bridgeContract = {
       "required": [
         "frame",
         "values"
+      ]
+    },
+    "debug.evaluate": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "results": {
+          "type": "array"
+        }
+      },
+      "required": [
+        "frame",
+        "results"
+      ]
+    },
+    "debug.setValue": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tabId": {
+          "type": "string"
+        },
+        "autoCommit": {
+          "type": "boolean"
+        },
+        "frame": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "frame",
+        "name"
       ]
     },
     "debug.source": {

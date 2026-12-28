@@ -1,6 +1,6 @@
 import { lexOracle } from './oracleLexer.js';
 
-export const inlineBindTypes = ['VARCHAR2', 'NUMBER', 'DATE', 'TIMESTAMP'];
+export const inlineBindTypes = ['VARCHAR2', 'NUMBER', 'DATE', 'TIMESTAMP', 'REFCURSOR'];
 const booleanLikeName = /^(is|has|can|should|allow|enable[d]?|active|flag)_|_(flag|yn|ind)$|^(active|enabled|deleted|flag)$/i;
 
 // Every :name occurrence of a statement with its offsets, for highlighting; strings and comments are skipped like the bind form does.
@@ -17,6 +17,7 @@ export function bindOccurrences(sql) {
 
 // Which control a bind gets: dates use a calendar, flag-like names explicit choices, everything else plain text/number input.
 export function inputKind(name, type) {
+  if (type === 'REFCURSOR') return 'cursor';
   if (type === 'DATE' || type === 'TIMESTAMP') return 'datetime';
   if (type === 'VARCHAR2' && booleanLikeName.test(String(name))) return 'choice';
   return type === 'NUMBER' ? 'number' : 'text';
@@ -52,6 +53,7 @@ export function inlineBindParameters(names, entries) {
   const parameters = [], missing = [];
   for (const name of names) {
     const entry = entries(name);
+    if (entry?.type === 'REFCURSOR') { parameters.push({ name, type: entry.type, value: null }); continue; }
     if (!entry || (!entry.isNull && entry.value === '')) { missing.push(name); continue; }
     parameters.push({ name, type: entry.type, value: entry.isNull ? null : entry.type === 'DATE' || entry.type === 'TIMESTAMP' ? datetimeBindText(entry.value) : entry.value });
   }

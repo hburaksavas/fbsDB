@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {interfaceZoom} from './popupPosition.js';
 import {ChevronDown,Plus} from 'lucide-react';
 
 // Main part keeps the existing Ctrl+N behaviour; the dropdown only chooses a different profile or starter text.
@@ -12,7 +13,7 @@ export function NewQuerySplitButton({label,profiles=[],templates=[],onNew,onProf
   const pointer=event=>{if(!root.current?.contains(event.target)&&!trigger.current?.contains(event.target))close(false)};
   document.addEventListener('pointerdown',pointer,true);return()=>document.removeEventListener('pointerdown',pointer,true);
  },[menu]);
- const open=()=>{const rect=trigger.current.getBoundingClientRect();setMenu({left:Math.max(6,Math.min(rect.right-260,innerWidth-266)),top:rect.bottom+4})};
+ const open=()=>{const rect=trigger.current.getBoundingClientRect();const zoom=interfaceZoom();setMenu({left:Math.max(6,Math.min(rect.right/zoom-260,innerWidth/zoom-266)),top:rect.bottom/zoom+4})};
  const choose=run=>{close(false);run()};
  const keys=event=>{
   if(event.key==='Escape'||event.key==='Tab'){event.preventDefault();close();return}

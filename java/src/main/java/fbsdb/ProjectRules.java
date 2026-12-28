@@ -9,7 +9,7 @@ import static fbsdb.Contract.*;
 /** Checks and normalizes project rules before they are written to .fbsdb/workspace.json. */
 final class ProjectRules {
     private static final Set<String> SOURCE_TYPES = Set.of("SQL","PACKAGE","PACKAGE BODY","PROCEDURE","FUNCTION","TRIGGER");
-    private static final Set<String> BIND_TYPES = Set.of("VARCHAR2","NUMBER","DATE","TIMESTAMP","CLOB");
+    private static final Set<String> BIND_TYPES = Set.of("VARCHAR2","NUMBER","DATE","TIMESTAMP","CLOB","REFCURSOR");
     private static final Set<String> AREAS = Set.of("packages","migrations","scripts","tests");
     private static final Set<Integer> PAGE_SIZES = Set.of(100,500,1000,5000,10000);
     private static final Set<String> STYLES = Set.of("snake","camel","pascal","upper");

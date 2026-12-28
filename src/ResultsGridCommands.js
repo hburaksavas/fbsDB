@@ -71,7 +71,7 @@ export function columnAction(ctx, action, payload) {
     if(action==='sourceExpression'){closeColumnMenu(false);onColumnSource?.(i,true);return}
     if(action==='clearAlias'){onColumnAlias?.(columnAliasKey(columns,i),'');closeColumnMenu();return}
     const clipboard=text=>{navigator.clipboard.writeText(text).then(()=>{setCopyState('Column copied');notifyFeedback({kind:'success',title:'Results',message:'Column copied'})},()=>{setCopyState('Clipboard unavailable');notifyFeedback({kind:'error',title:'Results',message:'Clipboard unavailable'})})};
-    if(action==='format'){const rect=trigger.getBoundingClientRect();formatTrigger.current=trigger;setFormatMenu({column:i,position:{left:Math.max(8,Math.min(rect.left,innerWidth-300)),top:Math.max(8,Math.min(rect.bottom+6,innerHeight-450))}});closeColumnMenu(false);return;}
+    if(action==='format'){const rect=trigger.getBoundingClientRect();formatTrigger.current=trigger;setFormatMenu({column:i,position:{left:rect.left,top:rect.top,bottom:rect.bottom}});closeColumnMenu(false);return;}
     if(action==='sql'){closeColumnMenu(false);onSql?.(columnSqlDraft(column,payload));return;}
     if(action==='source'){closeColumnMenu(false);select(0,c);setInspectorMode('source');setInspectorVisible(true);onSourceDefinition?.(column);return;}
     if(action==='select'){selectLoadedColumn(i);setColumnMenu(null);return;}

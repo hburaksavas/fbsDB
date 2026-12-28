@@ -7,6 +7,9 @@ import { getOracleBindNames } from "./oracleBinds";
 import { completionCancellation } from "./oracleMetadataBroker";
 import { editableObjectDefinition, objectSqlDraft, qualifiedObject } from "./oracleObjectActions.js";
 import { oracleSchemaKey } from "./OracleObjectTree.jsx";
+import { routineTestBlock } from "./testWindow.js";
+
+const routineChoices=(members,prefix)=>members.map(r=>({id:prefix+r.subprogramId,label:r.name+' ('+(r.parameters||[]).map(p=>p.name+' '+p.mode+' '+p.type).join(', ')+')'+(r.returnType?' → '+r.returnType:''),icon:'sql'}));
 
 export async function objectContextAction(ctx, action, context) {
   const {
@@ -47,8 +50,16 @@ export async function objectContextAction(ctx, action, context) {
     }
     if(action.startsWith('sql:')){
       const kind=action.slice(4),metadata=['insert','update','merge'].includes(kind)?await load('objectDraftMetadata'):kind.startsWith('call')?await load('metadata'):{};
-      if(kind==='call'&&metadata.members?.length>1)return {choices:metadata.members.map(r=>({id:'sql:call:'+r.subprogramId,label:r.name+' ('+(r.parameters||[]).map(p=>p.name+' '+p.mode+' '+p.type).join(', ')+')'+(r.returnType?' → '+r.returnType:''),icon:'sql'}))};
+      if(kind==='call'&&metadata.members?.length>1)return {choices:routineChoices(metadata.members,'sql:call:')};
       const text=objectSqlDraft(item,kind,metadata);check();openObjectSqlDraft(text,item,profileId);return;
+    }
+    if(action==='test'||action.startsWith('test:')){
+      const {members=[]}=await load('metadata'),wanted=action.slice(5);
+      if(!wanted&&members.length>1)return {choices:routineChoices(members,'test:')};
+      const routine=wanted?members.find(r=>String(r.subprogramId)===wanted):members[0];
+      if(!routine)throw Error('No accessible call signature is available.');
+      const draft=routineTestBlock(item,routine);check();
+      openObjectSqlDraft(draft.sql,item,profileId,false,{name:'Test '+(item.type==='PACKAGE'?item.name+'.'+routine.name:item.name),testWindow:draft.testWindow});return;
     }
     throw Error('This object action is unavailable.');
   }

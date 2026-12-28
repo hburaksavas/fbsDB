@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {unzoomedRect} from './popupPosition.js';
 import {assignKeyTips,controlLabel,isCleanAltTap,isKeyTipTarget} from './keyAccess.js';
 
 const targetSelector='button, [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], a[href], input[type="checkbox"]';
@@ -37,7 +38,7 @@ export function KeyTips({enabled}) {
       if (state.active) { close(); return; }
       const targets = collectTargets();
       const assigned = assignKeyTips(targets);
-      const visible = targets.filter(target => assigned.has(target.id)).map(target => ({ ...target, key: assigned.get(target.id), rect: target.element.getBoundingClientRect() }));
+      const visible = targets.filter(target => assigned.has(target.id)).map(target => ({ ...target, key: assigned.get(target.id), rect: unzoomedRect(target.element.getBoundingClientRect()) }));
       if (!visible.length) return;
       state.active = true; state.tips = visible; setTips(visible);
     };

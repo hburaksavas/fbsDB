@@ -11,5 +11,6 @@ test('semantic ranges distinguish parameters, shadowed locals, known columns and
 test('semantic analysis honors the visible range and bounds large documents',()=>{
  const source='DECLARE x NUMBER; BEGIN x := 1; END;';const start=source.indexOf('BEGIN'),result=semanticHighlights(source,start,source.length,{});
  assert.ok(result.tokens.every(token=>token.start>=start));assert.equal(result.tokens.length,1);
- assert.equal(semanticHighlights(' '.repeat(100001),0,100001).truncated,true);
+ const long='/*'+' '.repeat(200000)+'*/'+source,at=long.indexOf('BEGIN');assert.equal(semanticHighlights(long,at,long.length,{}).tokens.length,1);
+ assert.equal(semanticHighlights(' '.repeat(512*1024),0,10).truncated,true);
 });

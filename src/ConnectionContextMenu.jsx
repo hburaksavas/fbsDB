@@ -2,6 +2,7 @@ import {FilteredMenuItems} from './FilteredMenuItems.jsx';
 import {useFeedbackState,Feedback} from './Feedback';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {placePopup} from './popupPosition.js';
 import {FilePlus2,PlugZap,Unplug,RefreshCw,Pencil,Copy,Star,FolderInput,Tags,Trash2,Plus,FolderPlus,Settings2,ChevronRight,ChevronLeft,Check,Database} from 'lucide-react';
 import {folderOptions} from './connectionOrganization';
 import {restoreFocus} from './focusManagement';
@@ -21,7 +22,7 @@ export function ConnectionContextMenu({context,organization,favorites=[],activeP
  const profile=context.kind==='profile'?context.item:null,folder=context.kind==='folder'?context.item:null;
  const assignment=profile?organization.assignments[profile.id]||{folderId:profile.folderId||null,groupIds:profile.groupIds||[]}:null;
  const current=profile?.id===activeProfileId,inUse=profile&&usedProfileIds.includes(profile.id);
- useLayoutEffect(()=>{const root=ref.current,r=root.getBoundingClientRect();root.style.left=`${Math.max(6,Math.min(context.x,innerWidth-r.width-6))}px`;root.style.top=`${Math.max(6,Math.min(context.y,innerHeight-r.height-6))}px`;root.querySelector('button:not(:disabled)')?.focus({preventScroll:true})},[context,panel,error]);
+ useLayoutEffect(()=>{const root=ref.current;placePopup(root,context);root.querySelector('button:not(:disabled)')?.focus({preventScroll:true})},[context,panel,error]);
  useLayoutEffect(()=>{
   const root=ref.current;
   const dismiss=event=>{if(!root.contains(event.target))closeRef.current()};

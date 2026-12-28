@@ -2,7 +2,7 @@
 // as editor lines; a unit's database line counts from the line that holds its
 // PACKAGE/PROCEDURE/... keyword, which is how ALL_SOURCE numbers it.
 import { oracleSourceDeclaration } from './oracleSourceIdentity.js';
-import { plsqlVisibleSymbols } from './plsqlStructure.js';
+import { plsqlVisibleSymbols, plsqlVisibleTypes } from './plsqlStructure.js';
 
 const DEBUGGABLE = ['PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY', 'TRIGGER', 'TYPE', 'TYPE BODY'];
 const PLAIN = /^[A-Za-z][A-Za-z0-9_$#]*$/;
@@ -46,18 +46,36 @@ export function shiftBreakpoints(lines = [], changes = []) {
   return [...new Set(result)].sort((a, b) => a - b);
 }
 
+// Showing another tab replaces the editor's whole text. That is no edit, so breakpoints stay on their lines.
+export const replacesDocument = (changes, lineCount) => changes.length === 1 && changes[0].startLine === 1 && changes[0].startColumn === 1 && changes[0].insertedLines + 1 === lineCount;
+
+// A condition belongs to its line, so it moves and disappears with the breakpoint.
+export function shiftConditions(conditions = {}, changes = []) {
+  return Object.fromEntries(Object.entries(conditions).flatMap(([line, text]) => shiftBreakpoints([Number(line)], changes).map(moved => [moved, text])));
+}
+
 // Names whose values are asked for at a paused line. Over-asking is harmless:
 // the debugger leaves out names that are not in scope there.
-export function debugVariableNames(source, editorLine) {
+export const debugVariableNames = (source, editorLine) => debugVariables(source, editorLine).map(item => item.name);
+
+// The same names with their declared types; a record of a type declared here is listed by its fields.
+export function debugVariables(source, editorLine) {
   const lines = (source || '').split('\n');
   if (editorLine < 1 || editorLine > lines.length) return [];
   const offset = lines.slice(0, editorLine - 1).reduce((sum, line) => sum + line.length + 1, 0) + Math.max(0, lines[editorLine - 1].search(/\S|$/));
   try {
+    const types = plsqlVisibleTypes(source, offset);
     return plsqlVisibleSymbols(source, offset)
       .filter(symbol => ['variable', 'parameter', 'iterator', 'constant'].includes(symbol.kind) && PLAIN.test(symbol.name))
-      .map(symbol => symbol.name.toUpperCase());
+      .flatMap(symbol => {
+        const name = symbol.name.toUpperCase(), record = types.get((symbol.type || '').toUpperCase());
+        const fixed = symbol.kind === 'constant' || symbol.kind === 'parameter' && symbol.mode === 'IN';
+        return record?.kind === 'record' ? record.fields.filter(field => PLAIN.test(field.name)).map(field => ({ name: `${name}.${field.name.toUpperCase()}`, type: field.type || '', fixed })) : [{ name, type: symbol.type || '', fixed }];
+      });
   } catch { return []; }
 }
+
+export const debugTypes = variables => Object.fromEntries(variables.map(item => [item.name, item.type]));
 
 export function debugBreakpoints(tabs, breakpointsByTab) {
   const units = [];

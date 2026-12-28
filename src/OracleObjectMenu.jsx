@@ -2,6 +2,7 @@ import {FilteredMenuItems} from './FilteredMenuItems.jsx';
 import {useFeedbackState,Feedback} from './Feedback';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {placePopup} from './popupPosition.js';
 import {BookOpen,Code2,Copy,FileCode2,Link2,Star,RefreshCw,ChevronRight,ChevronLeft,Database} from 'lucide-react';
 import {oracleObjectMenu} from './oracleObjectActions.js';
 import {restoreFocus} from './focusManagement.js';
@@ -12,7 +13,7 @@ export function OracleObjectMenu({context,favorite,onAction,onClose}){
  const [page,setPage]=useState(null),[choices,setChoices]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useFeedbackState('',{title:'Object action failed'}),[theme,setTheme]=useState(document.documentElement.dataset.theme||'default');
  const all=oracleObjectMenu(context.item,favorite),items=page==='overloads'?choices:page?all.find(a=>a.id===page)?.children||[]:all;
  useEffect(()=>{const observer=new MutationObserver(()=>setTheme(document.documentElement.dataset.theme||'default'));observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});return()=>observer.disconnect()},[]);
- useLayoutEffect(()=>{const node=root.current,r=node.getBoundingClientRect();node.style.left=`${Math.max(6,Math.min(context.x,innerWidth-r.width-6))}px`;node.style.top=`${Math.max(6,Math.min(context.y,innerHeight-r.height-6))}px`;node.querySelector('button:not(:disabled)')?.focus({preventScroll:true})},[context,page,error]);
+ useLayoutEffect(()=>{const node=root.current;placePopup(node,context);node.querySelector('button:not(:disabled)')?.focus({preventScroll:true})},[context,page,error]);
  useEffect(()=>{
   mounted.current=true;
   const pointer=e=>{if(!root.current?.contains(e.target))close.current()};

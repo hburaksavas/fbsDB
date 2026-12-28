@@ -2,6 +2,7 @@ import {FilteredMenuItems} from './FilteredMenuItems.jsx';
 import {useFeedbackState,Feedback} from './Feedback';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {placePopup} from './popupPosition.js';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { visibleFocusTargets } from './focusManagement';
 import { columnKind, columnStatistics, validateColumnRule } from './resultColumnActions';
@@ -16,9 +17,7 @@ export function ColumnActionsMenu({ column, index, position, trigger, portalTarg
   const statistics=useMemo(()=>panel==='statistics'?columnStatistics(rows,column,index):null,[panel,rows,column,index]);
   useLayoutEffect(()=>{
     const menu=root.current;if(!menu)return;
-    const rect=menu.getBoundingClientRect();
-    menu.style.left=`${Math.max(8,Math.min(position.x,innerWidth-rect.width-8))}px`;
-    menu.style.top=`${Math.max(8,Math.min(position.y,innerHeight-rect.height-8))}px`;
+    placePopup(menu,position,8);
     (menu.querySelector('[data-autofocus]')||visibleFocusTargets(menu)[0])?.focus({preventScroll:true});
   },[panel,position]);
   useEffect(()=>{

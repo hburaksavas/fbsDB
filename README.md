@@ -32,6 +32,7 @@ The Java app reads the saved connection definitions of the .NET app on first use
 
 - Oracle-aware completion, schema suggestions, snippets, formatting, diagnostics, signature help and hover.
 - Bind prompts, execution plans, query cancellation and `DBMS_OUTPUT`.
+- REF CURSOR binds (type `REFCURSOR`) and `DBMS_SQL.RETURN_RESULT` results of a PL/SQL block open as result sets. They stay until the tab's next run unless pinned.
 - DML waits for an explicit Commit or Rollback. A single top-level DDL asks for confirmation and is refused while a transaction is pending.
 - **Ctrl+P** searches open editors, workspace files, loaded Oracle objects, profiles, SQL history, symbols, settings and commands. Most actions described below are palette commands.
 - A side editor can show a second document beside the main one, and a tab can be moved into its own window together with its session, fetched rows and pending transaction.
@@ -40,7 +41,9 @@ The Java app reads the saved connection definitions of the .NET app on first use
 ### PL/SQL development
 
 - **Compare and compile** shows the current server source beside the SQL to compile and requires explicit confirmation. The server revision is checked again just before the DDL.
-- **Debugging** uses `DBMS_DEBUG`: line breakpoints (F9), Continue, Step over/into/out, call stack and read-only values. The account needs `DEBUG CONNECT SESSION`.
+- **Command window** (**Run → New command window**): type SQL and SQL*Plus style commands, or run a script with `@file` or from the editor above. It runs inside the application, in the tab's session and transaction; `HOST`, `CONNECT` and page layout commands are not available. `CONNECT` ends the input, because what follows it is meant for another session. A spool file is saved through a dialog at `SPOOL OFF` or when the script that started it ends; `SPOOL name APPEND` continues what this window spooled under that name.
+- **Test window** (**Run → New test window**, or **Test…** on a procedure, function or package): a PL/SQL block with a table of its variables, their values and their results. Run and Debug use the values in the table, cursors open in Results, and values are never saved. Any SQL tab can be shown as one from Ctrl+P.
+- **Debugging** uses `DBMS_DEBUG`: line breakpoints (F9), with a PL/SQL condition if you like (Shift+F9), Continue, Step over/into/out, call stack, watch expressions, and values that can be changed while the call is paused. IN parameters, constants and CLOBs stay read-only. Expressions run in the debugger's own session, so functions in them do not see the paused call's package state. A paused call is aborted after 15 minutes without a step. The account needs `DEBUG CONNECT SESSION`.
 - **Profiling** uses `DBMS_PROFILER` and lists unit times and the slowest lines, with marks beside open sources.
 - **Run configurations** build a reviewable anonymous block for a procedure or function call, with typed arguments; definitions are saved under `.fbsdb/runs/` without values.
 - Package specification and body share one tab (**Alt+O** switches). Outline, breadcrumbs, go to definition, find references, bookmarks and foldable `-- #region` comments work on local source.

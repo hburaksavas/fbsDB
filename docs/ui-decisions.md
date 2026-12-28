@@ -57,7 +57,7 @@ User-approved on 2026-11-09 and removed by the user's decision on 2026-11-16. Do
 User-approved product decision. Preserve these choices in later changes.
 
 - The debugger uses `DBMS_DEBUG` with two sessions: the tab's own session runs the statement, a second unpooled connection of the same profile drives it. No JDWP listener or network ACL is needed.
-- First version: line breakpoints (F9 or gutter click in stored PL/SQL source), Continue, Step over/into/out, Stop, call stack and read-only values. No variable editing, conditional breakpoints or watches yet.
+- First version: line breakpoints (F9 or gutter click in stored PL/SQL source), Continue, Step over/into/out, Stop, call stack and read-only values. Added on 2026-12-29: conditions on breakpoints (Shift+F9), watch expressions, and changing a value by clicking it in the panel.
 - Debug runs the statement at the caret of a SQL tab, in that tab's own session, like Run: the same NLS settings, package state and transaction; changes wait for Commit or Rollback as after a normal run. It is refused from a unit's own source, which would compile it.
 - Units without debug information are listed and recompiled with `ALTER … COMPILE DEBUG` only after the user confirms; never on a PROD connection.
 

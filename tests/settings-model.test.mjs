@@ -89,7 +89,7 @@ test('changing regional formats refreshes table selections without resetting unr
  settings=changeRegionalFormats(settings,'tr-TR','D:/SQL');
  const options=newResultDefaults(settings,'D:/SQL');
  assert.equal(options.locale,'tr-TR');assert.equal(options.sortLocale,'tr-TR');
- assert.equal(options.grouping,true);assert.equal(options.dateFormat,'local');
+ assert.equal(options.grouping,false);assert.equal(options.dateFormat,'local');
  assert.equal(options.wrap,true);assert.equal(options.decimals,3);
  assert.equal(options.exportSettings.delimiter,'|');
  assert.equal(resolveSetting(settings,'results.locale','D:/Other').value,'tr-TR');

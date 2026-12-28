@@ -190,7 +190,7 @@ try{
     assert.deepEqual((await read(`SELECT COUNT(*) FROM ${TABLE} WHERE ID=90`))[0],['0'],'The returned session lost the rollback.');
   });
 
-  await check('debugger: F9 breakpoint in a procedure source, Debug from a SQL tab, compile prompt, pause, values, step and finish',async()=>{
+  await check('debugger: F9 and conditional breakpoints in a procedure source, Debug from a SQL tab, compile prompt, pause, values, watch, changed value, step and finish',async()=>{
     await showTab(tabA);
     const source=`CREATE OR REPLACE PROCEDURE ${DEBUG_PROC}(p_n IN NUMBER) IS\n  v_total NUMBER := 0;\nBEGIN\n  FOR i IN 1..p_n LOOP\n    v_total := v_total + i;\n  END LOOP;\n  v_total := v_total * 10;\nEND;`;
     // Running a unit's source goes through the app's review-and-compile dialog.
@@ -203,6 +203,10 @@ try{
     await cdp.evaluate(`(()=>{const e=${editor};e.setPosition({lineNumber:7,column:3});e.focus()})()`);
     await cdp.key('F9');
     await cdp.until(`document.querySelector('.debug-breakpoint-glyph')`,'Breakpoint drawn');
+    await cdp.evaluate(`(()=>{const e=${editor};e.setPosition({lineNumber:5,column:5});e.focus()})()`);
+    await cdp.key('F9',8);await cdp.until(`document.querySelector('[aria-label="Condition"]')`,'Condition dialog');
+    await set('[aria-label="Condition"]','i = 2');await cdp.textClick('[aria-label="Breakpoint condition"] button','Save');
+    await cdp.until(`document.querySelector('.debug-condition-glyph')&&document.querySelectorAll('.debug-breakpoint-glyph').length===2`,'Conditional breakpoint drawn');
     await showTab(tabB);
     await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(`BEGIN ${DEBUG_PROC}(3); END;`)});e.setPosition({lineNumber:1,column:1});e.focus()})()`);
     await cdp.evaluate(`window.__qaDebug=[];fbsdbJavaHost.addEventListener('message',e=>{const m=typeof e.data==='string'?JSON.parse(e.data):e.data;if(String(m.type).startsWith('debug.')||m.type==='host.error'||m.type==='sql.result'||m.type==='sql.error')window.__qaDebug.push(JSON.stringify(m).slice(0,400))})`);
@@ -211,16 +215,30 @@ try{
     await cdp.until(`document.querySelector('[aria-label="Compile for debugging"]')`,'Compile prompt',30000);
     assert.match(await cdp.evaluate(`document.querySelector('[aria-label="Compile for debugging"]').textContent`),new RegExp(DEBUG_PROC));
     await cdp.textClick('[aria-label="Compile for debugging"] button','Compile and debug');
-    try{await cdp.until(`document.querySelector('[aria-label="Debugger"] [role="status"]')?.textContent==='Paused at ${DEBUG_PROC} line 7'`,'Paused at the breakpoint',60000);}
+    try{await cdp.until(`document.querySelector('[aria-label="Debugger"] [role="status"]')?.textContent==='Paused at ${DEBUG_PROC} line 5'`,'Paused where the condition holds',60000);}
     catch(error){throw new Error(error.message+' | Debug messages: '+JSON.stringify(await cdp.evaluate('window.__qaDebug'))+' | Panel: '+await cdp.evaluate(`document.querySelector('.debug-panel')?.textContent||'none'`));}
     await cdp.until(`document.querySelector('.file-tab.active')?.dataset.editorTab===${JSON.stringify(tabA)}&&document.querySelector('.debug-current-line')`,'The source tab shows the paused line',20000);
+    assert.deepEqual(await cdp.evaluate(`${editor}.getModel().getAllDecorations().filter(d=>d.options.glyphMarginClassName?.includes('debug-breakpoint-glyph')).map(d=>d.range.startLineNumber).sort()`),[5,7],'Breakpoints stay on their lines after another tab was shown');
     const values=`Object.fromEntries([...document.querySelectorAll('[aria-label="Variable values"] tr')].map(row=>[row.querySelector('th').textContent,row.querySelector('td').textContent]))`;
-    await cdp.until(`${values}.v_total==='6'`,'Values at the breakpoint',20000);
+    await cdp.until(`${values}.v_total==='1'&&${values}.i==='2'`,'The condition skipped the first round',20000);
+    const watched=`document.querySelector('[aria-label="Watches"] td')?.textContent`;
+    await set('[aria-label="Add watch"]','v_total * 2');await cdp.evaluate(`document.querySelector('[aria-label="Add watch"]').focus()`);await cdp.key('Enter');
+    await cdp.until(`${watched}==='2'`,'Watch computed',20000);
+    assert.equal(await cdp.evaluate(`!!document.querySelector('[aria-label="Change p_n"]')`),false,'An IN parameter cannot be changed');
+    await cdp.click('[aria-label="Change v_total"]');await set('[aria-label="New value of v_total"]','abc');await cdp.key('Enter');
+    await cdp.until(`document.querySelector('.debug-values [role="alert"]')?.textContent.includes('does not fit')`,'Refused value',20000);
+    await set('[aria-label="New value of v_total"]','100');await cdp.key('Enter');
+    await cdp.until(`${values}.v_total==='100'&&${watched}==='200'`,'Changed value and its watch',20000);
+    assert.equal(await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Add watch"]'),box=input.getBoundingClientRect();return document.elementFromPoint(box.x+20,box.y+box.height/2)===input})()`),true,'Notifications do not cover the debugger');
+    await writeFile(path.join(root,'debugger.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await cdp.click('[aria-label="Debugger"] [aria-label="Continue (F8)"]');
+    await cdp.until(`document.querySelector('[aria-label="Debugger"] [role="status"]')?.textContent==='Paused at ${DEBUG_PROC} line 7'`,'Third round skipped, paused at the plain breakpoint',30000);
+    await cdp.until(`${values}.v_total==='105'&&${watched}==='210'`,'Values at the breakpoint',20000);
     assert.equal((await cdp.evaluate(values)).p_n,'3');
     assert.match(await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Call stack"] button')].map(b=>b.textContent).join('|')`),new RegExp(`${DEBUG_PROC}.*line 7.*anonymous block`));
     await cdp.click('[aria-label="Debugger"] [aria-label="Step over (F10)"]');
     await cdp.until(`document.querySelector('[aria-label="Debugger"] [role="status"]')?.textContent==='Paused at ${DEBUG_PROC} line 8'`,'Stepped over',30000);
-    await cdp.until(`${values}.v_total==='60'`,'Value after the step',20000);
+    await cdp.until(`${values}.v_total==='1050'`,'Value after the step',20000);
     await cdp.click('[aria-label="Debugger"] [aria-label="Continue (F8)"]');
     await cdp.until(`!document.querySelector('[aria-label="Debugger"]')`,'Debugging finished',30000);
     await showTab(tabB);await idle();

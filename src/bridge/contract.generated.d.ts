@@ -286,11 +286,22 @@ export interface CommandPayloads {
   "files": Array<FileWatch>;
   "tabId"?: string;
 };
+  "file.readScript": {
+  "path": string;
+  "base"?: string | null;
+  "folder"?: string | null;
+  "tabId"?: string;
+};
   "file.save": {
   "content": string;
   "path"?: string | null;
   "fileName"?: string | null;
   "diskVersion"?: string | null;
+  "tabId"?: string;
+};
+  "file.saveText": {
+  "fileName": string;
+  "content": string;
   "tabId"?: string;
 };
   "result.cancelExport": {
@@ -416,6 +427,7 @@ export interface CommandPayloads {
   "scriptIndex"?: number;
   "tabId"?: string;
   "sourceReviewId"?: string;
+  "previousResultIds"?: Array<string>;
 };
   "sql.explain": {
   "sql": string;
@@ -732,6 +744,8 @@ export interface CommandPayloads {
   "name": string;
   "type": string;
   "line": number;
+  "condition"?: string;
+  "types"?: Record<string, JsonValue>;
 }>;
 };
   "debug.continue": {
@@ -742,6 +756,18 @@ export interface CommandPayloads {
   "tabId"?: string;
   "frame": number;
   "names": Array<string>;
+};
+  "debug.evaluate": {
+  "tabId"?: string;
+  "frame": number;
+  "expressions": Array<string>;
+  "types"?: Record<string, JsonValue>;
+};
+  "debug.setValue": {
+  "tabId"?: string;
+  "frame": number;
+  "name": string;
+  "value": string | null;
 };
   "debug.source": {
   "tabId"?: string;
@@ -1031,6 +1057,20 @@ export interface ReplyMessages {
   "tabId"?: string;
   "autoCommit"?: boolean;
 };
+  "file.script": { type: "file.script" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "path"?: string | null;
+  "content"?: string | null;
+  "error"?: string | null;
+};
+  "file.textSaved": { type: "file.textSaved" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "path"?: string | null;
+};
   "host.error": { type: "host.error" } & {
   "message": string;
   "transactionPending"?: boolean | null;
@@ -1279,6 +1319,21 @@ export interface ReplyMessages {
   "value": JsonValue;
 }>;
   "sqlVersion"?: string;
+  "cursorResults"?: Array<{
+  "name": string;
+  "implicit"?: boolean;
+  "error"?: string;
+  "columns"?: Array<SqlColumn>;
+  "rows"?: Array<Array<JsonValue>>;
+  "returnedRows"?: number;
+  "elapsedMs"?: number;
+  "resultId"?: string | null;
+  "hasMore"?: boolean;
+  "pageSize"?: JsonValue;
+  "offset"?: JsonValue;
+  "profileId"?: JsonValue;
+  "transactionPending"?: boolean;
+}>;
 };
   "sql.runtimePlan": { type: "sql.runtimePlan" } & {
   "requestId"?: string | null;
@@ -1703,6 +1758,8 @@ export interface ReplyMessages {
   "depth"?: number;
   "reason"?: number;
   "frames": Array<JsonValue>;
+  "breakpoint"?: number;
+  "conditionError"?: string | null;
 };
   "debug.ended": { type: "debug.ended" } & {
   "requestId"?: string | null;
@@ -1716,6 +1773,21 @@ export interface ReplyMessages {
   "autoCommit"?: boolean;
   "frame": number;
   "values": Array<JsonValue>;
+};
+  "debug.evaluate": { type: "debug.evaluate" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "frame": number;
+  "results": Array<JsonValue>;
+};
+  "debug.setValue": { type: "debug.setValue" } & {
+  "requestId"?: string | null;
+  "tabId"?: string;
+  "autoCommit"?: boolean;
+  "frame": number;
+  "name": string;
+  "message"?: string | null;
 };
   "debug.source": { type: "debug.source" } & {
   "requestId"?: string | null;

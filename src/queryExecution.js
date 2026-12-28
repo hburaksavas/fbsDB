@@ -1,7 +1,11 @@
 import { isDdl } from './sqlSafety.js';
 import { executionTarget } from './workbenchUx.js';
 import { getSqlStatements, getStatementAtCursor } from './sqlStatements.js';
+import { replaceableResultIds } from './cursorResults.js';
 import { getOracleBindNames } from './oracleBinds.js';
+
+// A cursor bind has no value; Oracle opens it.
+const bindDirections = parameters => parameters.map(item => item.type === 'REFCURSOR' ? { ...item, direction: 'OUT', value: null } : item);
 
 export function createQueryOperations() {
   return { running: new Map(), owners: new Map(), history: new Map(), cancellations: new Map(),
@@ -24,45 +28,54 @@ export function createQueryExecution(getPorts) {
       const p = getPorts(), { owner, session, view } = active(p);
       if (p.documents.active?.readOnly||p.ui.readOnly) return;
       if (view.streamState?.busy) { p.session.status('Finish or cancel the streaming export before executing SQL.', owner); return; }
-      if (session.executing || session.scriptRun?.running || p.ui.pendingBind || p.operations.pages.has(owner)) return;
+      if (session.executing || session.commandRunning || session.scriptRun?.running || p.ui.pendingBind || p.operations.pages.has(owner)) return;
       if (!p.native) { p.session.status('Connect to an Oracle profile in the desktop app to execute SQL.', owner); return; }
       if (!connected(session.activeConnection)||session.connectionLost) { p.ui.showConnections(); return; }
       const editor = p.editor.current, model = editor?.getModel(), position = editor?.getPosition() ?? p.editor.lastPosition;
       const selection = editor?.getSelection();
+      // A test window runs its block wherever the caret is.
+      const blocks = p.documents.active?.testWindow ? getSqlStatements(model?.getValue() || p.documents.text) : [], testBlock = blocks.length === 1 ? blocks[0].sql : undefined;
       const target = executionTarget(model?.getValue() || p.documents.text, {
         start: selection && model ? model.getOffsetAt(selection.getStartPosition()) : 0,
         end: selection && model ? model.getOffsetAt(selection.getEndPosition()) : 0,
         caret: position && model ? model.getOffsetAt(position) : 0,
-        override: typeof statementOverride === 'string' ? statementOverride : undefined,
+        override: typeof statementOverride === 'string' ? statementOverride : testBlock,
       });
       const statement = target?.sql;
       if (target?.kind === 'sql*plus') { p.session.status(`SQL*Plus ${target.command} is read by the script and is not sent to Oracle.`, owner); return; }
       if (!statement?.trim()) { p.session.status('Place the cursor in a SQL statement or select SQL to run.', owner); return; }
       p.editor.flash(target);
       if (p.ui.reviewSource?.(statement, target)) return;
+      const testParameters = p.ui.testParameters?.(statement);
+      if (testParameters) return actions.executeStatement(statement, testParameters);
       if (getOracleBindNames(statement).length) { if (p.ui.inlineBinds?.(statement)) return; p.ui.bind(statement); return; }
       return actions.executeStatement(statement);
     },
     executeStatement(statement, parameters = [], executionContext = {}) {
-      const p = getPorts(), { owner, session, view } = active(p), operations = p.operations;
-      if(p.documents.active?.readOnly||p.ui.readOnly)return;
+      // A command window names its tab, which need not be the one in front, and knows the transaction state from the last reply.
+      const { owner: commandOwner, secret, transactionPending, ...context } = executionContext; executionContext = context;
+      const p = getPorts(), front = !commandOwner || commandOwner === p.documents.activeId, operations = p.operations;
+      const { owner, session, view } = front ? active(p) : { owner: commandOwner, session: p.readSession(commandOwner), view: p.results.tabs[commandOwner] || {} };
+      const document = front ? p.documents.active : p.documents.tabs.find(tab => tab.id === owner);
+      parameters = bindDirections(parameters);
+      if(document?.readOnly||front&&p.ui.readOnly)return;
       if (isDdl(statement)) {
-        if (session.transactionPending) { p.session.status('Commit or roll back pending changes before running DDL. DDL commits automatically.', owner); return; }
+        if (transactionPending ?? session.transactionPending) { p.session.status('Commit or roll back pending changes before running DDL. DDL commits automatically.', owner); return; }
         if (!executionContext.ddlConfirmed && !p.ui.confirmDdl?.({statement,parameters,owner,profileId:session.activeConnection?.id})) return;
       }
       operations.cancellations.delete(owner);
       set(p, owner, { queryOutcome: null, rendering: false, sqlStage: 'Executing SQL', operationStartedAt: Date.now(), runtimeProblems: [] });
       if (executionContext.serverFilter) p.session.update('executionTarget', 'server filter', owner);
-      p.history.learn(statement);
+      if (!secret) p.history.learn(statement);
       statement = statement.replace(/^(\s*SELECT)(?=\*)/i, '$1 ');
-      const editor = p.editor.current, model = editor?.getModel(), selection = editor?.getSelection();
-      const snapshot = p.documents.text;
+      const editor = front ? p.editor.current : null, model = editor?.getModel(), selection = editor?.getSelection();
+      const snapshot = front ? p.documents.text : document?.content || '';
       const selectedOffset = model && selection && !selection.isEmpty() ? model.getOffsetAt(selection.getStartPosition()) : null;
       const cursorOffset = model && editor?.getPosition() ? model.getOffsetAt(editor.getPosition()) : null;
       const matches = getSqlStatements(snapshot).filter(item => item.sql === statement.trim());
       const selected = matches.find(item => cursorOffset != null && item.start <= cursorOffset && cursorOffset <= item.end) || (matches.length === 1 ? matches[0] : null);
       const statementOffset = selectedOffset != null && snapshot.slice(selectedOffset, selectedOffset + statement.length) === statement ? selectedOffset : selected?.start ?? null;
-      operations.metadata.set(owner, { statementOffset, fileName: p.documents.active?.name,
+      operations.metadata.set(owner, { statementOffset, fileName: document?.name,
         executedAt: new Date().toISOString(), requestStartedAtPerf: performance.now(),
         executedProfile: session.activeConnection?.name || session.activeConnection?.id,
         executedProfileId:session.activeConnection?.id,executedTabId:owner,executedConnectionGeneration:session.connectionGeneration??0,executedContext:session.sessionContext?{...session.sessionContext}:null,
@@ -70,14 +83,16 @@ export function createQueryExecution(getPorts) {
         executionPageSize: p.settings.pageSize, workspaceRoot: p.settings.workspaceRoot, ...executionContext });
       operations.lastOwner = owner; operations.pages.delete(owner);
       p.results.update(owner, 'selectedResultKey', null); p.results.update(owner, 'pageError', '');
-      if (p.settings.activateResults !== false) p.results.update(owner, 'resultTab', 'Results');
+      if (view.testResults) p.results.update(owner, 'testResults', null);
+      if (p.settings.activateResults !== false && !document?.testWindow && !executionContext.commandWindow) p.results.update(owner, 'resultTab', 'Results');
       set(p, owner, { fetchingPage: false, executionKind: 'query', executing: true, cancelling: false });
-      p.history.start(owner, statement, session.activeConnection?.id);
-      p.session.status('Executing Oracle statement…', owner); p.ui.bind(null);
+      if (!secret) p.history.start(owner, statement, session.activeConnection?.id);
+      p.session.status('Executing Oracle statement…', owner); if (front) p.ui.bind(null);
       const requestId = p.send('sql.execute', { tabId: owner, sql: statement, parameters,
         ...(executionContext.sourceReviewId ? {sourceReviewId:executionContext.sourceReviewId} : {}),
         timeoutSeconds: p.settings.timeout, pageSize: p.settings.pageSize,
-        previousResultId: (view.resultSets || []).some(item => item.pinned && item.result.resultId === view.queryResult?.resultId) ? null : view.queryResult?.resultId || null });
+        previousResultId: (view.resultSets || []).some(item => item.pinned && item.result.resultId === view.queryResult?.resultId) ? null : view.queryResult?.resultId || null,
+        ...(replaceableResultIds(view).length ? { previousResultIds: replaceableResultIds(view) } : {}) });
       operations.owners.set(requestId, owner); operations.running.set(owner, { requestId, startedAt: Date.now(), status: 'running' });
       operations.history.set(requestId, owner);
       if (operations.history.size > 256) operations.history.delete(operations.history.keys().next().value);
@@ -124,6 +139,9 @@ export function createQueryExecution(getPorts) {
       const owner = dialog.tabId, session = p.readSession(owner), view = p.results.tabs[owner] || {}, profile = session.activeConnection;
       if (!p.native || view.streamState?.busy || session.executing || session.scriptRun?.running || session.fetchingPage || session.connecting || !connected(profile)) return;
       if (view.queryResult) p.results.update(owner, 'resultSets', sets => [...(sets || []), { key: `before-script-${crypto.randomUUID()}`, label: 'Before script', pinned: true, result: view.queryResult, view: view.queryView || {} }]);
+      // Results of the last call stay readable beside the script's own.
+      p.results.update(owner, 'resultSets', sets => (sets || []).map(item => item.cursorSet ? { ...item, cursorSet: false } : item));
+      parameters = bindDirections(parameters);
       const run = { running: true, source: dialog.source, steps: [], parameters };
       p.operations.scripts.set(owner, run); p.session.update('scriptRun', run, owner);
       p.operations.metadata.set(owner, { fileName: p.documents.tabs.find(tab => tab.id === owner)?.name,

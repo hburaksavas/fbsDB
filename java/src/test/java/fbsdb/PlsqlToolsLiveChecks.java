@@ -57,7 +57,7 @@ final class PlsqlToolsLiveChecks {
             tab.dispatch("transaction.rollback",object());
             debug(tab,user,password);
             System.out.println("Passed debug compilation, PROD and pending DDL guards, profiler setup, source, report and isolated cleanup.");
-        }finally{db.rollback();db.setAutoCommit(auto);}
+        }finally{if(!db.isClosed()){db.rollback();db.setAutoCommit(auto);}}
     }
     private static void debug(SqlTab tab,String user,String password)throws SQLException {
         String url=tab.connection.getMetaData().getURL();
@@ -101,6 +101,75 @@ final class PlsqlToolsLiveChecks {
         try(var s=tab.connection.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM FBSJ_UI WHERE n=99")){
             check(r.next()&&r.getInt(1)==0,"debug stop allowed the remaining DML");
         }
+        expressions(tab,user);
+        javaErrors(tab);
         System.out.println("Passed interactive Oracle breakpoint, stack, source, variable value, step over, continue and stop.");
+    }
+
+    private static final JsonObject TYPES=object("N","NUMBER","S","VARCHAR2(5)","B","BOOLEAN","D","DATE","I","PLS_INTEGER");
+    private static JsonObject evaluate(SqlTab tab,JsonObject frame,String... expressions)throws SQLException {
+        var reply=tab.debugger.command("debug.evaluate",object("frame",frame.get("frame"),"expressions",List.of(expressions),"types",TYPES));Contract.reply(reply);return reply;
+    }
+    private static String shown(SqlTab tab,JsonObject frame,String expression)throws SQLException {
+        var result=evaluate(tab,frame,expression).getAsJsonArray("results").get(0).getAsJsonObject();
+        return text(result,"state","").equals("error")?"error: "+text(result,"message",""):text(result,"value","NULL");
+    }
+    private static String set(SqlTab tab,JsonObject frame,String name,String value)throws SQLException {
+        var reply=tab.debugger.command("debug.setValue",object("frame",frame.get("frame"),"name",name,"value",value));Contract.reply(reply);return text(reply,"message",null);
+    }
+    /** Conditions, watches and changed values, with the decimal comma that only the debugged session uses. */
+    private static void expressions(SqlTab tab,String user)throws SQLException {
+        try(var s=tab.connection.createStatement()) {
+            s.execute("ALTER SESSION SET NLS_NUMERIC_CHARACTERS=',.'");
+            s.execute("""
+                CREATE OR REPLACE PROCEDURE FBSJ_DEBUG_E(p_n IN NUMBER) IS
+                  TYPE r_t IS RECORD(id NUMBER, name VARCHAR2(20)); r r_t;
+                  TYPE t_t IS TABLE OF VARCHAR2(20) INDEX BY PLS_INTEGER; t t_t;
+                  n NUMBER := 0.5; s VARCHAR2(5) := '007'; b BOOLEAN := FALSE; d DATE := DATE '2026-01-02'; e VARCHAR2(9);
+                BEGIN
+                  r.name := 'ada'; t(1) := 'bir';
+                  FOR i IN 1..200 LOOP
+                    n := n + 1;
+                  END LOOP;
+                  DBMS_OUTPUT.PUT_LINE(n||'|'||s||'|'||r.name||'|'||t(1)||'|'||CASE WHEN b THEN 'T' ELSE 'F' END||'|'||e);
+                END;""");
+            s.execute("ALTER PROCEDURE FBSJ_DEBUG_E COMPILE DEBUG");
+        }
+        try{send(tab,"debug.start",object("breakpoints",List.of(object("owner",user,"type","PROCEDURE","name","FBSJ_DEBUG_E","line",8,"condition","1; COMMIT"))));throw new AssertionError("several statements as a condition");}
+        catch(SQLException expected){check(!tab.debugger.armed(),"refused condition leaves no session");}
+        var unit=object("owner",user,"type","PROCEDURE","name","FBSJ_DEBUG_E","types",TYPES);
+        var held=unit.deepCopy();held.addProperty("line",8);held.addProperty("condition","i >= 150 AND s = '007' AND MOD(i, 7) = 0 -- first multiple");
+        var broken=unit.deepCopy();broken.addProperty("line",10);broken.addProperty("condition","missing_name = 1");
+        send(tab,"debug.start",object("breakpoints",List.of(held,broken)));
+        var pauses=new java.util.ArrayList<JsonObject>();
+        var result=tab.dispatch("sql.execute",object("sql","BEGIN FBSJ_DEBUG_E(3); END;"),event->{
+            if(!text(event,"type","").equals("debug.paused"))return;
+            Contract.reply(event);pauses.add(event);
+            var frame=event.getAsJsonArray("frames").get(0).getAsJsonObject();
+            try {
+                if(pauses.size()==1) {
+                    check(event.get("line").getAsInt()==8&&!event.has("conditionError"),event);
+                    for(String[] pair:new String[][]{{"i","154"},{"n","153,5"},{"n * 2","307"},{"b","FALSE"},{"NOT b","TRUE"},{"n > 100","TRUE"},{"e","NULL"},{"r.name","ada"},{"UPPER(r.name) || '; n'","ADA; n"},
+                        {"t(1)","bir"},{"s || t(1)","007bir"},{"TO_CHAR(d,'YYYY')","2026"},{"s = '7'","FALSE"},{"p_n + 1","4"}})
+                        check(pair[1].equals(shown(tab,frame,pair[0])),pair[0]+" = "+shown(tab,frame,pair[0]));
+                    check(shown(tab,frame,"nope + 1").contains("NOPE")&&shown(tab,frame,"r").startsWith("error: ")&&shown(tab,frame,"n; COMMIT").startsWith("error: "),evaluate(tab,frame,"nope + 1","r","n; COMMIT"));
+                    check(set(tab,frame,"N","2,5")==null&&shown(tab,frame,"n").equals("2,5"),"number");
+                    check(set(tab,frame,"S","o'k")==null&&set(tab,frame,"B","TRUE")==null&&set(tab,frame,"E","")==null&&set(tab,frame,"R.NAME","eve")==null&&set(tab,frame,"T(1)","iki")==null,"other types");
+                    check(set(tab,frame,"S","too long")!=null&&set(tab,frame,"N","x")!=null&&set(tab,frame,"P_N","4")!=null&&set(tab,frame,"N := 1; N","4")!=null,"refused values");
+                    check(shown(tab,frame,"s").equals("o'k")&&shown(tab,frame,"b").equals("TRUE"),"values after refusals");
+                } else check(event.get("line").getAsInt()==10&&text(event,"conditionError","").contains("MISSING_NAME"),event);
+                tab.debugger.command("debug.continue",object("mode","continue"));
+            }catch(SQLException e){throw new AssertionError(e);}
+        });
+        // The changed s makes the condition false for the later multiples of seven.
+        check(pauses.size()==2&&result.get("output").toString().contains("49,5|o'k|eve|iki|T|"),pauses.size()+" "+result);
+        System.out.println("Passed breakpoint conditions, watches and changed values with another decimal character.");
+    }
+    private static void javaErrors(SqlTab tab)throws SQLException {
+        try(var s=tab.connection.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM all_objects WHERE object_name='DBMS_JAVA'")){r.next();if(r.getInt(1)==0){System.out.println("SKIP Java sources: no Java in this database");return;}}
+        try{tab.dispatch("sql.execute",object("sql","CREATE OR REPLACE AND COMPILE JAVA SOURCE NAMED \"FbsjBroken\" AS\npublic class FbsjBroken { int x = \"a\"; }"));throw new AssertionError("a broken Java source looked compiled");}
+        catch(SQLException expected){check(expected.getMessage().contains("compilation errors")&&expected.getMessage().contains("FbsjBroken")&&!tab.pending,expected);System.out.println(expected.getMessage());}
+        tab.dispatch("sql.execute",object("sql","CREATE OR REPLACE AND COMPILE JAVA SOURCE NAMED \"FbsjBroken\" AS\npublic class FbsjBroken { int x = 1; }"));
+        tab.dispatch("sql.execute",object("sql","DROP JAVA SOURCE \"FbsjBroken\""));
     }
 }

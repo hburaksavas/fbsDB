@@ -40,7 +40,7 @@ try {
     await grid.locator('[data-cell="0:0"]').waitFor();
     await grid.focus();
     await grid.press('Control+a');
-    await page.locator('.result-selection-stats').waitFor();
+    await grid.locator('.selected-cell').nth(1).waitFor();
     const available = await grid.evaluate(el => el.clientHeight - el.querySelector('thead').offsetHeight);
     assert.ok(available >= 52, width + 'px: only ' + available + 'px for data');
     await grid.evaluate(el => {

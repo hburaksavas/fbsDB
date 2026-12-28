@@ -51,7 +51,9 @@ final class SqlTab {
                 yield debugger.start(data);
             }
             case "sql.execute" -> {
-                try{yield execute(data,progress);}
+                // A paused call waits for the user, so the statement timeout does not run; the debugger has its own limit.
+                var request=data;if(debugger.armed()){request=data.deepCopy();request.addProperty("timeoutSeconds",0);}
+                try{yield execute(request,progress);}
                 finally{debugger.finish(progress);}
             }
             case "source.review" -> {try{yield sourceReviews.review(text(data,"sql",""));}catch(SQLException e){if(connectionLost(e))discardConnection();yield object("type","source.review.error","message",e.getMessage(),"connected",connection!=null);}}
@@ -108,6 +110,27 @@ final class SqlTab {
         String id=text(page,"resultId","");var cursor=cursors.get(id);if(cursor!=null&&!cursor.more&&!lobs.containsResult(id))closeCursor(id);
     }
 
+    private static final java.util.regex.Pattern JAVA_SOURCE=java.util.regex.Pattern.compile("(?i)^\\s*CREATE\\s[^\"']*?\\bJAVA\\s+SOURCE\\s+NAMED\\s+(?:(\"[^\"]+\"|[\\w$#]+)\\s*\\.\\s*)?(\"[^\"]+\"|[\\w$#]+)");
+    // Oracle creates a Java source that does not compile and only warns, so its errors are read here.
+    private void javaSource(Statement statement,String sql)throws SQLException {
+        var java=JAVA_SOURCE.matcher(OracleSqlUnit.mask(sql.substring(0,Math.min(sql.length(),2000)),false));
+        if(!java.find()){statement.execute(sql);return;}
+        try{statement.execute(sql);}catch(SQLException e){if(e.getErrorCode()!=24344)throw e;}
+        pending=false;var errors=new StringBuilder();
+        try(var read=connection.prepareStatement("SELECT text FROM all_errors WHERE owner=NVL(?,SYS_CONTEXT('USERENV','CURRENT_SCHEMA')) AND name=? AND type='JAVA SOURCE' AND attribute='ERROR' ORDER BY sequence")) {
+            read.setQueryTimeout(10);read.setString(1,plainName(java.group(1)));read.setString(2,plainName(java.group(2)));
+            try(var rows=read.executeQuery()){while(rows.next()&&errors.length()<8000)errors.append('\n').append(rows.getString(1));}
+        }
+        if(!errors.isEmpty())throw new SQLException("The Java source was created with compilation errors:"+errors);
+    }
+    private static String plainName(String name){return name==null?null:name.startsWith("\"")?name.substring(1,name.length()-1):name.toUpperCase(Locale.ROOT);}
+    // A failed or stopped statement can leave earlier work pending, or nothing at all, so the session is asked.
+    // The flag stays set when it cannot answer. A second Stop can still hit the first question.
+    void settlePending(SQLException failure) {
+        if(analysisReadOnly||connectionLost(failure))return;
+        for(int attempt=0;attempt<2;attempt++)try{refreshPending();return;}
+            catch(SQLException probe){pending=true;failure.addSuppressed(probe);if(probe.getErrorCode()!=1013)return;}
+    }
     void refreshPending()throws SQLException {try(var statement=connection.createStatement()){statement.setQueryTimeout(3);try(var rows=statement.executeQuery("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual")){pending=rows.next()&&rows.getString(1)!=null;}}}
     void control(String sql,int timeout)throws SQLException {try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout);statement.execute(sql);}finally{active=null;}}
     int dml(String sql,JsonArray binds,int timeout)throws SQLException {try(var statement=connection.prepareStatement(sql).unwrap(OraclePreparedStatement.class)){active=statement;statement.setQueryTimeout(timeout);for(var bind:binds)bind(statement,bind.getAsJsonObject());return statement.executeUpdate();}finally{active=null;}}
@@ -173,16 +196,16 @@ final class SqlTab {
         if(debugger.armed()&&!Set.of("BEGIN","DECLARE","CALL").contains(verb))throw new SQLException("Debug a PL/SQL block or CALL statement.");
         if(OracleSqlUnit.target(sql)!=null)return sourceReviews.compile(raw,data,progress);
         if(analysisReadOnly&&!Set.of("SELECT","WITH").contains(verb))throw new SQLException("Read-only analysis permits SELECT queries only.");
-        if(OracleSqlUnit.ddl(sql)){refreshPending();requireClean();if(data.get("parameters") instanceof JsonArray params&&!params.isEmpty())throw new SQLException("Oracle DDL does not accept execution binds.");closeCursor(text(data,"previousResultId",""));stage(data,progress,"Executing DDL");long start=System.nanoTime();try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout(data,60));checkScriptCancellation();statement.execute(sql);pending=false;return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",statement.getUpdateCount(),"returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",false);}finally{active=null;}}
+        if(OracleSqlUnit.ddl(sql)){refreshPending();requireClean();if(data.get("parameters") instanceof JsonArray params&&!params.isEmpty())throw new SQLException("Oracle DDL does not accept execution binds.");closePrevious(data);stage(data,progress,"Executing DDL");long start=System.nanoTime();try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout(data,60));checkScriptCancellation();javaSource(statement,sql);pending=false;return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",statement.getUpdateCount(),"returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",false);}finally{active=null;}}
         if(Set.of("COMMIT","ROLLBACK").contains(verb)&&OracleSqlUnit.mask(sql,false).strip().matches("(?is)(?:COMMIT|ROLLBACK)(?:\\s+WORK)?")){var transaction=dispatch(verb.equals("COMMIT")?"transaction.commit":"transaction.rollback",data);if(transaction.has("connected")&&!transaction.get("connected").getAsBoolean())throw new SQLRecoverableException(text(transaction,"message","Transaction outcome unknown."));return object("type","sql.result","columns",List.of(),"rows",List.of(),"rowsAffected",0,"returnedRows",0,"elapsedMs",0,"transactionPending",pending);}
-        if(Set.of("BEGIN","DECLARE","CALL").contains(verb)){stage(data,progress,"Executing PL/SQL block");if(verb.equals("CALL"))sql=OracleSqlUnit.callBody(sql);return PlsqlExecution.run(this,sql,data,progress);}
+        if(Set.of("BEGIN","DECLARE","CALL").contains(verb)){stage(data,progress,"Executing PL/SQL block");if(verb.equals("CALL"))sql=OracleSqlUnit.callBody(sql);closePrevious(data);return PlsqlExecution.run(this,sql,data,progress);}
         if (!Set.of("SELECT","WITH","INSERT","UPDATE","DELETE","MERGE").contains(verb))
             throw new SQLException("This statement type is unavailable. Use Commit or Rollback for transactions.");
-        closeCursor(text(data,"previousResultId",""));
+        closePrevious(data);
         int size = pageSize(data);
         long start = System.nanoTime();
         var stmt = connection.prepareStatement(sql).unwrap(OraclePreparedStatement.class);
-        boolean cursorOwnsStatement = false;
+        boolean cursorOwnsStatement = false,earlier=pending;
         String cursorId=null;
         try {
             stmt.setQueryTimeout(timeout(data,60));
@@ -215,6 +238,7 @@ final class SqlTab {
             }
             return result;
         } catch (SQLException e) {
+            if(pending&&!earlier)settlePending(e);
             if(pending)autoCommit=false;
             if (e.getErrorCode() == 1013) return object("type","sql.cancelled","complete",true,"active",false,"transactionPending",pending);
             throw e;
@@ -375,7 +399,11 @@ final class SqlTab {
     private void closeCursor(String id) throws SQLException {
         lobs.release(id);
         var cursor = cursors.remove(id);
-        if (cursor != null) cursor.statement.close();
+        if (cursor != null) cursor.close();
+    }
+    private void closePrevious(JsonObject data) throws SQLException {
+        closeCursor(text(data,"previousResultId",""));
+        if(data.get("previousResultIds") instanceof JsonArray ids)for(var id:ids)closeCursor(id.getAsString());
     }
 
     void close() throws SQLException {
@@ -399,17 +427,61 @@ final class SqlTab {
     static int timeout(JsonObject data,int fallback){return Math.clamp(data.has("timeoutSeconds")?data.get("timeoutSeconds").getAsInt():fallback,0,86400);}
     static void stage(JsonObject data,java.util.function.Consumer<JsonObject> publish,String stage){var reply=object("type","sql.stage","stage",stage);if(data.has("scriptIndex"))reply.add("scriptIndex",data.get("scriptIndex"));publish.accept(reply);}
 
+    interface CursorSource {ResultSet open()throws SQLException;}
+    /** Results a PL/SQL call opened: REF CURSOR binds and DBMS_SQL.RETURN_RESULT. The call stays open until the last of them is closed. */
+    final class CallResults {
+        static final int LIMIT=50;
+        final JsonArray items=new JsonArray();
+        private final Statement call;
+        private final int size,timeout;
+        private final List<String> kept=new ArrayList<>();
+        private int users=1;
+        CallResults(Statement call,JsonObject data){this.call=call;size=pageSize(data);timeout=timeout(data,60);}
+
+        /** The block has already run, so a cursor that cannot be read is reported beside the others instead of failing the call. */
+        void add(String name,boolean implicit,CursorSource source)throws SQLException {
+            long start=System.nanoTime();Cursor cursor=null;ResultSet rows=null;boolean keep=false;
+            try {
+                checkScriptCancellation();
+                rows=source.open();
+                if(rows==null)throw new SQLException("The cursor was not opened.");
+                Statement owner=rows.getStatement();if(owner==null)owner=call;else if(owner!=call)owner.setQueryTimeout(timeout);
+                active=owner;
+                cursor=new Cursor(owner,rows,"",size,this);users++;
+                var page=cursor.page("sql.result",size,start,pending);page.remove("type");page.addProperty("profileId",profileId);
+                page.addProperty("name",name);page.addProperty("implicit",implicit);items.add(page);
+                if(cursor.more||lobs.containsResult(cursor.id)){cursors.put(cursor.id,cursor);kept.add(cursor.id);keep=true;}
+            }catch(SQLException e) {
+                if(e.getErrorCode()==1013||connectionLost(e))throw e;
+                items.add(object("name",name,"implicit",implicit,"error",e.getMessage()));
+            }finally {
+                active=null;
+                if(!keep)try {
+                    if(cursor!=null){lobs.release(cursor.id);cursor.close();}else if(rows!=null)rows.close();
+                }catch(SQLException e){if(!connectionLost(e))throw e;}
+            }
+        }
+        void addImplicit()throws SQLException {
+            for(int i=1;items.size()<LIMIT&&call.getMoreResults(Statement.KEEP_CURRENT_RESULT);i++)add("Result set "+i,true,call::getResultSet);
+        }
+        void discard()throws SQLException {for(String id:kept)closeCursor(id);kept.clear();}
+        void release()throws SQLException {if(--users==0)call.close();}
+    }
+
     private final class Cursor {
         final String id = UUID.randomUUID().toString();
-        final PreparedStatement statement;
+        final Statement statement;
+        final CallResults results;
         final ResultSet rows;
         final List<JsonObject> columns = new ArrayList<>();
         int offset;
         boolean more;
 
-        Cursor(PreparedStatement statement,String sql,int size) throws SQLException {
+        Cursor(PreparedStatement statement,String sql,int size) throws SQLException {this(statement,statement.getResultSet(),sql,size,null);}
+        Cursor(Statement statement,ResultSet rows,String sql,int size,CallResults results) throws SQLException {
             this.statement = statement;
-            rows = statement.getResultSet();
+            this.rows = rows;
+            this.results = results;
             var meta = rows.getMetaData();
             String zone=null;
             boolean streaming=false;
@@ -438,6 +510,10 @@ final class SqlTab {
             more = rows.next();
         }
 
+        void close() throws SQLException {
+            if(results==null)statement.close();
+            else try{rows.close();}finally{results.release();}
+        }
         JsonObject page(String type, int size, long start, boolean pending) throws SQLException {
             return page(type,size,start,pending,false);
         }

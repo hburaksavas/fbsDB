@@ -18,6 +18,10 @@ test('duplicate keys preserve type and marks filter source identity',()=>{
 });
 test('display formatting leaves raw values intact',()=>{
  assert.equal(formatResultValue(1234.5,'NUMBER',{locale:'en-US',grouping:true,decimals:2}),'1,234.50');
+ // Without the thousands separator only the decimal mark of the region remains.
+ assert.equal(formatResultValue('1234567','NUMBER',{locale:'en-US'}),'1234567');
+ assert.equal(formatResultValue('1234567','NUMBER',{locale:'tr-TR'}),'1234567');
+ assert.equal(formatResultValue('1234.5','NUMBER',{locale:'tr-TR'}),'1234,5');
  assert.equal(formatResultValue('2026-01-01T00:00:00Z','DATE',{dateFormat:'iso'}),'2026-01-01T00:00:00');
  assert.equal(formatResultValue(null,'NUMBER'),'NULL');
  assert.deepEqual(selectionStatistics([1,2,null,'x']),{count:4,numericCount:2,sum:3,average:1.5,min:1,max:2});

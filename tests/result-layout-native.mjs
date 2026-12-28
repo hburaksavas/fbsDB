@@ -32,7 +32,7 @@ try {
     await cdp.evaluate(`document.documentElement.style.zoom=${zoom};document.querySelector('.desktop-shell').style.setProperty('--results-height','${percent}%');${grid}.scrollTo(0,0);${grid}.focus()`);
     await cdp.until(`${grid}.querySelector('[data-cell="0:0"]')`);
     await cdp.key('a',2);
-    await cdp.until("document.querySelector('.result-selection-stats')");
+    await cdp.until(`${grid}.querySelectorAll('.selected-cell').length>1`);
     await cdp.evaluate(`(()=>{const g=${grid};g.scrollTo(g.scrollWidth,g.scrollHeight);const p=g.closest('.result-panel');p.scrollTop=p.scrollHeight})()`);
     await cdp.until(`${grid}.querySelector('[data-cell="999:23"]')`);
     await cdp.frame();

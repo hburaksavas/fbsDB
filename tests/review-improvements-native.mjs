@@ -162,9 +162,10 @@ try {
   await setValue('[aria-label="Quick workbench density"]','compact');await cdp.until(`document.querySelector('.virtual-result-grid').style.getPropertyValue('--result-row-height')==='26px'`,'Live compact grid');
   await cdp.key('Escape');
  });
- await check('context footer: selection, pending transaction, execution and errors reflect the active session',async()=>{
+ await check('context footer: no selection summary; pending transaction, execution and errors reflect the active session',async()=>{
   await cdp.click('[data-cell="0:0"] .result-cell-value');
-  await cdp.until(`document.querySelector('.app-status .workbench-context-status')?.textContent.includes('1 cells')`,'Selection footer');
+  await cdp.until(`document.querySelector('[data-cell="0:0"]')?.getAttribute('aria-selected')==='true'`,'Selected cell');
+  assert.doesNotMatch(await cdp.evaluate(`document.querySelector('.app-status').textContent`),/cells|current page/);
   await cdp.evaluate(`__uxFixture.emit({type:'transaction.state',tabId:'tab-1',state:'pending',pending:true})`);
   await cdp.until(`document.querySelector('.workbench-context-status')?.textContent.includes('Transaction pending')`,'Pending footer');
   assert.match(await cdp.evaluate(`document.querySelector('.app-status').textContent`),/Manual commit · not committed/);
@@ -248,7 +249,8 @@ try {
   await cdp.until(`document.querySelector('.large-file-notice')`,'Large-file notice');
   assert.ok(await cdp.evaluate(`[...document.querySelectorAll('.large-file-notice input')].every(input=>!input.checked)`));
   assert.equal(await cdp.evaluate(`${editor}.getOption(monaco.editor.EditorOption.minimap).enabled`),false);
-  assert.equal(await cdp.evaluate(`monaco.editor.tokenize('SELECT '+ 'x'.repeat(3000),'sql')[0].length`),1);
+  assert.ok(await cdp.evaluate(`monaco.editor.tokenize('SELECT '+ 'x'.repeat(3000),'sql')[0].length>1`),'long lines keep their colours');
+  assert.equal(await cdp.evaluate(`monaco.editor.tokenize('SELECT '+ 'x'.repeat(21000),'sql')[0].length`),1);
   await cdp.key(' ',2);await cdp.frame();await cdp.frame();assert.deepEqual(await cdp.evaluate(`__largeRequests`),[]);
   await cdp.key('Escape');await cdp.click('[aria-label="Large file Outline & folding"]');await cdp.until(`__largeRequests.some(request=>request.type==='outline')`,'Explicit outline analysis');
   assert.ok(await cdp.evaluate(`!document.querySelector('[aria-label="Large file Diagnostics"]').checked&&!document.querySelector('[aria-label="Large file Completion & navigation"]').checked`));

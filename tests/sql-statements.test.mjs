@@ -28,3 +28,11 @@ test('comments between CREATE header keywords retain PL/SQL statement boundaries
   assert.ok(statements[0].sql.includes('NULL; END; END;'));
   assert.equal(statements[1].sql,'SELECT 1 FROM dual;');
 });
+
+test('WITH FUNCTION ends after its query and a Java source at its slash', () => {
+  const query = 'WITH FUNCTION f(n NUMBER) RETURN NUMBER IS BEGIN IF n > 1 THEN RETURN CASE WHEN n = 2 THEN 1 END; END IF; RETURN 0; END f; PROCEDURE p IS BEGIN NULL; END; t AS (SELECT f(1) x FROM dual) SELECT x FROM t;';
+  assert.deepEqual(getSqlStatements(query + '\nSELECT 2 FROM dual;').map(item => item.sql), [query, 'SELECT 2 FROM dual;']);
+  assert.equal(getSqlStatements('WITH function AS (SELECT 1 x FROM dual) SELECT x FROM function; SELECT 2 FROM dual;').length, 2);
+  const java = 'CREATE OR REPLACE AND COMPILE JAVA SOURCE NAMED "X" AS\n// it\'s; here\nclass X { int a; }';
+  assert.deepEqual(getSqlStatements(java + '\n/\nSELECT 2 FROM dual;').map(item => item.sql), [java, 'SELECT 2 FROM dual;']);
+});

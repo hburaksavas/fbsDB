@@ -177,7 +177,7 @@ final class BrowserSession {
                         if(cmd.startsWith("db."))yield tab.database.dispatch(cmd,payload,publish);
                         if(cmd.equals("import.cancel")){tab.tableImport.cancel();yield null;}
                         if(Set.of("import.open","import.preview","import.close").contains(cmd))yield tab.tableImport.prepare(cmd,payload);
-                        if(Set.of("debug.continue","debug.stop","debug.values","debug.source").contains(cmd))
+                        if(Set.of("debug.continue","debug.stop","debug.values","debug.source","debug.evaluate","debug.setValue").contains(cmd))
                             yield tab.debugger.command(cmd,payload);
                         if(tab.debugger.armed()&&(cmd.startsWith("profile.")||cmd.equals("script.execute")))
                             throw new SQLException("Stop debugging first.");

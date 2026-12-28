@@ -63,6 +63,27 @@ final class SourceFiles {
             var snapshot=read(path);requireReadable(snapshot);
             return object("type","file.opened","path",path.toString(),"fileName",path.getFileName().toString(),"content",snapshot.get("content"),"diskVersion",snapshot.get("version"),"profileId",workspace.connection(path),"forceNew",data.has("forceNew")&&data.get("forceNew").getAsBoolean());
         }
+        // The command window reads scripts and writes spool files without opening them in an editor tab.
+        if(command.equals("file.readScript")) {
+            try {
+                String name=text(data,"path",""),base=text(data,"base",""),folder=text(data,"folder","");Path path=Path.of(name);
+                if(!path.getFileName().toString().contains("."))path=path.resolveSibling(path.getFileName()+".sql");
+                if(!path.isAbsolute()) {
+                    if(!base.isBlank())path=Path.of(base).resolveSibling(path);
+                    else if(!folder.isBlank())path=Path.of(folder).resolve(path);
+                    else throw new IOException("Open a folder first, or give the full path of "+name+".");
+                }
+                path=path.toAbsolutePath().normalize();var script=read(path);
+                if(script.get("missing")!=null&&script.get("missing").getAsBoolean())throw new IOException(path+" was not found.");
+                if(script.has("error"))throw new IOException(path+": "+text(script,"error",""));
+                return object("type","file.script","path",path.toString(),"content",script.get("content"));
+            }catch(IOException|InvalidPathException|NullPointerException e){return object("type","file.script","error",e instanceof NullPointerException?"Give the name of a script file.":e.getMessage());}
+        }
+        if(command.equals("file.saveText")) {
+            Path path=WindowsDesktop.pickSql(true,text(data,"fileName","spool.lst"));
+            if(path!=null)synchronized(GATES.computeIfAbsent(path,p->new Object())){save(path,text(data,"content",""),null);}
+            return object("type","file.textSaved","path",path==null?null:path.toString());
+        }
         if(command.equals("file.save")) {
             String original=text(data,"path","");Path path;
             boolean picked=original.isBlank()||!Files.exists(Path.of(original));

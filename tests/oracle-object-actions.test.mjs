@@ -42,6 +42,13 @@ test('call templates select a verified package overload and declare OUT variable
  const text=objectSqlDraft(object,'call:2',{members});assert.match(text,/v_arg1 NUMBER := :p1/);assert.match(text,/v_arg2 VARCHAR2\(100\);/);assert.ok(!text.includes(':p2'));assert.ok(text.includes('"APP"."PKG"."RUN"'));
 });
 
+test('call templates return cursors to the client instead of declaring an invalid type',()=>{
+ const member={name:'LIST',subprogramId:1,returnType:'REF CURSOR',parameters:[{name:'ID',type:'NUMBER',mode:'IN'},{name:'ROWS_OUT',type:'REF CURSOR',mode:'OUT'}]};
+ const text=objectSqlDraft({owner:'APP',name:'LIST',type:'FUNCTION'},'call',{members:[member]});
+ assert.match(text,/v_arg2 SYS_REFCURSOR;/);assert.match(text,/v_result SYS_REFCURSOR;/);assert.ok(!text.includes(':p2'));
+ assert.match(text,/\);\n  DBMS_SQL\.RETURN_RESULT\(v_arg2\);\n  DBMS_SQL\.RETURN_RESULT\(v_result\);\nEND;/);
+});
+
 test('editable stored source is qualified to its original owner, preserving comments and literals',()=>{
  const source='-- keep\nPACKAGE BODY pkg AS PROCEDURE run IS BEGIN NULL; END; END;';
  const text=editableObjectDefinition({owner:'APP',name:'PKG',type:'PACKAGE'},source);

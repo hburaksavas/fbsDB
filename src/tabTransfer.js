@@ -8,6 +8,7 @@ export const TRANSFER_VERSION = 1;
 
 // Running work cannot change windows halfway. These session keys describe it.
 export function tabMoveBlocker(session = {}, { gridDrafts = 0, paging = false, exporting = false } = {}) {
+  if (session.commandRunning) return 'Finish or stop the command window before moving this tab.';
   if (session.scriptRun?.running) return 'Finish or cancel the running script before moving this tab.';
   if (session.executing || session.cancelling) return 'Wait for the running statement to finish, or cancel it, before moving this tab.';
   if (session.fetchingPage || paging) return 'Wait for the next page of rows before moving this tab.';
@@ -18,7 +19,7 @@ export function tabMoveBlocker(session = {}, { gridDrafts = 0, paging = false, e
 }
 
 // Short-lived state of an operation in this window is not carried over.
-const transientSessionKeys = ['executing', 'cancelling', 'connecting', 'fetchingPage', 'operationStartedAt', 'sqlStage', 'scriptRun', 'schemaReady'];
+const transientSessionKeys = ['executing', 'cancelling', 'connecting', 'fetchingPage', 'operationStartedAt', 'sqlStage', 'scriptRun', 'commandRunning', 'schemaReady'];
 
 function plain(value) {
   return JSON.parse(JSON.stringify(value ?? null, (_key, item) =>

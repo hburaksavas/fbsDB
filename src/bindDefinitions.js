@@ -1,8 +1,8 @@
-export const bindTypes=['VARCHAR2','NUMBER','DATE','TIMESTAMP','CLOB'];
+export const bindTypes=['VARCHAR2','NUMBER','DATE','TIMESTAMP','CLOB','REFCURSOR'];
 const sensitiveBind=/pass(word)?|pwd|secret|token|api[_-]?key|credential/i;
 export const sensitiveBindName=name=>sensitiveBind.test(String(name||''));
 // Defaults are form conveniences: never for sensitive-looking names, CLOBs or long values.
-export const defaultAllowed=(name,type,value)=>typeof value==='string'&&value.length>0&&value.length<=1000&&type!=='CLOB'&&!sensitiveBind.test(String(name));
+export const defaultAllowed=(name,type,value)=>typeof value==='string'&&value.length>0&&value.length<=1000&&!['CLOB','REFCURSOR'].includes(type)&&!sensitiveBind.test(String(name));
 export function normalizeBindDefinitions(definitions,names) {
   return names.map(name=>{
     const item=Array.isArray(definitions)?definitions.find(item=>typeof item?.name==='string'&&item.name.toUpperCase()===name.toUpperCase()):null;

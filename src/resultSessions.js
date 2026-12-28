@@ -18,11 +18,21 @@ export function createResultSessions() {
     },
     publish(owner, value, defaults, script) {
       if (closed.has(owner)) return;
-      const result = { ...value, viewIdentity: crypto.randomUUID(), defaultOptions: structuredClone(defaults) };
-      const previous = tabs[owner] || {}, sets = (previous.resultSets || []).filter(item => item.pinned);
-      if (script?.running) sets.push({ key: `script-${script.requestId}-${script.index}`, label: `Script ${script.index + 1}`, pinned: true, result, view: { options: structuredClone(defaults) } });
+      const { cursorSets = [], ...main } = value;
+      const publishable = item => ({ ...item, viewIdentity: crypto.randomUUID(), defaultOptions: structuredClone(defaults) });
+      const result = publishable(main);
+      // The other cursors of a PL/SQL call belong to this run: the next one replaces them unless they are pinned.
+      const previous = tabs[owner] || {}, sets = (previous.resultSets || []).filter(item => item.pinned && !item.cursorSet);
+      const add = (key, label, item, more = {}) => sets.push({ key, label, pinned: true, ...more, result: item, view: { options: structuredClone(defaults) } });
+      const suffix = item => item.cursorName ? ` ${item.cursorName}` : '';
+      if (script?.running) add(`script-${script.requestId}-${script.index}`, `Script ${script.index + 1}${suffix(result)}`, result);
+      for (const [index, page] of cursorSets.entries()) {
+        const item = publishable({ ...main, ...page });
+        if (script?.running) add(`script-${script.requestId}-${script.index}-${index + 1}`, `Script ${script.index + 1}${suffix(item)}`, item);
+        else add(`cursor-${crypto.randomUUID()}`, item.cursorName, item, { cursorSet: true });
+      }
       store.set({ ...tabs, [owner]: { ...previous, resultSets: sets, selectedResultKey: null,
-        queryResult: result, queryView: { options: defaults }, resultFilter: '', latestResultName: null } });
+        queryResult: result, queryView: { options: defaults }, resultFilter: '', latestResultName: result.cursorName || null } });
     },
     appendPage(owner, page) {
       const tab = tabs[owner]; if (!tab) return;
@@ -65,7 +75,10 @@ export function createResultSessions() {
     },
     pin(owner) {
       const tab = tabs[owner] || {}, result = tab.queryResult;
-      if (tab.selectedResultKey) {
+      const selected = (tab.resultSets || []).find(item => item.key === tab.selectedResultKey);
+      if (selected?.cursorSet) {
+        store.set({ ...tabs, [owner]: { ...tab, resultSets: tab.resultSets.map(item => item === selected ? { ...item, cursorSet: false } : item) } });
+      } else if (tab.selectedResultKey) {
         store.set({ ...tabs, [owner]: { ...tab, resultSets: (tab.resultSets || []).filter(item => item.key !== tab.selectedResultKey), selectedResultKey: null } });
       } else if (result?.columns?.length) {
         const key = `pin-${crypto.randomUUID()}`;

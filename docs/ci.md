@@ -23,7 +23,7 @@ Hosted runs never open the desktop window or connect to Oracle. Run these on Win
 | Command | Covers |
 | --- | --- |
 | `npm run test:desktop` | Interface suites against the packaged JAR with simulated Oracle replies |
-| `scripts/test/test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle. `-RuntimePlan` adds executed plans, profiler and debugger |
+| `scripts/test/test-java-oracle.ps1 -Desktop` | The packaged window against live Oracle. `-CommandWindow` runs only the command window actions: editor text, Stop, the spool dialog and stored Java. `-RuntimePlan` adds executed plans, profiler and debugger |
 | `scripts/test/test-java-oracle.ps1 -WindowTransfer` | Moving tabs with open transactions between windows |
 | `scripts/test/test-java-oracle.ps1 -DatabaseTools` | Database tools and import. `-Desktop` runs them through the interface, including the script of a schema comparison |
 | `scripts/test/test-java-oracle.ps1 -Flow` | Editing, debugging, transactions and a connection lost during Commit and Rollback, through the interface |

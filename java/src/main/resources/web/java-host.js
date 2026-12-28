@@ -30,6 +30,8 @@
         const factor = request.payload?.factor;
         if (Number.isFinite(factor) && factor >= 0.8 && factor <= 1.5) {
           document.documentElement.style.zoom = String(factor);
+          // Viewport units ignore the zoom; popups divide by this to stay inside the window.
+          document.documentElement.style.setProperty('--interface-zoom', String(factor));
           window.dispatchEvent(new Event('resize'));
         }
       }

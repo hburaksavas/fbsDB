@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { interfaceZoom } from "./popupPosition.js";
 import './tabPathLabels';
 import {useEditorOverview} from './useEditorOverview.js';
 import { largeFilePolicy } from './largeFilePolicy.js';
@@ -117,14 +118,18 @@ import './batchClose';
 import {LayoutLockContext} from './LayoutLockContext';
 import './FileStructurePanel';
 import "./ProblemsPanel";
-import { getOracleBindNames } from "./oracleBinds";
+import { cursorBindNames, getOracleBindNames } from "./oracleBinds";
+import { emptyTestBlock, nextTestName, testParameters, testVariables } from "./testWindow.js";
 import "./sqlStatements.js";
 import { OracleCompletionClient } from "./oracleCompletionClient";
 import { OracleMetadataBroker } from "./oracleMetadataBroker";
 import "./oracleLanguageProviders";
 import { hostWindow } from "./hostWindow.js";
 import { usePlsqlDebugger } from "./usePlsqlDebugger.js";
-import { DebugPanel, DebugCompileDialog } from "./DebugPanel.jsx";
+import { BreakpointConditionDialog, DebugPanel, DebugCompileDialog } from "./DebugPanel.jsx";
+import { isDdl } from "./sqlSafety.js";
+import { nextCommandName } from "./commandWindow.js";
+import { useCommandWindow } from "./useCommandWindow.js";
 import { usePlsqlProfiler } from "./usePlsqlProfiler.js";
 import { ProfilePanel, ProfileTablesDialog } from "./ProfilePanel.jsx";
 import { collectWindowDrafts, parseTabTransfer, windowDraftKey } from "./tabTransfer.js";
@@ -370,7 +375,7 @@ export function App() {
   const setActiveConnection = (value, owner) => updateTabSession("activeConnection", value, owner);
   const transactionPending = tabSession.transactionPending ?? false;
   const setTransactionPending = (value, owner) => updateTabSession("transactionPending", value, owner);
-  const executing = Boolean(tabSession.executing || tabSession.scriptRun?.running);
+  const executing = Boolean(tabSession.executing || tabSession.commandRunning || tabSession.scriptRun?.running);
   const setExecuting = (value, owner) => updateTabSession("executing", value, owner);
   const cancelling = tabSession.cancelling ?? false;
   const setCancelling = (value, owner) => updateTabSession("cancelling", value, owner);
@@ -408,7 +413,7 @@ export function App() {
   const windowClosingRef = useRef(false), pendingWindowMovesRef = useRef(new Map()), windowMessageRef = useRef(null);
   const [appWindows, setAppWindows] = useState({ current: hostWindow.id, label: hostWindow.label, windows: [] });
   const view = tabResults[activeTabId] || {};
-  const queryResult = (view.selectedResultKey ? (view.resultSets || []).find(item=>item.key===view.selectedResultKey)?.result : view.queryResult) || null, explainResult = view.explainResult || null, explainMessage = view.explainMessage || "", outputMessage = view.outputMessage || "", resultTab = view.resultTab || "Results", resultFilter = view.resultFilter || "";
+  const queryResult = (view.selectedResultKey ? (view.resultSets || []).find(item=>item.key===view.selectedResultKey)?.result : view.queryResult) || null, explainResult = view.explainResult || null, explainMessage = view.explainMessage || "", outputMessage = view.outputMessage || "", resultTab = documents.active?.commandWindow && ["Command", undefined].includes(view.resultTab) ? "Command" : view.resultTab === "Command" ? "Results" : documents.active?.testWindow ? view.resultTab || "Variables" : view.resultTab === "Variables" ? "Results" : view.resultTab || "Results", resultFilter = view.resultFilter || "";
   function updateTabResult(key, value, owner = replyOwnerRef.current || documents.activeId) {
     if (closedTabsRef.current.has(owner)) return;
     results.update(owner, key, value);
@@ -885,11 +890,11 @@ export function App() {
       setObjectTabs, setRecentObjects
     }, item, view, originTabId);
   }
-  function openObjectSqlDraft(text,item,profileId,save=false) {
+  function openObjectSqlDraft(text,item,profileId,save=false,extra={}) {
     setObjectTabActive(false);newSqlFileNow();
     const id=documents.activeId,name=(item.name.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'_').slice(0,100)||'Object')+'.sql';
 
-    setTabs(current=>current.map(tab=>tab.id===id?{...tab,name,content:text,dirty:true,connectionProfileId:profileId}:tab));
+    setTabs(current=>current.map(tab=>tab.id===id?{...tab,name,content:text,dirty:true,connectionProfileId:profileId,...extra}:tab));
     const profile=dbConnectionsRef.current.find(item=>item.id.toLowerCase()===profileId?.toLowerCase());
     if(isNativeHost&&profile)beginConnection({...profile,tabId:id});
     if(save&&isNativeHost)documentSavesRef.current.start(sendNativeCommand,{id,path:null,name,content:text,dirty:true,connectionProfileId:profileId});
@@ -1116,6 +1121,12 @@ export function App() {
     });
   }
   function newScratchFile() { setObjectTabActive(false); setActiveObject(''); newSqlFileFromLastConnection({ name: nextScratchName(documents.tabs), scratch: true }); }
+  function newCommandWindow() { setObjectTabActive(false); setActiveObject(''); setFocusMode(false); newSqlFileFromLastConnection({ name: nextCommandName(documents.tabs), commandWindow: true }); updateLayout(current => ({ ...current, resultsCollapsed: false })); }
+  function toggleCommandWindow() { const tab = documents.active; if (!tab || tab.readOnly) return; documents.patch(tab.id, { commandWindow: !tab.commandWindow }); setResultTab(tab.commandWindow ? 'Results' : 'Command', tab.id); if (!tab.commandWindow) { setFocusMode(false); updateLayout(current => ({ ...current, resultsCollapsed: false })); } }
+  function newTestWindow() { setObjectTabActive(false); setActiveObject(''); newSqlFileFromLastConnection({ name: nextTestName(documents.tabs), content: emptyTestBlock, testWindow: { types: {} } }); }
+  function toggleTestWindow() { const tab = documents.active; if (!tab || tab.readOnly) return; documents.patch(tab.id, { testWindow: tab.testWindow ? undefined : { types: {} } }); setResultTab(tab.testWindow ? 'Results' : 'Variables', tab.id); if (!tab.testWindow) updateLayout(current => ({ ...current, resultsCollapsed: false })); }
+  function currentTestVariables() { const tab = documents.active, held = results.tabs[tab?.id] || {}; return tab?.testWindow ? testVariables({ ...tab, content: documents.text }, { values: held.testValues, results: held.testResults, projectVariables: projectOptions(workspace.projectRules).variables, storage: localStorage }) : null; }
+  function changeTestVariable(name, { type, value }) { const tab = documents.active; if (type) documents.patch(tab.id, { testWindow: { ...tab.testWindow, types: { ...tab.testWindow.types, [name]: type } } }); else updateTabResult('testValues', current => ({ ...current, [name]: value }), tab.id); }
   function promoteScratch(id) { if (documents.activeId !== id) activateTab(id); setObjectTabActive(false); saveSqlFile(); }
   function newSqlFileFromLastConnection(extra = {}) {
     return tabActions.newSqlFileFromLastConnection({
@@ -1410,7 +1421,7 @@ export function App() {
     settings: { pageSize: pageSizes.next, scriptPageSize: maxRows, timeout: queryTimeout, workspaceRoot: workspace.root, activateResults: resolveSetting(settings,'notifications.activateResults').value },
     editor: { current: editorRef.current, lastPosition: lastEditorPositionRef.current, flash: flashExecutionTarget },
     session: { update: updateTabSession, status: setRunState },
-    ui: { readOnly:activeTabReadonly, inlineBinds: statement => { if (!resolveSetting(settings,'editor.inlineBinds').value) return false; inlineBindStoreRef.current ??= new InlineBindStore(); const key = `${documents.activeId}|${visibleConnection?.id||''}`; const { parameters, missing } = inlineBindParameters(getOracleBindNames(statement), name => inlineBindStoreRef.current.get(key, name)); if (missing.length) { setRunState(`Enter a value or choose NULL for :${missing[0]} beside the SQL.`); window.dispatchEvent(new CustomEvent('fbsdb.inlineBind.focus', { detail: { name: missing[0] } })); return true; } executeStatement(statement, parameters); return true; }, reviewSource: (statement,target) => {const source=describeOracleSource({...documents.active,content:statement},workspace.projectRules);if(!source.declaration||!['PACKAGE','PACKAGE BODY','PROCEDURE','FUNCTION','TRIGGER','TYPE','TYPE BODY'].includes(source.declaration.type))return false;reviewSourceForCompilation(statement,target);return true}, confirmDdl: request => {setPendingDdl(request);return false}, pendingBind: pendingBindSql, bind: setPendingBindSql, showConnections: () => setShowPicker(true), scriptDialog },
+    ui: { readOnly:activeTabReadonly, testParameters: statement => { const variables = currentTestVariables(); return variables && testParameters(statement, variables); }, inlineBinds: statement => { if (!resolveSetting(settings,'editor.inlineBinds').value) return false; inlineBindStoreRef.current ??= new InlineBindStore(); const key = `${documents.activeId}|${visibleConnection?.id||''}`; const { parameters, missing } = inlineBindParameters(getOracleBindNames(statement), name => inlineBindStoreRef.current.get(key, name) || (cursorBindNames(statement).includes(name) ? { type: 'REFCURSOR', value: '' } : undefined)); if (missing.length) { setRunState(`Enter a value or choose NULL for :${missing[0]} beside the SQL.`); window.dispatchEvent(new CustomEvent('fbsdb.inlineBind.focus', { detail: { name: missing[0] } })); return true; } executeStatement(statement, parameters); return true; }, reviewSource: (statement,target) => {const source=describeOracleSource({...documents.active,content:statement},workspace.projectRules);if(!source.declaration||!['PACKAGE','PACKAGE BODY','PROCEDURE','FUNCTION','TRIGGER','TYPE','TYPE BODY'].includes(source.declaration.type))return false;reviewSourceForCompilation(statement,target);return true}, confirmDdl: request => {setPendingDdl(request);return false}, pendingBind: pendingBindSql, bind: setPendingBindSql, showConnections: () => setShowPicker(true), scriptDialog },
     history: {
       learn: learnSqlUsage,
       start(owner, statement, profile) {
@@ -1433,6 +1444,7 @@ export function App() {
   const sessionConnected = !tabSession.connectionLost && !["No connection", "Disconnected"].includes(activeConnection.id);
   // A foreign key lookup opens its SELECT in a new tab and runs it once that tab's own session is connected.
   useEffect(()=>{const step=autoRunStep(relatedAutoRun,{activeTabId,connected:sessionConnected,connecting,executing,connectionError,generation:tabSession.connectionGeneration});if(step==='wait')return;const statement=relatedAutoRun.sql;setRelatedAutoRun(null);if(step==='run')executeStatement(statement)},[relatedAutoRun,activeTabId,sessionConnected,connecting,executing,connectionError,tabSession.connectionGeneration]);
+  const commandWindow = useCommandWindow({ documents, results, operations, sessionsRef, closedTabsRef, executeStatement, cancelQuery, updateTabSession, updateTabResult, setSourceCompile, activateTab, isDdl, projectRules: workspace.projectRules, workspaceRoot: workspace.root });
   const plsqlProfiler = usePlsqlProfiler({ documents, activeTabId, sessions: tabSessions, runQuery: () => runQueryRef.current?.(), openDefinition: (source, selection) => openOracleDefinition(source, selection), activateTab: id => activateTab(id), isConnected: sessionConnected, busy: executing || fetchingPage });
   const plsqlDebugger = usePlsqlDebugger({ documents, activeTabId, runQuery: () => runQueryRef.current?.(), cancelQuery: owner => cancelQuery(owner), openDefinition: (source, selection) => openOracleDefinition(source, selection), activateTab: id => activateTab(id), isConnected: sessionConnected });
   const visibleOrigin=objectTabActive&&objectTab?objectTab.originTabId:metadataOriginTabId;
@@ -1484,7 +1496,7 @@ export function App() {
   useEffect(()=>{const key=event=>{if(opensShortcutMap(event)){event.preventDefault();setShortcutMap({context:contextOf(event.target)})}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
   const executionTarget=useMemo(()=>({profileName:visibleConnection?.profileName||visibleConnection?.short||'',environment:visibleConnection?.environment||''}),[visibleConnection?.profileName,visibleConnection?.short,visibleConnection?.environment]);
   // Runners for the commands described in editorCommands.js. From the context menu they get the menu's position; the palette opens at the caret.
-  const atCaret=open=>{const editor=editorRef.current,position=editor?.getPosition(),point=position&&editor.getScrolledVisiblePosition(position),rect=editor?.getDomNode()?.getBoundingClientRect();open((rect?.left||0)+(point?.left||0),(rect?.top||0)+(point?.top||0)+(point?.height||0),editor?.getDomNode())};
+  const atCaret=open=>{const editor=editorRef.current,position=editor?.getPosition(),point=position&&editor.getScrolledVisiblePosition(position),rect=editor?.getDomNode()?.getBoundingClientRect();const zoom=interfaceZoom();open((rect?.left||0)+(point?.left||0)*zoom,(rect?.top||0)+((point?.top||0)+(point?.height||0))*zoom,editor?.getDomNode())};
   const editorCommandRunners={localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),deleteReview:()=>{reviewDeleteImpact()},explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),
     surround:context=>context?openSurroundMenu(context.x,context.y,context.trigger):atCaret(openSurroundMenu),pasteAs:context=>context?openPasteAsMenu(context.x,context.y,context.trigger):atCaret(openPasteAsMenu)};
   const editorCommandState={readOnly:activeTabReadonly,workspaceReady:isNativeHost&&Boolean(workspace.root)};
@@ -1515,7 +1527,7 @@ export function App() {
       setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity,
       settings, showDockPanel, showRuntimePlan, smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs,
       toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, windowTargets, workspace,
-      setDatabaseTool, setImportTarget
+      setDatabaseTool, setImportTarget, newTestWindow, toggleTestWindow, newCommandWindow, toggleCommandWindow
     })}
     {renderEditorDialogs({
       activeTabId, applyChangeSignature, applyEmbeddedSql, applyExtractProcedure, applyLocalRename, applyQuickFix,
@@ -1533,7 +1545,7 @@ export function App() {
       layout, metadataOriginTabId, navigateHistory, newSqlFile, openFileInputRef, openScriptPreview, openSqlFile, openWorkspace,
       plsqlDebugger, plsqlProfiler, previewResultAppearance, queryResult, rememberEditorPosition, resetPanelLayout, runQuery, saveSqlFile,
       setFocusMode, setObjectDefinition, setPaletteMode, setResultTab, setShowAppearance, setShowPicker, setShowWorkspaceManager, settings,
-      showDockPanel, showPicker, summaryConnected, summaryConnection, summarySession, tabResults, updateLayout, workspace
+      showDockPanel, showPicker, summaryConnected, summaryConnection, summarySession, tabResults, updateLayout, workspace, newTestWindow, newCommandWindow
     })}
     <div className="workbench">{renderActivityRail({
       focusMode, setFocusMode, setPaletteMode, setShowAppearance, setShowHistory, setShowSearch, setShowSnippets, setSidebarOpen,
@@ -1569,12 +1581,14 @@ export function App() {
       resultLiveAppearance, resultRenderMeasured, resultSetSearch, resultTab, runQueryRef, runState, sessionConnected, setDefinition,
       setFocusMode, setNewResultName, setPaletteMode, setRenameResult, setResultFilter, setResultLiveAppearance, setResultSetSearch,
       setResultTab, setShowPicker, settings, showProjectionSource, showSmartObject, sourceDefinitionRequestRef, sql, sqlResult,
-      streamResultToFile, tabSession, togglePanelMaximized, transactionPending, updateLayout, updateTabResult, view
+      streamResultToFile, tabSession, togglePanelMaximized, transactionPending, updateLayout, updateTabResult, view,
+      changeTestVariable, plsqlDebugger, testVariables: currentTestVariables(), commandWindow
     })}
     </div>
       </DockWorkbench></LayoutLockContext.Provider>
     </div>
-    <DebugPanel debug={plsqlDebugger.debug} onStep={plsqlDebugger.step} onStop={plsqlDebugger.stop} onSelectFrame={plsqlDebugger.selectFrame} />
+    <DebugPanel debug={plsqlDebugger.debug} onStep={plsqlDebugger.step} onStop={plsqlDebugger.stop} onSelectFrame={plsqlDebugger.selectFrame} watches={plsqlDebugger.watches} onAddWatch={plsqlDebugger.addWatch} onRemoveWatch={plsqlDebugger.removeWatch} onSetValue={plsqlDebugger.setValue} />
+    <BreakpointConditionDialog key={plsqlDebugger.conditionPrompt?.line} prompt={plsqlDebugger.conditionPrompt} />
     <DebugCompileDialog prompt={plsqlDebugger.compilePrompt} />
     {!plsqlDebugger.debug && <ProfilePanel profile={plsqlProfiler.profile} onFinish={plsqlProfiler.finish} onClose={plsqlProfiler.clear} onOpenLine={plsqlProfiler.openLine} />}
     <ProfileTablesDialog prompt={plsqlProfiler.tablePrompt} />

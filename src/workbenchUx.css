@@ -10,7 +10,7 @@
 .execution-target-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent-text)}
 .sql-execution-target{background:color-mix(in srgb,var(--accent) 23%,transparent);border-bottom:1px solid var(--accent)}
 .editor-toolbar-overflow{display:block;position:relative;flex:none}
-.editor-overflow-menu{position:fixed;z-index:450;width:270px;max-width:calc(100vw - 16px);max-height:calc(100vh - 24px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);box-shadow:0 8px 24px var(--shadow-color);color:var(--foreground);font-family:var(--ui-font-family,'Segoe UI',sans-serif)}
+.editor-overflow-menu{position:fixed;z-index:450;width:270px;max-width:calc((100vw/var(--interface-zoom,1)) - 16px);max-height:calc((100vh/var(--interface-zoom,1)) - 24px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);box-shadow:0 8px 24px var(--shadow-color);color:var(--foreground);font-family:var(--ui-font-family,'Segoe UI',sans-serif)}
 .editor-overflow-menu :is(button,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .editor-overflow-menu>button{width:100%;padding:10px;text-align:left;display:flex;justify-content:space-between;gap:8px;background:transparent;color:inherit}
 .editor-overflow-menu>button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
@@ -37,7 +37,7 @@
 .scope-chip{display:inline-flex;align-items:center;gap:8px;padding:4px 6px;min-height:24px;border:1px solid var(--line);border-radius:4px;background:transparent;color:inherit;font:inherit}
 .scope-chip>span:first-child{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scope-chip.server-scope{border-color:var(--accent);color:var(--accent-text)}
-.desktop-shell .result-hover-popover{max-width:calc(100vw - 16px);max-height:calc(100vh - 24px);box-sizing:border-box;overflow:auto}
+.desktop-shell .result-hover-popover{max-width:calc((100vw/var(--interface-zoom,1)) - 16px);max-height:calc((100vh/var(--interface-zoom,1)) - 24px);box-sizing:border-box;overflow:auto}
 .desktop-shell .ide-command-palette{max-height:calc(100vh - 24px);max-width:calc(100vw - 24px);display:flex;flex-direction:column}
 .ide-palette-results{min-height:0;overflow:auto}
 @media(forced-colors:active){.desktop-shell :focus-visible{outline-color:Highlight!important}.sql-execution-target{outline:1px solid Highlight}.scope-chip{border-color:ButtonText}}
@@ -60,12 +60,25 @@
 .debug-panel-body{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;padding:8px;overflow:auto}
 .debug-panel h3{margin:0 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .debug-stack ol{margin:0;padding:0;list-style:none}
-.debug-stack button{display:flex;flex-direction:column;width:100%;padding:4px 6px;border:0;border-radius:4px;background:none;color:inherit;text-align:left;cursor:pointer}
+.debug-stack button{display:flex;flex-direction:column;width:100%;padding:4px 6px;border:0;border-radius:4px;background:none;color:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
 .debug-stack button[aria-current]{background:color-mix(in srgb,var(--accent) 18%,transparent)}
 .debug-stack small{color:var(--muted)}
 .debug-values table{width:100%;border-collapse:collapse}
 .debug-values th,.debug-values td{padding:2px 6px;text-align:left;vertical-align:top;font-family:"DM Mono",Consolas,monospace;word-break:break-all}
 .debug-values th{color:var(--muted);font-weight:400;white-space:nowrap}
+.monaco-editor .debug-condition-glyph::before{background:none;border:3px solid var(--danger);box-sizing:border-box}
+.debug-values input,.debug-condition input{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--foreground);font:inherit;font-family:"DM Mono",Consolas,monospace}
+.debug-condition input{margin:10px 0;padding:8px 10px;font-size:13px}
+.debug-values table+h3{margin-top:10px}.debug-values table+form{margin-top:4px}
+.debug-values .icon-button{width:18px;height:18px}
+/* The paused line keeps its arrow where it also has a breakpoint. */
+.monaco-editor .debug-current-glyph.debug-breakpoint-glyph::before{width:0;height:0;box-sizing:content-box;margin:4px 0 0 6px;border:solid transparent;border-width:6px 0 6px 8px;border-left-color:var(--warning);border-radius:0;background:none}
+/* Notifications make room for the debugger, which is used at the bottom right. */
+body:has(.debug-panel) .feedback-stack{top:56px;bottom:auto}
+.debug-value{width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;word-break:break-all;cursor:text}
+.debug-value:hover{text-decoration:underline dotted}
+.debug-values small[role="alert"],.debug-condition-error{color:var(--danger)}
+.debug-condition-error{margin:0;padding:6px 8px;border-bottom:1px solid var(--line)}
 .debug-values .muted,.debug-panel .muted{color:var(--muted)}
 /* FI-031: PL/SQL profiler */
 .profile-panel{position:fixed;right:16px;bottom:40px;z-index:39;width:min(560px,calc(100vw - 32px));max-height:min(440px,60vh);display:flex;flex-direction:column;background:var(--surface-raised);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px var(--shadow-color);overflow:hidden;font-size:12px}

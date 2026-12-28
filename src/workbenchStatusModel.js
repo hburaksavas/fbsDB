@@ -1,4 +1,4 @@
-export function workbenchStatus({session={},connection={},selection,error=''}){
+export function workbenchStatus({session={},connection={},error=''}){
  if(session.cancelling)return {kind:'busy',text:'Cancelling SQL'};
  if(session.connecting)return {kind:'busy',text:'Connecting'};
  if(session.exporting)return {kind:'busy',text:'Exporting result'};
@@ -9,7 +9,6 @@ export function workbenchStatus({session={},connection={},selection,error=''}){
  const failure=error||(['error','timeout'].includes(session.queryOutcome?.kind)?session.queryOutcome.message:'')||session.connectionError;
  if(failure)return {kind:'error',text:String(failure).split(/\r?\n/)[0],detail:String(failure)};
  if(session.transactionPending&&!session.analysisReadOnly)return {kind:'warning',text:session.connectionLost?'Transaction state unverified · disconnected':'Transaction pending'};
- if(selection?.cells)return {kind:'selection',text:`${selection.cells} cells · ${selection.rows} rows · ${selection.columns} columns · ${selection.scope}`};
  if(session.inactive)return {kind:'offline',text:'Session inactive'};
  if(connection.state!=='connected')return {kind:'offline',text:'Disconnected'};
  return {kind:'ready',text:session.analysisReadOnly?'Read-only analysis':'Ready'};

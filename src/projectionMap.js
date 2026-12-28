@@ -44,7 +44,7 @@ export function mapProjectionColumns(items, columnCount) {
 // Projection offsets are only valid while the editor still holds the executed snapshot.
 export function projectionRanges(result, documentText) {
   const sql = result?.executedSql, offset = result?.statementOffset;
-  if (typeof sql !== 'string' || !Number.isInteger(offset) || typeof result.editorSnapshot !== 'string' || result.editorSnapshot !== documentText) return null;
+  if (typeof sql !== 'string' || result.cursorName || !Number.isInteger(offset) || typeof result.editorSnapshot !== 'string' || result.editorSnapshot !== documentText) return null;
   const lead = documentText.slice(offset).search(/\S/), base = documentText.indexOf(sql, offset);
   if (base < 0 || base > offset + Math.max(0, lead)) return null;
   return mapProjectionColumns(projectionItems(sql), result.columns?.length || 0).map(item => item && { start: base + item.start, end: base + item.end });

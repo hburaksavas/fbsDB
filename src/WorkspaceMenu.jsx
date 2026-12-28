@@ -1,6 +1,7 @@
 import {FilteredMenuItems} from './FilteredMenuItems.jsx';
 import {useLayoutEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
+import {placePopup} from './popupPosition.js';
 
 export function workspaceContext(event, item = null) {
   event.preventDefault(); event.stopPropagation();
@@ -15,9 +16,8 @@ export function workspaceContextKey(event, open) {
 export function WorkspaceMenu({context,items,onClose,label='Workspace actions'}) {
   const ref=useRef(null),close=useRef(onClose); close.current=onClose;
   useLayoutEffect(()=>{
-    const root=ref.current,rect=root.getBoundingClientRect();
-    root.style.left=`${Math.max(6,Math.min(context.x,innerWidth-rect.width-6))}px`;
-    root.style.top=`${Math.max(6,Math.min(context.y,innerHeight-rect.height-6))}px`;
+    const root=ref.current;
+    placePopup(root,context);
     const buttons=()=>[...root.querySelectorAll('button:not(:disabled)')]; buttons()[0]?.focus({preventScroll:true});
     const dismiss=event=>{if(!root.contains(event.target))close.current()};
     const key=event=>{

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {placeAnchoredPopup,placePopup} from './popupPosition.js';
 import { FileCode2, FolderOpen, Database, Layers3, MoreHorizontal } from 'lucide-react';
 import { PANEL_IDS, PANEL_LABELS, moveDockPanel } from './dockLayout';
 import { resolveDockDrop, updateDockWeights, dockNodeMinimum, dockNodeVisible, projectDockTree } from './dockTree';
@@ -104,14 +105,14 @@ export function DockWorkbench({ layout, onChange, panels, hidden, children }) {
     document.addEventListener('pointermove', move, { passive: false }); document.addEventListener('pointerup', finish); document.addEventListener('pointercancel', cleanup); document.addEventListener('keydown', escape, true); window.addEventListener('blur', cleanup); window.addEventListener('resize', cleanup);
     return () => { if (frame.current !== null) cancelAnimationFrame(frame.current); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', finish); document.removeEventListener('pointercancel', cleanup); document.removeEventListener('keydown', escape, true); window.removeEventListener('blur', cleanup); window.removeEventListener('resize', cleanup); };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!menu) return;
     const dismiss = event => { if (event.type === 'keydown') { if (event.key !== 'Escape') return; event.preventDefault(); event.stopImmediatePropagation(); menu.opener?.focus(); } else if (menuRef.current?.contains(event.target)) return; setMenu(null); };
-    document.addEventListener('pointerdown', dismiss); document.addEventListener('keydown', dismiss, true); menuRef.current?.querySelector('button')?.focus();
+    document.addEventListener('pointerdown', dismiss); document.addEventListener('keydown', dismiss, true); if (menu.point) placePopup(menuRef.current, menu.point); else placeAnchoredPopup(menuRef.current, menu.anchor, { margin: 6, gap: 0 }); menuRef.current?.querySelector('button')?.focus({ preventScroll: true });
     return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', dismiss, true); };
   }, [menu]);
   useEffect(()=>{if(layout.locked){if(frame.current!==null)cancelAnimationFrame(frame.current);frame.current=null;drag.current=null;setDragging(null);if(previewRef.current)previewRef.current.hidden=true;root.current?.removeAttribute('data-dragging')}},[layout.locked]);
-  function showMenu(event, panel, group) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); setMenu({ panel, group, opener: event.currentTarget, x: Math.min(rect.left, window.innerWidth - 220), y: Math.min(rect.bottom, window.innerHeight - 270) }); }
+  function showMenu(event, panel, group) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); setMenu({ panel, group, opener: event.currentTarget, point: event.type === 'contextmenu' && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : null, anchor: { left: rect.left, top: rect.top, bottom: rect.bottom } }); }
   const nodeVisible = node => dockNodeVisible(node,layout.groups,layout.hidden);
   const minimum = node => dockNodeMinimum(node,layout.groups,layout.hidden);
   function renderNode(node,side,path=[]) {
@@ -148,7 +149,7 @@ export function DockWorkbench({ layout, onChange, panels, hidden, children }) {
     {PANEL_IDS.map(panel => hosts[panel] ? createPortal(panels[panel], hosts[panel], panel) : null)}
     {layout.locked&&<button type="button" className="layout-unlock" aria-label="Unlock panel layout" onClick={()=>onChange({...layout,locked:false})}>Layout locked · Unlock</button>}
     <div ref={previewRef} className="dock-drop-preview" hidden aria-hidden="true"/>
-    {menu && <div ref={menuRef} className="workspace-context-menu dock-actions-menu" role="menu" style={{ left: menu.x, top: Math.max(30, menu.y) }} onKeyDown={event => { if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return; event.preventDefault(); const buttons = [...menuRef.current.querySelectorAll('button:not(:disabled)')], index = buttons.indexOf(document.activeElement); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus(); }}>
+    {menu && <div ref={menuRef} className="workspace-context-menu dock-actions-menu" role="menu" onKeyDown={event => { if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return; event.preventDefault(); const buttons = [...menuRef.current.querySelectorAll('button:not(:disabled)')], index = buttons.indexOf(document.activeElement); buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length]?.focus(); }}>
       {layout.locked&&<button role="menuitem" onClick={()=>{onChange({...layout,locked:false});setMenu(null)}}>Unlock panel layout</button>}
       {['left', 'right'].map(side => <button key={side} role="menuitem" disabled={layout.locked} onClick={() => { onChange(moveDockPanel(layout, menu.panel, side)); setMenu(null); }}>Move to {side}</button>)}
       {layout.groups.filter(group => group.id !== menu.group.id).map(group => <button key={group.id} role="menuitem" disabled={layout.locked} onClick={() => { onChange(moveDockPanel(layout, menu.panel, group.side, group.id, 'merge')); setMenu(null); }}>Group with {PANEL_LABELS[group.active]}</button>)}

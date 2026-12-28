@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import {placeAnchoredPopup} from './popupPosition.js';
 
 // Lists the actions that no longer fit inline, in toolbar order; the Rows control stays a select.
 export function EditorToolbarOverflow({ items = [], pageSize, onPageSize, theme }) {
@@ -9,7 +10,7 @@ export function EditorToolbarOverflow({ items = [], pageSize, onPageSize, theme 
   useEffect(()=>{
     if(!open)return;
     menuRef.current?.querySelector('[role="menuitem"]')?.focus();
-    const position=()=>{const menu=menuRef.current,rect=trigger.current?.getBoundingClientRect();if(menu&&rect){if(!rect.width){setOpen(false);return;}menu.style.left=`${Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))}px`;menu.style.top=`${rect.bottom+4}px`}};position();window.addEventListener('resize',position);
+    const position=()=>{const menu=menuRef.current,rect=trigger.current?.getBoundingClientRect();if(menu&&rect){if(!rect.width){setOpen(false);return;}placeAnchoredPopup(menu,rect)}};position();window.addEventListener('resize',position);
     const dismiss=e=>{
       if(e.type==='keydown'&&e.key==='Escape'&&!document.querySelector('.modal-backdrop')){e.preventDefault();e.stopImmediatePropagation();setOpen(false);trigger.current?.focus()}
       else if(e.type==='pointerdown'&&!root.current?.contains(e.target)&&!menuRef.current?.contains(e.target))setOpen(false);

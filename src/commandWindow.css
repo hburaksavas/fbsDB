@@ -1,0 +1,8 @@
+.command-window{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.command-window-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.command-window-bar span{color:var(--muted);font-size:12px}
+.command-window-lines{flex:1;min-height:0;padding:8px 10px;overflow:auto;font:12px/1.5 Consolas,monospace;user-select:text}
+.command-window-lines div{min-height:18px;white-space:pre}.command-window-lines .is-input{color:var(--accent)}.command-window-lines .is-error{color:var(--danger);white-space:pre-wrap}.command-window-lines .is-note{color:var(--muted)}
+.command-window-input{display:flex;gap:8px;padding:8px 10px;border-top:1px solid var(--line);font:12px/1.5 Consolas,monospace}
+.command-window-input label{padding:4px 0;color:var(--accent);white-space:pre}
+.command-window-input textarea,.command-window-input input{flex:1;min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:inherit;font:inherit;resize:none}
+.command-window-question{padding:8px 10px;border-top:1px solid var(--warning);font-size:12px}.command-window-question p{margin:0 0 8px}.command-window-question pre{max-height:80px;margin:0 0 8px;overflow:auto}.command-window-question div{display:flex;gap:8px}

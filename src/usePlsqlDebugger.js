@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendNativeCommand, subscribeNativeMessages } from './nativeBridge';
 import { notifyFeedback } from './Feedback';
-import { debugBreakpoints, debugUnit, debugVariableNames, sameUnit, shiftBreakpoints, toEditorLine, toggleBreakpoint } from './plsqlDebug.js';
+import { testTarget } from './testWindow.js';
+import { debugBreakpoints, debugTypes, debugUnit, debugVariables, replacesDocument, sameUnit, shiftBreakpoints, shiftConditions, toEditorLine, toggleBreakpoint } from './plsqlDebug.js';
 
 // FI-007: PL/SQL debugger state for the workbench. The debugged call is the
 // statement at the caret of a SQL tab, run in that tab's own session; the
@@ -21,10 +22,13 @@ function request(command, payload, replyType) {
 
 export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery, openDefinition, activateTab, isConnected }) {
   const [breakpoints, setBreakpoints] = useState({});
+  const [conditions, setConditions] = useState({});
+  const [conditionPrompt, setConditionPrompt] = useState(null);
+  const [watches, setWatches] = useState([]);
   const [debug, setDebug] = useState(null);
   const [compilePrompt, setCompilePrompt] = useState(null);
-  const ref = useRef({}), editorRef = useRef(null), monacoRef = useRef(null), decorationsRef = useRef(null), sourcesRef = useRef(new Map()), pausedKeyRef = useRef(null);
-  ref.current = { documents, activeTabId, runQuery, cancelQuery, openDefinition, activateTab, isConnected, debug, breakpoints };
+  const ref = useRef({}), editorRef = useRef(null), monacoRef = useRef(null), decorationsRef = useRef(null), sourcesRef = useRef(new Map()), scopeRef = useRef(null), pausedKeyRef = useRef(null);
+  ref.current = { documents, activeTabId, runQuery, cancelQuery, openDefinition, activateTab, isConnected, debug, breakpoints, conditions, watches };
 
   const unitKey = location => `${location.owner}.${location.name}.${location.unitType || location.type}`;
   // Read through the ref: the event subscription is created once.
@@ -44,9 +48,10 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
   async function showFrame(frame, current) {
     const { tabId } = current;
     const location = { owner: frame.owner, name: frame.name, unitType: frame.type, line: frame.line };
-    setDebug(state => state && { ...state, selected: frame.frame, values: null, valuesError: '' });
+    scopeRef.current = { tabId, frame: frame.frame, variables: [] };
+    setDebug(state => state && { ...state, selected: frame.frame, values: null, valuesError: '', watched: null });
     if (!frame.name || !['PROCEDURE', 'FUNCTION', 'PACKAGE', 'PACKAGE BODY', 'TRIGGER', 'TYPE', 'TYPE BODY'].includes(frame.type)) {
-      setDebug(state => state && { ...state, values: [], valuesError: 'An anonymous block has no source or values to show.' }); return;
+      setDebug(state => state && { ...state, values: [], valuesError: 'An anonymous block has no source or values to show.', watched: [] }); return;
     }
     try {
       const text = await sourceOf(location, tabId);
@@ -58,12 +63,46 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
       const line = toEditorLine(unit, frame.line);
       requestAnimationFrame(() => { const editor = editorRef.current; if (editor) { editor.revealLineInCenter(line); editor.setPosition({ lineNumber: line, column: 1 }); } });
       // The text is the open tab's (its own line numbering) or the database source (line 1 is line 1).
-      const names = debugVariableNames(text, line);
-      const reply = await request('debug.values', { tabId, frame: frame.frame, names }, 'debug.values');
-      setDebug(state => state && state.selected === frame.frame ? { ...state, values: reply.values } : state);
+      const scope = scopeRef.current = { tabId, frame: frame.frame, variables: debugVariables(text, line) };
+      await readValues(scope);
     } catch (error) {
-      setDebug(state => state && { ...state, values: [], valuesError: error.message });
+      setDebug(state => state && { ...state, values: [], valuesError: error.message, watched: state.watched || [] });
     }
+  }
+
+  // A reply that arrives after a step belongs to an earlier pause and is dropped.
+  const whileShown = (scope, change) => setDebug(state => state && state.status === 'paused' && scopeRef.current === scope ? { ...state, ...change } : state);
+
+  async function readValues(scope) {
+    const { tabId, frame, variables } = scope, fixed = new Set(variables.filter(item => item.fixed).map(item => item.name));
+    const reply = await request('debug.values', { tabId, frame, names: variables.map(item => item.name) }, 'debug.values');
+    whileShown(scope, { values: reply.values.map(value => ({ ...value, fixed: fixed.has(value.name) })) });
+    await readWatches(scope);
+  }
+
+  async function readWatches(scope) {
+    const expressions = ref.current.watches;
+    if (!expressions.length) { whileShown(scope, { watched: [] }); return; }
+    const reply = await request('debug.evaluate', { tabId: scope.tabId, frame: scope.frame, expressions, types: debugTypes(scope.variables) }, 'debug.evaluate');
+    whileShown(scope, { watched: reply.results });
+  }
+
+  function changeWatches(next) {
+    ref.current.watches = next; setWatches(next);
+    if (ref.current.debug?.status === 'paused' && scopeRef.current) readWatches(scopeRef.current).catch(() => {});
+  }
+  const addWatch = text => { const expression = text.trim(); if (expression && !ref.current.watches.includes(expression)) changeWatches([...ref.current.watches, expression].slice(-50)); };
+  const removeWatch = expression => changeWatches(ref.current.watches.filter(item => item !== expression));
+
+  // Resolves to the reason when Oracle refuses the value.
+  async function setValue(name, value) {
+    const scope = scopeRef.current;
+    if (ref.current.debug?.status !== 'paused' || !scope) return 'The debugger is not paused.';
+    try {
+      const reply = await request('debug.setValue', { tabId: scope.tabId, frame: scope.frame, name, value }, 'debug.setValue');
+      if (reply.message) return reply.message;
+      await readValues(scope); return '';
+    } catch (error) { return error.message; }
   }
 
   useEffect(() => subscribeNativeMessages(message => {
@@ -76,7 +115,7 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
       if (refused.length) notifyFeedback({ kind: 'warning', title: `${refused.length} breakpoint${refused.length === 1 ? '' : 's'} not set`, message: refused.map(item => `${item.name} line ${item.line}: ${item.message}`).join('\n') });
     } else if (message.type === 'debug.paused') {
       const frames = message.frames || [];
-      const next = { ...current, status: 'paused', location: { owner: message.owner, name: message.name, unitType: message.unitType, line: message.line }, frames, selected: frames[0]?.frame ?? null, values: null };
+      const next = { ...current, status: 'paused', location: { owner: message.owner, name: message.name, unitType: message.unitType, line: message.line }, conditionError: message.conditionError || '', frames, selected: frames[0]?.frame ?? null, values: null, watched: null };
       setDebug(next);
       if (frames[0]) showFrame(frames[0], next);
     } else if (message.type === 'debug.ended') {
@@ -91,19 +130,39 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
     if (!editor || !monaco) return;
     decorationsRef.current ??= editor.createDecorationsCollection();
     const tab = documents.tabs.find(item => item.id === activeTabId), unit = debugUnit(tab);
-    const items = (unit ? breakpoints[activeTabId] || [] : []).map(line => ({ range: new monaco.Range(line, 1, line, 1), options: { glyphMarginClassName: 'debug-breakpoint-glyph', glyphMarginHoverMessage: { value: 'Breakpoint (F9 removes it)' }, stickiness: 1 } }));
+    const items = (unit ? breakpoints[activeTabId] || [] : []).map(line => {
+      const condition = conditions[activeTabId]?.[line];
+      return { range: new monaco.Range(line, 1, line, 1), options: { glyphMarginClassName: condition ? 'debug-breakpoint-glyph debug-condition-glyph' : 'debug-breakpoint-glyph', glyphMarginHoverMessage: { value: condition ? `Breakpoint: pauses when \`${condition.replaceAll('`', "'")}\` (Shift+F9 changes the condition, F9 removes the breakpoint)` : 'Breakpoint (F9 removes it, Shift+F9 adds a condition)' }, stickiness: 1 } };
+    });
     const frame = debug?.status === 'paused' ? debug.frames?.find(item => item.frame === debug.selected) : null;
     if (frame && unit && sameUnit(unit, { owner: frame.owner, name: frame.name, type: frame.type })) {
       const line = toEditorLine(unit, frame.line);
       items.push({ range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, className: 'debug-current-line', glyphMarginClassName: 'debug-current-glyph', glyphMarginHoverMessage: { value: 'Paused here' } } });
     }
     decorationsRef.current.set(items);
-  }, [breakpoints, activeTabId, debug, documents.tabs]);
+  }, [breakpoints, conditions, activeTabId, debug, documents.tabs]);
 
   function toggleAt(line, tabId = ref.current.activeTabId) {
     const tab = ref.current.documents.tabs.find(item => item.id === tabId);
     if (!debugUnit(tab)) { notifyFeedback({ kind: 'info', title: 'No breakpoint here', message: 'Breakpoints go in a stored PL/SQL unit: a package, procedure, function, trigger or type source.' }); return; }
     setBreakpoints(current => ({ ...current, [tabId]: toggleBreakpoint(current[tabId], line) }));
+    setCondition(tabId, line, '');
+  }
+
+  const setCondition = (tabId, line, text) => setConditions(current => {
+    const { [line]: _, ...rest } = current[tabId] || {};
+    return { ...current, [tabId]: text ? { ...rest, [line]: text } : rest };
+  });
+
+  // Asks for the condition of the breakpoint at a line, which is added when there is none.
+  function editCondition(line, tabId = ref.current.activeTabId) {
+    if (!debugUnit(ref.current.documents.tabs.find(item => item.id === tabId))) { toggleAt(line, tabId); return; }
+    setConditionPrompt({ line, condition: ref.current.conditions[tabId]?.[line] || '', resolve: text => {
+      setConditionPrompt(null); editorRef.current?.focus();
+      if (text === null) return;
+      setBreakpoints(current => current[tabId]?.includes(line) ? current : { ...current, [tabId]: toggleBreakpoint(current[tabId], line) });
+      setCondition(tabId, line, text.trim());
+    } });
   }
 
   // Called from the editor's onMount.
@@ -121,10 +180,13 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
       if (event.isFlush) return;
       const id = ref.current.activeTabId, lines = ref.current.breakpoints[id];
       if (!lines?.length) return;
-      const changes = event.changes.map(change => ({ startLine: change.range.startLineNumber, endLine: change.range.endLineNumber, insertedLines: (change.text.match(/\n/g) || []).length }));
+      const changes = event.changes.map(change => ({ startLine: change.range.startLineNumber, startColumn: change.range.startColumn, endLine: change.range.endLineNumber, insertedLines: (change.text.match(/\n/g) || []).length }));
+      if (replacesDocument(changes, editor.getModel().getLineCount())) return;
       setBreakpoints(current => ({ ...current, [id]: shiftBreakpoints(current[id], changes) }));
+      setConditions(current => current[id] ? { ...current, [id]: shiftConditions(current[id], changes) } : current);
     });
     editor.addAction({ id: 'fbsdb.toggleBreakpoint', label: 'Debug: Toggle breakpoint', keybindings: [monaco.KeyCode.F9], run: () => toggleAt(editor.getPosition()?.lineNumber || 1) });
+    editor.addAction({ id: 'fbsdb.breakpointCondition', label: 'Debug: Set breakpoint condition', keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F9], run: () => editCondition(editor.getPosition()?.lineNumber || 1) });
     for (const [id, label, keys, mode] of [['continue', 'Debug: Continue', [monaco.KeyCode.F8], 'continue'], ['over', 'Debug: Step over', [monaco.KeyCode.F10], 'over'], ['into', 'Debug: Step into', [monaco.KeyCode.F11], 'into'], ['out', 'Debug: Step out', [monaco.KeyMod.Shift | monaco.KeyCode.F11], 'out']])
       editor.addAction({ id: `fbsdb.debug.${id}`, label, keybindings: keys, precondition: 'fbsdb.debugPaused', run: () => step(mode) });
   }
@@ -138,11 +200,12 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
     if (!connected) { notifyFeedback({ kind: 'warning', title: 'Not connected', message: 'Connect this tab to Oracle before debugging.' }); return; }
     const tabId = tab.id;
     try {
-      const units = debugBreakpoints(docs.tabs, ref.current.breakpoints);
+      const units = debugBreakpoints(docs.tabs, ref.current.breakpoints), target = units.length ? null : testTarget({ ...tab, content: docs.text ?? tab.content });
+      if (target) units.push({ unit: target, lines: [] });
       let list = [];
       if (units.length) {
         const reply = await request('debug.objects', { tabId, objects: units.map(item => ({ owner: item.unit.owner, name: item.unit.name, type: item.unit.type })) }, 'debug.objects');
-        const missing = reply.objects.filter(item => !item.exists);
+        const missing = target ? [] : reply.objects.filter(item => !item.exists);
         if (missing.length) notifyFeedback({ kind: 'warning', title: 'Breakpoints skipped', message: `${missing.map(item => `${item.owner}.${item.name} (${item.type})`).join(', ')} is not in this database; its breakpoints are left out.` });
         const compile = reply.objects.filter(item => item.exists && !item.debugInfo);
         if (compile.length) {
@@ -153,12 +216,16 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
           const compiled = await request('debug.compile', { tabId, objects: compile.map(({ owner, name, type }) => ({ owner, name, type })) }, 'debug.compiled');
           if (!compiled.success) { notifyFeedback({ kind: 'error', title: 'Compile for debugging failed', message: compiled.message }); return; }
         }
-        list = units.flatMap((item, index) => reply.objects[index].exists ? item.lines.map(line => ({ owner: reply.objects[index].owner, name: item.unit.name, type: item.unit.type, line })) : []);
+        list = units.flatMap((item, index) => reply.objects[index].exists ? item.lines.map(line => {
+          const editorLine = toEditorLine(item.unit, line), condition = ref.current.conditions[item.tabId]?.[editorLine];
+          const source = item.tabId === docs.active.id ? docs.text ?? docs.active.content : docs.tabs.find(open => open.id === item.tabId)?.content;
+          return { owner: reply.objects[index].owner, name: item.unit.name, type: item.unit.type, line, ...(condition ? { condition, types: debugTypes(debugVariables(source, editorLine)) } : {}) };
+        }) : []);
       }
       setDebug({ tabId, status: 'starting', frames: [], selected: null, values: null });
       await request('debug.start', { tabId, breakpoints: list }, 'debug.ready');
       setDebug(state => state && { ...state, status: 'running' });
-      if (!list.length) notifyFeedback({ kind: 'info', title: 'No breakpoints', message: 'The run pauses where the first PL/SQL unit is entered.' });
+      if (!list.length) notifyFeedback({ kind: 'info', title: 'No breakpoints', message: 'The run pauses where the first PL/SQL unit with debug information is entered.' });
       ref.current.runQuery();
     } catch (error) {
       setDebug(null);
@@ -185,6 +252,6 @@ export function usePlsqlDebugger({ documents, activeTabId, runQuery, cancelQuery
     if (frame && current.status === 'paused') showFrame(frame, current);
   }
 
-  const clearBreakpoints = () => setBreakpoints({});
-  return { breakpoints, debug, compilePrompt, installEditor, toggleAt, start, step, stop, selectFrame, clearBreakpoints };
+  const clearBreakpoints = () => { setBreakpoints({}); setConditions({}); };
+  return { breakpoints, debug, compilePrompt, conditionPrompt, watches, addWatch, removeWatch, setValue, editCondition, installEditor, toggleAt, start, step, stop, selectFrame, clearBreakpoints };
 }

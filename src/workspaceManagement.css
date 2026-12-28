@@ -25,7 +25,7 @@
 .workspace-confirm h3{margin-top:0}.workspace-confirm footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
 .workspace-confirm button{padding:8px 12px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--foreground)}
 .workspace-path{overflow-wrap:anywhere;color:var(--muted);font-size:11px}
-.workspace-actions-menu{position:fixed;z-index:2200;width:max-content;min-width:205px;max-width:min(410px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;box-sizing:border-box;padding:6px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-raised);color:var(--foreground);box-shadow:0 7px 24px var(--shadow-color)}
+.workspace-actions-menu{position:fixed;z-index:2200;width:max-content;min-width:205px;max-width:min(410px,calc((100vw/var(--interface-zoom,1)) - 12px));max-height:calc((100vh/var(--interface-zoom,1)) - 12px);overflow:auto;box-sizing:border-box;padding:6px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-raised);color:var(--foreground);box-shadow:0 7px 24px var(--shadow-color)}
 .workspace-actions-menu>button{width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px;text-align:left;background:transparent;color:var(--foreground);border:1px solid transparent;border-radius:4px;padding:8px 10px;font-size:11px}
 .workspace-actions-menu>button>span{flex:1;min-width:0;overflow-wrap:anywhere}.workspace-actions-menu>button>small{display:block;width:100%;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 .workspace-actions-menu>button[data-danger]{color:var(--danger)}

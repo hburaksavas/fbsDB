@@ -13,6 +13,7 @@ const suites = {
   core: { tests: ['desktop-regression'] },
   review: { tests: ['review-improvements'] },
   layout: { tests: ['result-layout'] },
+  popups: { tests: ['popup-placement'] },
   drag: { tests: ['drag-to-sql'] },
   load: { tests: ['desktop-load'] },
   theme: { tests: ['theme'] },

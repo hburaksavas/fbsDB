@@ -2,7 +2,7 @@ import {parsePlsql} from './plsqlStructure.js';
 import {describeOracleSource} from './oracleSourceIdentity.js';
 
 export const inputRunTypes=['NUMBER','VARCHAR2','NVARCHAR2','DATE','TIMESTAMP','CLOB'];
-export const outputRunTypes=inputRunTypes.filter(type=>type!=='CLOB');
+export const outputRunTypes=[...inputRunTypes.filter(type=>type!=='CLOB'),'REFCURSOR'];
 const quote=value=>'"'+value.replaceAll('"','""')+'"';
 const identifier=(value,optional=false)=>optional&&value===''||typeof value==='string'&&value.trim().length>0&&new TextEncoder().encode(value).length<=128&&!/\p{Cc}/u.test(value);
 const mode=value=>value==='IN/OUT'?'IN OUT':value;
@@ -12,7 +12,7 @@ export function normalizeRunConfiguration(value) {
   if(value.kind==='FUNCTION'&&!outputRunTypes.includes(value.returnBindType))throw Error('Unsupported function return type.');
   const parameters=value.parameters.map(parameter=>{
     const direction=mode(parameter.mode),types=direction==='IN'?inputRunTypes:outputRunTypes;
-    if(!identifier(parameter.name)||typeof parameter.oracleType!=='string'||!parameter.oracleType||parameter.oracleType.length>256||!['IN','OUT','IN OUT'].includes(direction)||!types.includes(parameter.bindType)||parameter.useDefault&&(!parameter.optional||direction!=='IN'))throw Error(`Unsupported parameter ${parameter.name||''}: ${parameter.oracleType||''}.`);
+    if(!identifier(parameter.name)||typeof parameter.oracleType!=='string'||!parameter.oracleType||parameter.oracleType.length>256||!['IN','OUT','IN OUT'].includes(direction)||!types.includes(parameter.bindType)||direction==='IN OUT'&&parameter.bindType==='REFCURSOR'||parameter.useDefault&&(!parameter.optional||direction!=='IN'))throw Error(`Unsupported parameter ${parameter.name||''}: ${parameter.oracleType||''}.`);
     return {name:parameter.name,oracleType:parameter.oracleType,bindType:parameter.bindType,mode:direction,optional:!!parameter.optional,useDefault:!!parameter.useDefault,sensitive:!!parameter.sensitive};
   });
   if(new Set(parameters.map(parameter=>parameter.name)).size!==parameters.length)throw Error('Duplicate parameter names.');
@@ -39,6 +39,7 @@ const binding=type=>{
   if(/^(?:VARCHAR2|VARCHAR|CHAR)(?:\([^)]*\))?$/.test(value))return 'VARCHAR2';
   if(/^(?:NVARCHAR2|NCHAR)(?:\([^)]*\))?$/.test(value))return 'NVARCHAR2';
   if(/^TIMESTAMP(?:\(\d+\))?$/.test(value))return 'TIMESTAMP';
+  if(/^(?:SYS\.)?SYS_REFCURSOR$/.test(value))return 'REFCURSOR';
   return ['DATE','CLOB'].includes(value)?value:'';
 };
 

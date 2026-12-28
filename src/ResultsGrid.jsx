@@ -36,6 +36,7 @@ import './smartLinks';
 import './codeCellModel';
 const ResultValueDialog = lazy(() => import('./ResultDialogs').then(module => ({ default: module.ResultValueDialog })));
 import { floatingToolbarEnabled, floatingToolbarPlacement } from './floatingSelectionToolbar';
+import { placePopup, unzoomedRect, unzoomedViewport } from './popupPosition.js';
 import 'react-dom';
 import { renderResultsGridView } from './ResultsGridView.jsx';
 import * as gridCommands from './ResultsGridCommands.js';
@@ -174,7 +175,7 @@ export const ResultsGrid = memo(function ResultsGrid({ rows: sourceRows, textFil
   useEffect(() => { const close = () => { setInspectorVisible(false); setExecutionOpen(false); onClosePivotPanel?.(); }; window.addEventListener('fbsdb.closeDetails', close); return () => window.removeEventListener('fbsdb.closeDetails', close); }, [onClosePivotPanel]);
   function setInspectorMode(mode) { setInspectorModeState(mode); if(mode !== 'pivot') onClosePivotPanel?.(); }
   useEffect(()=>{if(pivotPanelOpen){setInspectorModeState('pivot');setInspectorVisible(true)}else if(inspectorMode==='pivot')setInspectorVisible(false)},[pivotPanelOpen]);
-  useEffect(()=>{if(menu)menuRoot.current?.querySelector('button:not(:disabled)')?.focus()},[menu]);
+  useLayoutEffect(()=>{if(!menu)return;placePopup(menuRoot.current,menu);menuRoot.current?.querySelector('button:not(:disabled)')?.focus({preventScroll:true})},[menu]);
   const settings = patch => onOptionsChange?.({ ...options, ...patch });
   const updateColumnFormat=(column,patch)=>{const formats={...(options.columnFormats||{})};if(patch==null)delete formats[column];else formats[column]={...(formats[column]||{}),...patch};settings({columnFormats:formats})};
   const rowHeight = options.wrap || Object.values(options.columnFormats||{}).some(format=>format.wrap) ? 64 : options.density === "comfortable" ? 34 : 26;
@@ -346,8 +347,8 @@ export const ResultsGrid = memo(function ResultsGrid({ rows: sourceRows, textFil
   function expandCell(r,c) {
     const element=root.current?.querySelector(`[data-cell="${r}:${c}"]`),i=visible[c];
     if(!element||!rows[r]||i==null)return;
-    const formatted=cellFormat(rows[r].row[i],i),rect=element.getBoundingClientRect();
-    setExpanded({r,c,column:columns[i].name,row:rows[r].index+1,clipped:element.scrollWidth>element.clientWidth+1,...cellOverlayText(typeof formatted==='string'?formatted:rows[r].row[i]),placement:cellOverlayPlacement({left:rect.left,top:rect.top,bottom:rect.bottom,width:rect.width},{width:innerWidth,height:innerHeight}),theme:document.documentElement.dataset.theme||'default'});
+    const formatted=cellFormat(rows[r].row[i],i),rect=unzoomedRect(element.getBoundingClientRect());
+    setExpanded({r,c,column:columns[i].name,row:rows[r].index+1,clipped:element.scrollWidth>element.clientWidth+1,...cellOverlayText(typeof formatted==='string'?formatted:rows[r].row[i]),placement:cellOverlayPlacement({left:rect.left,top:rect.top,bottom:rect.bottom,width:rect.width},unzoomedViewport()),theme:document.documentElement.dataset.theme||'default'});
   }
   useEffect(()=>{
     if(!expanded)return;
@@ -397,10 +398,10 @@ export const ResultsGrid = memo(function ResultsGrid({ rows: sourceRows, textFil
   useLayoutEffect(()=>{
     const focus=selection?.focus,container=root.current;
     if(!toolbarOn||pointerActive||loadedColumn!=null||!focus||selectionData.stats.count<2||toolbarDismissed===toolbarKey||!container){setToolbarPosition(null);return}
-    const cell=container.querySelector(`[data-cell="${focus.r}:${focus.c}"]`),box=container.getBoundingClientRect();
-    setToolbarPosition(floatingToolbarPlacement(cell?.getBoundingClientRect(),{left:box.left,top:box.top,width:container.clientWidth,height:container.clientHeight,bottom:box.top+container.clientHeight},{width:floatingToolbar.current?.offsetWidth||250,height:floatingToolbar.current?.offsetHeight||30}));
+    const cell=container.querySelector(`[data-cell="${focus.r}:${focus.c}"]`),box=unzoomedRect(container.getBoundingClientRect());
+    setToolbarPosition(floatingToolbarPlacement(unzoomedRect(cell?.getBoundingClientRect()),{left:box.left,top:box.top,width:container.clientWidth,height:container.clientHeight,bottom:box.top+container.clientHeight},{width:floatingToolbar.current?.offsetWidth||250,height:floatingToolbar.current?.offsetHeight||30}));
   },[toolbarKey,toolbarOn,pointerActive,loadedColumn,toolbarDismissed,viewport.top,widths.join(',')]);
-  const formatAggregate=value=>{const rounded=new ExactDecimal(value).round(5);if(rounded.n===0n)return "0";const locale=options.locale||"en-US",formatted=formatExact(value,{decimals:5,locale,grouping:true}),separator=new Intl.NumberFormat(locale).formatToParts(1.1).find(part=>part.type==="decimal")?.value||".";const at=formatted.lastIndexOf(separator);if(at<0)return formatted;const fraction=formatted.slice(at+separator.length).replace(/0+$/,"");return fraction?formatted.slice(0,at+separator.length)+fraction:formatted.slice(0,at)};
+  const formatAggregate=value=>{const rounded=new ExactDecimal(value).round(5);if(rounded.n===0n)return "0";const locale=options.locale||"en-US",formatted=formatExact(value,{decimals:5,locale,grouping:options.grouping}),separator=new Intl.NumberFormat(locale).formatToParts(1.1).find(part=>part.type==="decimal")?.value||".";const at=formatted.lastIndexOf(separator);if(at<0)return formatted;const fraction=formatted.slice(at+separator.length).replace(/0+$/,"");return fraction?formatted.slice(0,at+separator.length)+fraction:formatted.slice(0,at)};
   useEffect(()=>{const hasSelection=selectionData.stats.count>0;onSelectionChange?.(hasSelection,hasSelection?selectedColumn:null,hasSelection?{cells:selectionData.stats.count,rows:selectionData.selectedRowCount,columns:selectionData.selectedColumnCount,scope:loadedColumn!=null?'loaded rows':'current page'}:null);return()=>onSelectionChange?.(false,null,null)},[selectionData.stats.count,selectionData.selectedRowCount,selectionData.selectedColumnCount,selectedColumn,loadedColumn,onSelectionChange]);
   function copyFormat(format,headers=false) {
     return gridCommands.copyFormat({

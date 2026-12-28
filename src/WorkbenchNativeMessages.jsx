@@ -2,6 +2,7 @@
 import { announce, resultAnnouncement } from "./announcer";
 import { saveBindDefinitions } from "./bindDefinitions";
 import { connectionOrganization, organizedProfiles } from "./connectionOrganization";
+import { cursorOutput, withCursorResults } from "./cursorResults.js";
 import { exportProgressText } from "./exportProgress.js";
 import { dismissFeedback, notifyFeedback } from "./Feedback";
 import { sendNativeCommand, setNativeTabId, subscribeNativeMessages } from "./nativeBridge";
@@ -11,6 +12,7 @@ import { defaultProjectRules } from "./projectRules";
 import { autoRunStatement } from "./relatedAutoRun.js";
 import { runtimeStackProblems } from "./runtimeStack";
 import { sourceBaseline, sourceCompilationUnits, sourceIdentity } from "./sourceCompilation";
+import { testResults } from "./testWindow.js";
 import { pathKey, remapWorkspacePath } from "./workspaceTree";
 
 export function subscribeWorkbenchMessages(ctx) {
@@ -24,12 +26,14 @@ export function subscribeWorkbenchMessages(ctx) {
     setActiveConnection, setAuthProfile, setCancelling, setConnecting, setConnectionDiagnostics, setConnectionError, setConnectionOrg,
     setDbConnections, setDefinition, setExecuting, setExplainMessage, setExplainResult, setFavorites, setFetchingPage, setKeyLookup,
     setKeyValues, setLookupPicker, setManagementError, setObjectTabs, setOutputMessage, setPageError, setPendingSwitch, setPendingTabClose,
-    setPreviewTabId, setQueryResult, setQuickEval, setRecentProfiles, setRelatedAutoRun, setResultTab, setRunState, setSchemaError,
+    setPreviewTabId, setQueryResult, setQuickEval, setRecentProfiles, setRelatedAutoRun, setResultTab: showResultTab, setRunState, setSchemaError,
     setSchemaLoading, setSchemaObjects, setSchemaOwner, setSchemaStale, setSearchMatches, setSearchTruncated, setSearching, setSettingsError,
     setSourceCompile, setSqlResult, setTabSessions, setTabs, setTnsAliases, setTransactionPending,
     setUncertainCommit, setWorkspace, setWorkspaceDev, sourceBaselineRequests, sourceDefinitionRequestRef, tabCloseActionsRef, tabSessions,
     updateTabResult, updateTabSession, windowMessageRef, workspace, workspaceDevRequestsRef
   } = ctx;
+    // What a command window ran is shown in its own transcript.
+    const setResultTab = (tab, owner) => showResultTab(tab !== 'Explain' && operations.metadata.get(owner)?.commandWindow ? 'Command' : tab, owner);
     const unsubscribe = subscribeNativeMessages((message) => {
       if (message?.type?.startsWith("window.")) { windowMessageRef.current?.(message); return; }
       // FI-007: the debugger hook handles its own replies and events.
@@ -253,15 +257,17 @@ export function subscribeWorkbenchMessages(ctx) {
       } else if (message?.type === "sql.result") {
         const owner = message.tabId || operations.owners.get(message.requestId) || operations.lastOwner || documents.activeId; operations.owners.delete(message.requestId);
         if(operation)operation.status='complete';operations.cancellations.delete(owner);updateTabSession('queryOutcome',null,owner);
-        if (closedTabsRef.current.has(owner)) { if (message.resultId) sendNativeCommand("sql.closeResult", { resultId: message.resultId, tabId: owner }); setExecuting(false); setCancelling(false); setTransactionPending(Boolean(message.transactionPending)); finishHistoryEntry("Succeeded", "Statement completed in closed tab"); return; }
+        if (closedTabsRef.current.has(owner)) { for (const resultId of [message.resultId, ...(message.cursorResults || []).map(item => item.resultId)].filter(Boolean)) sendNativeCommand("sql.closeResult", { resultId, tabId: owner }); setExecuting(false); setCancelling(false); setTransactionPending(Boolean(message.transactionPending)); finishHistoryEntry("Succeeded", "Statement completed in closed tab"); return; }
+        const cursorLines = cursorOutput(message, operations.metadata.get(owner)?.parameterLabels);
+        message = withCursorResults(message);
         notifyExecutionFinished(owner,true,{elapsedMs:message.elapsedMs,rows:message.returnedRows,rowsAffected:message.rowsAffected,hasMore:message.hasMore,output:message.output});
         finishHistoryEntry("Succeeded", message.rowsAffected == null ? `${message.returnedRows ?? 0} rows · ${message.elapsedMs ?? 0} ms` : `${message.rowsAffected} rows affected · ${message.elapsedMs ?? 0} ms`);
         if (/^\s*(?:CREATE|ALTER|DROP|RENAME|COMMENT|GRANT|REVOKE)\b/i.test(operations.metadata.get(owner)?.executedSql || "")) { completionMetadataRef.current.reset(owner); refreshSchema(owner); }
         if(/^\s*(?:--[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*ALTER\s+SESSION\b/i.test(operations.metadata.get(owner)?.executedSql||'')){sendNativeCommand('session.nls',{tabId:owner,epoch:completionMetadataRef.current.session(owner).epoch});sendNativeCommand('session.context',{tabId:owner,epoch:completionMetadataRef.current.session(owner).epoch});}
         const executionMeta=operations.metadata.get(owner)||{},responseAt=performance.now(),renderRequestId=`${message.requestId||Date.now()}:${message.resultId||'statement'}`;
-        updateTabSession("rendering",Boolean(message.columns?.length),owner);updateTabSession("renderingRequestId",renderRequestId,owner);
+        updateTabSession("rendering",Boolean(message.columns?.length)&&!executionMeta.commandWindow,owner);updateTabSession("renderingRequestId",renderRequestId,owner);
         if(message.columns?.length)announce(resultAnnouncement({rows:message.rows?.length??message.returnedRows,elapsedMs:message.elapsedMs,hasMore:message.hasMore}));
-        setSqlResult({ ...message, ...executionMeta,renderRequestId,clientTiming:executionMeta.requestStartedAtPerf?{startedAtPerf:executionMeta.requestStartedAtPerf,responseAtPerf:responseAt,renderMs:null,totalMs:null}:undefined,fetchMetrics:[{offset:0,rows:message.rows?.length||0,elapsedMs:message.elapsedMs,bytes:new TextEncoder().encode(JSON.stringify(message.rows||[])).length}] }, owner); const output = [...(message.output ?? []),...(message.outParameters||[]).map(parameter=>`${executionMeta.parameterLabels?.[parameter.name]||parameter.name} (${parameter.type}) = ${parameter.value==null?'(NULL)':typeof parameter.value==='object'?JSON.stringify(parameter.value):parameter.value}`)].join("\n"); setOutputMessage(output, owner);updateTabResult("outputProvenance",{...message,...executionMeta},owner); setTransactionPending(Boolean(message.transactionPending)); setExecuting(false); setCancelling(false); setRunState(executionMeta.runConfiguration?`Call completed · ${message.elapsedMs??0} ms${message.transactionPending?' · pending transaction':''}`:message.rowsAffected == null ? `${message.returnedRows ?? 0} rows · ${message.elapsedMs ?? 0} ms` : `${message.rowsAffected} rows affected · ${message.elapsedMs ?? 0} ms`); setResultTab(output ? "Output" : "Results", owner);
+        setSqlResult({ ...message, ...executionMeta,renderRequestId,clientTiming:executionMeta.requestStartedAtPerf?{startedAtPerf:executionMeta.requestStartedAtPerf,responseAtPerf:responseAt,renderMs:null,totalMs:null}:undefined,fetchMetrics:[{offset:0,rows:message.rows?.length||0,elapsedMs:message.elapsedMs,bytes:new TextEncoder().encode(JSON.stringify(message.rows||[])).length}] }, owner); const testWindow=Boolean(documents.tabs.find(tab=>tab.id===owner)?.testWindow);if(testWindow)updateTabResult("testResults",testResults(message.outParameters),owner); const output = [...(message.output ?? []),...(testWindow?[]:message.outParameters||[]).map(parameter=>`${executionMeta.parameterLabels?.[parameter.name]||parameter.name} (${parameter.type}) = ${parameter.value==null?'(NULL)':typeof parameter.value==='object'?JSON.stringify(parameter.value):parameter.value}`),...cursorLines].join("\n"); setOutputMessage(output, owner);updateTabResult("outputProvenance",{...message,...executionMeta},owner); setTransactionPending(Boolean(message.transactionPending)); setExecuting(false); setCancelling(false); setRunState(executionMeta.runConfiguration?`Call completed · ${message.elapsedMs??0} ms${message.transactionPending?' · pending transaction':''}`:message.rowsAffected == null ? `${message.returnedRows ?? 0} rows · ${message.elapsedMs ?? 0} ms` : `${message.rowsAffected} rows affected · ${message.elapsedMs ?? 0} ms`); setResultTab(testWindow && !message.columns?.length ? "Variables" : output && !message.cursorName ? "Output" : "Results", owner);
       } else if (message?.type === "sql.compilation") {
         if(operation?.requestId===message.requestId){operation.status='complete';operations.cancellations.delete(owner);updateTabSession('queryOutcome',null,owner)}
 

@@ -6,9 +6,11 @@ import { sendNativeCommand } from "./nativeBridge";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { estimateResultMemory } from "./resultWorkbench";
 import { resolveSetting } from "./settingsModel";
+import { CommandPanel } from "./CommandPanel.jsx";
+import { TestVariablesPanel } from "./TestVariablesPanel.jsx";
 import { SqlResultsView } from "./SqlResultsView.jsx";
 import { StackTraceLinks } from "./StackTraceLinks";
-import { Activity, BookOpen, ChevronDown, CircleHelp, Table2, Terminal } from "lucide-react";
+import { Activity, BookOpen, ChevronDown, CircleHelp, Table2, Terminal, Variable } from "lucide-react";
 import { Suspense } from "react";
 
 export function renderResultPanel(ctx) {
@@ -21,10 +23,14 @@ export function renderResultPanel(ctx) {
     resultLiveAppearance, resultRenderMeasured, resultSetSearch, resultTab, runQueryRef, runState, sessionConnected, setDefinition,
     setFocusMode, setNewResultName, setPaletteMode, setRenameResult, setResultFilter, setResultLiveAppearance, setResultSetSearch,
     setResultTab, setShowPicker, settings, showProjectionSource, showSmartObject, sourceDefinitionRequestRef, sql, sqlResult,
-    streamResultToFile, tabSession, togglePanelMaximized, transactionPending, updateLayout, updateTabResult, view
+    streamResultToFile, tabSession, togglePanelMaximized, transactionPending, updateLayout, updateTabResult, view,
+    changeTestVariable, plsqlDebugger, testVariables, commandWindow
   } = ctx;
+  const outputLines = view.testResults && view.outputMessage ? view.outputMessage.split("\n").length : 0;
   return <section className="result-panel" data-collapsed={bottomCollapsed}>
         <div className="result-header" onDoubleClick={event=>{if(!event.target.closest('button,input,select'))togglePanelMaximized('results')}}><button className="icon-button panel-maximize" aria-label={maximizedPanel==='results'?'Restore results panel':'Maximize results panel'} aria-pressed={maximizedPanel==='results'} title="Temporarily maximize results (Escape restores)" onClick={()=>togglePanelMaximized('results')}>{maximizedPanel==='results'?'↙':'↗'}</button><div className="result-tabs">
+          {activeEditorTab?.commandWindow && <button className={resultTab === "Command" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Command"); }}><Terminal size={14} /> Command</button>}
+          {testVariables && <button className={resultTab === "Variables" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Variables"); }}><Variable size={14} /> Variables{testVariables.length > 0 && <span className="result-tab-count">{testVariables.length}</span>}</button>}
           <button className={resultTab === "Results" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Results"); }}><Table2 size={14} /> Results{queryResult && <span className="result-tab-count">{queryResult.returnedRows ?? queryResult.rowsAffected ?? ""}</span>}</button>
           <button className={resultTab === "Output" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Output"); }}><Terminal size={14} /> Output</button>
           <button className={resultTab === "Problems" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Problems"); }} title="SQL and PL/SQL problems (F8 / Shift+F8)"><CircleHelp size={14} /> Problems{activeProblems.length > 0 && <span className="result-tab-count">{activeProblems.length}</span>}</button>
@@ -34,19 +40,18 @@ export function renderResultPanel(ctx) {
           <input aria-label="Search result sets" placeholder="Search results" value={resultSetSearch} onChange={event => setResultSetSearch(event.target.value)} />
           <button title="Double-click to rename latest result" onDoubleClick={() => { setRenameResult("latest"); setNewResultName(view.latestResultName || "Latest"); }} className={!view.selectedResultKey ? "active" : ""} onClick={() => updateTabResult("selectedResultKey", null)}>{view.latestResultName || "Latest"}</button>
           {(view.resultSets || []).filter(item => item.pinned && (item.label + " " + (item.result.executedSql || "")).toLowerCase().includes(resultSetSearch.toLowerCase())).map(item => <div key={item.key} className={view.selectedResultKey === item.key ? "active" : ""}>
-            <button title={item.result.executedSql + " · Double-click to rename"} onDoubleClick={() => { setRenameResult(item.key); setNewResultName(item.label); }} onClick={() => updateTabResult("selectedResultKey", item.key)}>{item.pinned ? "◆ " : ""}{item.label}</button>
+            <button title={item.result.executedSql + " · Double-click to rename"} onDoubleClick={() => { setRenameResult(item.key); setNewResultName(item.label); }} onClick={() => updateTabResult("selectedResultKey", item.key)}>{item.pinned && !item.cursorSet ? "◆ " : ""}{item.label}</button>
             <button aria-label="Close result set" onClick={() => { if (item.result.resultId && item.result.resultId !== view.queryResult?.resultId && !(view.resultSets || []).some(other => other.key !== item.key && other.result.resultId === item.result.resultId)) sendNativeCommand("sql.closeResult", { resultId: item.result.resultId }); updateTabResult("resultSets", sets => sets.filter(value => value.key !== item.key)); if (view.selectedResultKey === item.key) updateTabResult("selectedResultKey", null); }}>×</button>
           </div>)}
         </div>}
         {['Results','Output'].includes(resultTab)&&<StackTraceLinks items={tabSession.runtimeProblems} onNavigate={navigateProblem}/>}
         {['Results','Output'].includes(resultTab)&&<ResultSourceProvenance result={resultTab==='Output'?view.outputProvenance:queryResult} document={activeEditorTab||{}} connection={editorConnection} context={tabSession.sessionContext}/>}
-        {resultTab === "Problems" ? <ProblemsPanel onReturnToEditor={()=>editorRef.current?.focus()} items={allProblems} activeTabId={activeTabId} onNavigate={navigateProblem} /> : resultTab === "Explain" ? <Suspense fallback={<div role="status">Loading…</div>}><ExplainPlanView previous={view.previousExplainResult || null} result={explainResult} loading={executing && executionKind === "explain"} error={explainMessage} mode={view.planPresentation || "diagram"} onModeChange={mode => updateTabResult("planPresentation", mode, activeTabId)} /></Suspense> : resultTab === "Results"
+        {resultTab === "Command" ? <CommandPanel key={activeTabId} lines={view.commandLines || undefined} prompt={view.commandPrompt || undefined} question={view.commandQuestion} running={Boolean(tabSession.commandRunning)} blocked={executing || fetchingPage} connected={sessionConnected} editorText={sql} onSubmit={text => commandWindow.submit(activeTabId, text)} onRunEditor={() => commandWindow.runText(activeTabId, documents.text, documents.active.name, documents.active.path)} onAnswer={value => commandWindow.answer(activeTabId, value)} onStop={() => commandWindow.stop(activeTabId)} onClear={() => commandWindow.clear(activeTabId)} /> : resultTab === "Variables" ? <TestVariablesPanel key={activeTabId} variables={testVariables} busy={executing || fetchingPage || Boolean(tabSession.scriptRun?.running)} connected={sessionConnected} debugging={Boolean(plsqlDebugger.debug)} outputLines={outputLines} onType={(name, type) => changeTestVariable(name, { type })} onValue={(name, value) => changeTestVariable(name, { value })} onRun={() => runQueryRef.current?.()} onDebug={plsqlDebugger.start} onOutput={() => setResultTab("Output")} /> : resultTab === "Problems" ? <ProblemsPanel onReturnToEditor={()=>editorRef.current?.focus()} items={allProblems} activeTabId={activeTabId} onNavigate={navigateProblem} /> : resultTab === "Explain" ? <Suspense fallback={<div role="status">Loading…</div>}><ExplainPlanView previous={view.previousExplainResult || null} result={explainResult} loading={executing && executionKind === "explain"} error={explainMessage} mode={view.planPresentation || "diagram"} onModeChange={mode => updateTabResult("planPresentation", mode, activeTabId)} /></Suspense> : resultTab === "Results"
           ? <SqlResultsView transactionOpen={transactionPending}
                 actions={{
                   onFindObject: ()=>setPaletteMode('files'),
                   onRun: ()=>runQueryRef.current?.(),
                   onAppearanceApplied: sequence=>setResultLiveAppearance(current=>current?.sequence===sequence?null:current),
-                  onSelectionSummary: summary=>updateTabResult('selectionSummary',summary,activeTabId),
                   onExportInsert: exportResultsInsertSql,
                   onSmartObject: showSmartObject,
                   onColumnSource: showProjectionSource,

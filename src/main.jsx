@@ -86,6 +86,8 @@ import './runConsole.css';
 import './relatedFiles.css';
 import './compare.css';
 import './databaseTools.css';
+import './testVariables.css';
+import './commandWindow.css';
 import './resultInsights.css';
 import './keyTips.css';
 import './toolbarSettings.css';

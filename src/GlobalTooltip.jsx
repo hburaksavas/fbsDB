@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { interfaceZoom, tooltipAnchor, tooltipPoint } from "./popupPosition.js";
 
 const tooltipId = "fbsdb-app-tooltip";
 const editorSelector = ".monaco-editor, .editor-container";
@@ -30,6 +31,7 @@ export function GlobalTooltip() {
   const timer = useRef(null);
   const activeElement = useRef(null);
   const tooltipElement = useRef(null);
+  const pointer = useRef(null);
 
   useEffect(() => {
     const removeDescription = (element) => {
@@ -46,13 +48,12 @@ export function GlobalTooltip() {
     };
     const place = (element, text) => {
       if (!element?.isConnected || !eligible(element)) return;
-      const rect = element.getBoundingClientRect();
       const ids = new Set((element.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
       ids.add(tooltipId);
       element.setAttribute("aria-describedby", [...ids].join(" "));
       activeElement.current = element;
       const shell = document.querySelector(".desktop-shell");
-      setTooltip({ text, theme: shell?.dataset.theme || "default", accent: getComputedStyle(shell || document.documentElement).getPropertyValue("--accent").trim(), left: rect.left + rect.width / 2, top: rect.top, maxWidth: 320, maxHeight: 320 });
+      setTooltip({ text, theme: shell?.dataset.theme || "default", accent: getComputedStyle(shell || document.documentElement).getPropertyValue("--accent").trim() });
     };
     const schedule = (element, delay = 420) => {
       prepareTooltip(element);
@@ -70,15 +71,17 @@ export function GlobalTooltip() {
     };
     const onPointerOver = event => {
       const element = closestTarget(event.target);
-      if (element && !element.contains(event.relatedTarget)) schedule(element);
+      if (element && !element.contains(event.relatedTarget)) { pointer.current = { x: event.clientX, y: event.clientY }; schedule(element); }
     };
+    const onPointerMove = event => { if (pointer.current) pointer.current = { x: event.clientX, y: event.clientY }; };
     const onPointerOut = event => {
       const element = closestTarget(event.target);
       if (element && !element.contains(event.relatedTarget)) hide();
     };
     const onFocusIn = event => {
       const element = closestTarget(event.target);
-      if (element) schedule(element, 350);
+      // Menus and dialogs move the focus themselves after a click; a tooltip there would appear away from the pointer.
+      if (element?.matches(":focus-visible")) { pointer.current = null; schedule(element, 350); }
     };
     const onFocusOut = event => {
       if (closestTarget(event.target)) hide();
@@ -96,11 +99,14 @@ export function GlobalTooltip() {
         }
         else record.addedNodes.forEach(node => prepareTree(node));
       }
+      // A removed control sends no pointerout, so its tooltip would stay on screen.
+      if (activeElement.current && !activeElement.current.isConnected) hide();
     });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title", "aria-label", "data-tooltip-content"] });
     const themeObserver=new MutationObserver(()=>{const shell=document.querySelector('.desktop-shell');setTooltip(current=>current?{...current,theme:shell?.dataset.theme||'default',accent:getComputedStyle(shell||document.documentElement).getPropertyValue('--accent').trim()}:current)});
     const shell=document.querySelector('.desktop-shell');if(shell)themeObserver.observe(shell,{attributes:true,attributeFilter:['data-theme']});
     document.addEventListener("pointerover", onPointerOver, true);
+    document.addEventListener("pointermove", onPointerMove, true);
     document.addEventListener("mouseover", suppressFindHover, true);
     document.addEventListener("pointerout", onPointerOut, true);
     document.addEventListener("focusin", onFocusIn, true);
@@ -113,6 +119,7 @@ export function GlobalTooltip() {
       clearTimeout(timer.current);
       removeDescription(activeElement.current);
       document.removeEventListener("pointerover", onPointerOver, true);
+      document.removeEventListener("pointermove", onPointerMove, true);
       document.removeEventListener("mouseover", suppressFindHover, true);
       document.removeEventListener("pointerout", onPointerOut, true);
       document.removeEventListener("focusin", onFocusIn, true);
@@ -124,30 +131,16 @@ export function GlobalTooltip() {
   }, []);
 
   useLayoutEffect(() => {
-    if (!tooltip || !tooltipElement.current || !activeElement.current) return;
-    const anchor = activeElement.current.getBoundingClientRect();
-    const box = tooltipElement.current.getBoundingClientRect();
-    const shell = document.querySelector(".desktop-shell");
-    const shellRect = shell?.getBoundingClientRect();
-    const leftEdge = Math.max(8, shellRect?.left ?? 0);
-    const rightEdge = Math.min(document.documentElement.clientWidth - 8, shellRect?.right ?? document.documentElement.clientWidth);
-    const topEdge = Math.max(8, shellRect?.top ?? 0);
-    const bottomEdge = Math.min(document.documentElement.clientHeight - 8, shellRect?.bottom ?? document.documentElement.clientHeight);
-    const maxWidth = Math.max(100, Math.min(320, rightEdge - leftEdge));
-    const maxHeight = Math.max(40, bottomEdge - topEdge);
-    const left = Math.max(leftEdge, Math.min(anchor.left + anchor.width / 2 - box.width / 2, rightEdge - box.width));
-    const aboveTop = anchor.top - box.height - 8;
-    const belowTop = anchor.bottom + 8;
-    const top = aboveTop >= topEdge
-      ? aboveTop
-      : belowTop + box.height <= bottomEdge
-        ? belowTop
-        : Math.max(topEdge, Math.min(aboveTop, bottomEdge - box.height));
-    if (Math.abs(tooltip.left - left) > 1 || Math.abs(tooltip.top - top) > 1 || tooltip.maxWidth !== maxWidth || tooltip.maxHeight !== maxHeight) {
-      setTooltip(current => current ? { ...current, left, top, maxWidth, maxHeight } : current);
-    }
+    const node = tooltipElement.current;
+    if (!tooltip || !node || !activeElement.current) return;
+    const zoom = interfaceZoom(), viewport = { width: innerWidth, height: innerHeight };
+    node.style.left = "0px"; node.style.top = "0px";
+    node.style.maxWidth = `${Math.min(320, viewport.width / zoom - 16)}px`;
+    node.style.maxHeight = `${Math.min(320, viewport.height / zoom - 16)}px`;
+    const point = tooltipPoint(tooltipAnchor(activeElement.current.getBoundingClientRect(), pointer.current), node.getBoundingClientRect(), viewport);
+    node.style.left = `${point.left / zoom}px`; node.style.top = `${point.top / zoom}px`;
   }, [tooltip]);
 
   if (!tooltip) return null;
-  return createPortal(<div ref={tooltipElement} id={tooltipId} className={`app-tooltip theme-scope theme-${tooltip.theme}`} data-theme={tooltip.theme} role="tooltip" style={{ left: tooltip.left, top: tooltip.top, maxWidth: tooltip.maxWidth, maxHeight: tooltip.maxHeight, "--accent": tooltip.accent }}>{tooltip.text}</div>, document.body);
+  return createPortal(<div ref={tooltipElement} id={tooltipId} className={`app-tooltip theme-scope theme-${tooltip.theme}`} data-theme={tooltip.theme} role="tooltip" style={{ "--accent": tooltip.accent }}>{tooltip.text}</div>, document.body);
 }

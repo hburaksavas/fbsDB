@@ -2,6 +2,7 @@ import { isLobPreview, lobCopyText, lobDisplayText } from './lobValues.js';
 import { formatOracleTemporal,compareOracleTemporal,oracleTemporalText,oracleTemporalSqlLiteral } from './oracleTemporal.js';
 import { foldResultText,compareResultNumbers } from './resultLocale.js';
 import { formatExact,ExactDecimal } from './exactDecimal.js';
+import { usesCommaDecimal } from './localeProfile.js';
 import { filterTreeMatches, visibleWhitespace } from './resultAdvanced.js';
 export function isExpandableResultValue(column,value){return /\b(CLOB|NCLOB|BLOB|BFILE|LONG(?:\s+RAW)?|XMLTYPE)\b/i.test(String(column?.type||''))||['binary','blob','clob','lob'].includes(String(value?.kind||'').toLowerCase())}
 export function matchesCondition(value, rule) {
@@ -60,7 +61,7 @@ export function formatResultValue(value, type, options = {}) {
   if(value?.kind==='binary')return `BLOB · ${value.byteLength} bytes`;
   if (value == null) return options.nullLabel??'NULL';
   if (value === '') return options.emptyLabel??'EMPTY';
-  if (/NUMBER|INTEGER|DECIMAL|FLOAT|DOUBLE|REAL/i.test(type || '') && Number.isFinite(Number(value)) && (options.decimals !== '' && options.decimals != null || options.grouping)) {
+  if (/NUMBER|INTEGER|DECIMAL|FLOAT|DOUBLE|REAL/i.test(type || '') && Number.isFinite(Number(value)) && (options.decimals !== '' && options.decimals != null || options.grouping || options.locale && usesCommaDecimal(options.locale))) {
     try{return formatExact(value,options)}catch{return String(value)}
   }
   if(value?.kind==='temporal'||/DATE|TIME/i.test(type||'')){const formatted=formatOracleTemporal(value,type,options);if(formatted!==null)return formatted;}

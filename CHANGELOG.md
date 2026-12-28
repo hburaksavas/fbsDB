@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Command window.** SQL, PL/SQL and SQL*Plus style commands line by line, with a transcript, in the tab's own Oracle session: `@file` and `@@file` with values, `EXEC`, `VARIABLE`/`PRINT` (also for `REFCURSOR`), `DEFINE`/`ACCEPT` and `&name`, `DESCRIBE`, `SHOW ERRORS`, `SPOOL`, `COLUMN` and `WHENEVER SQLERROR`. Open one with **Run → New command window**; `HELP` lists the commands. DDL still asks first and PL/SQL sources keep their review.
+- **Test window.** A SQL tab with a lasting table of its variables under the editor: name, type, value and what each one held after the run, with **Run** and **Debug** beside it. Open one with **Run → New test window**, or with **Test…** in the menu of a procedure, function or package, which writes the calling block. The block can be edited; its binds and the table stay in step. Variable values are never saved.
+- **REF CURSOR results.** A PL/SQL block can open its cursors in the result grid: choose the type `REFCURSOR` for a bind, or write `OPEN :rc FOR …`, which is recognized by itself. Several cursors get a result set each, with paging and export. Results returned with `DBMS_SQL.RETURN_RESULT` are shown the same way.
+- **Debugger:** breakpoints can have a condition (Shift+F9), watch expressions are computed at every pause, and a click on a value changes it in the paused call. Fields of records declared in the unit are listed.
+- Run configurations accept `SYS_REFCURSOR` output parameters and function results, and the **Call block** template of a routine returns its cursors as results.
+
+### Changed
+
+- The line under the result table shows only the sum, average, minimum and maximum of one numeric column. The selection count, also in the status bar, and the note about aggregates are gone.
+- Numbers in results have no thousands separator unless **Thousands separator** is turned on in the result's appearance menu or in Settings.
+
+### Fixed
+
+- Menus, tooltips, previews and editor suggestions opened away from their place when the interface scale was not 100%.
+- The result cell menu opens at the pointer; near the bottom it opens upwards from it. Before, it moved up by a fixed height.
+- A tooltip over a wide area appears at the pointer. It no longer opens on a control that only received the focus after a click, or stays after its control is gone.
+- SQL colours no longer turn inside out after an apostrophe in a `q'[…]'` literal or a `[`, which large packages were most likely to contain. Lines up to 20,000 characters keep their colours in files over 512 KB, and more Oracle and PL/SQL words are coloured.
+- Semantic symbol highlighting works up to 512 KB instead of 100,000 characters. Above 100,000 it colours the source's own names only.
+- `WITH FUNCTION …` queries and `CREATE JAVA SOURCE` are no longer split at their inner semicolons.
+- Breakpoints stay on their lines after another tab was shown. Before, they moved to the end of the source.
+- A Java source that does not compile reports its errors instead of looking created.
+- A debugged call is no longer cut off by the statement timeout while it is paused. It ends after 15 minutes without a step.
+- A stopped or failed statement that changed nothing is no longer reported as pending work. Before, it blocked the next DDL in a command window and turned auto commit off.
+- Monaco's bundled DOMPurify 3.2.7 is replaced with 3.5.2.
+
 ## 0.6.0 - 2026-12-26
 
 ### New
