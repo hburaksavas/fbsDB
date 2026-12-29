@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.1 - 2026-12-30
+
+### New
+
+- The TNS alias of a connection is chosen by typing: the list narrows down by alias, host, service or file name, in any word order, and works with the arrow keys and Enter. The TNS sources list has the same filter.
+
+### Changed
+
+- The object list of a connection is kept for each Oracle user, in memory and on disk. Connecting shows the last known list at once and reads the current one in the background; another tab on the same connection uses a list that is less than five minutes old without reading it again, unless DDL ran in the app since. **Refresh Oracle objects** always reads it. The files hold schema, object and target names only, in `%LOCALAPPDATA%\fbsDB\java\object-lists`, and are deleted with their connection.
+- After `INSERT`, `UPDATE`, `DELETE` or `MERGE` the result panel says what happened, for example "3 rows updated in EMPLOYEES", and whether it is not committed, committed or rolled back. The line follows a later Commit or Rollback. A statement that changed no rows is shown as a warning. Oracle still keeps a transaction and a table lock open after it; the notice says so and offers **Roll back** when nothing else is pending.
+
+### Fixed
+
+- Code suggestions did not appear on databases with tens of thousands of objects: each keystroke searched the whole object list once per package, procedure and function. With 80,000 objects in 100 schemas a request now takes well under a tenth of a second.
+- The object list of a large or distant database was given up after 12 seconds, which left the editor without table and package names. It may now take up to 100 seconds for each kind of object, is read in a session of its own so that the tab can be used meanwhile, and no longer fails as a whole when only constraints or database links cannot be read.
+- The count on the **Results** tab was always 0 after a data change. It now shows the affected rows.
+- PL/SQL blocks were summarized as "-1 rows affected" and DDL as "0 rows affected" beside the statement, in the run console, the script window and the query history.
+
 ## 0.7.0 - 2026-12-29
 
 ### New
