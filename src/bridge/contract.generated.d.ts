@@ -1163,6 +1163,11 @@ export interface ReplyMessages {
   "autoCommit"?: boolean;
   "schema"?: JsonValue;
   "objects"?: JsonValue;
+  "message"?: JsonValue;
+  "listKey"?: JsonValue;
+  "listVersion"?: JsonValue;
+  "listedAt"?: JsonValue;
+  "refreshing"?: JsonValue;
 };
   "schema.loading": { type: "schema.loading" } & {
   "requestId"?: string | null;
@@ -1306,6 +1311,7 @@ export interface ReplyMessages {
   "returnedRows"?: number;
   "truncated"?: JsonValue;
   "transactionPending"?: boolean;
+  "emptyTransaction"?: boolean;
   "output"?: JsonValue;
   "sqlId"?: JsonValue;
   "resultId"?: string | null;

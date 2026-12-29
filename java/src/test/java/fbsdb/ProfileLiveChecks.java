@@ -21,7 +21,29 @@ final class ProfileLiveChecks {
             send(first,"p1","connection.connect",object("profileId",id,"user",user,"password",password,"remember",true),"connection.connected");
             var context=send(first,"p1","session.context",object("epoch",1),"session.context").getAsJsonObject("context");
             require(text(context,"schema","").equals(user)&&text(context,"profileId","").equals(id),"real session context");
+            final String own=id;
             var schema=send(first,"p1","schema.refresh",object(),"schema.loaded");
+            require(!schema.has("message")||schema.get("message").isJsonNull(),"complete object list");
+            var order=new java.util.ArrayList<String>();
+            var last=first.handle(object("type","command","id","list-order","tabId","p1","command","connection.connect","payload",object("profileId",id,"user",user,"password",password)),reply->order.add(text(reply,"type","")));
+            require(order.indexOf("connection.connected")>=0&&order.indexOf("connection.connected")<order.indexOf("schema.loading"),"the tab is connected before its object list is read");
+            require(last.size()==1&&last.get(0).getAsJsonObject().has("refreshing")&&!last.get(0).getAsJsonObject().get("refreshing").getAsBoolean(),"a list read a moment ago is not read again");
+            java.util.function.BiFunction<ConnectionStore,String,java.util.List<JsonObject>> open=(profiles,table)->{
+                var session=new BrowserSession(profiles);var seen=new java.util.ArrayList<JsonObject>();
+                try{session.handle(object("type","command","id","list-new","tabId","n1","command","connection.connect","payload",object("profileId",own,"user",user,"password",password)),seen::add).forEach(value->seen.add(value.getAsJsonObject()));
+                    seen.removeIf(reply->!text(reply,"type","").equals("schema.loaded"));
+                    require(seen.getLast().getAsJsonArray("objects").asList().stream().anyMatch(v->text(v.getAsJsonObject(),"name","").equals(table)),"listed: "+table);
+                }finally{session.close();}
+                return seen;
+            };
+            send(first,"p1","sql.execute",object("sql","CREATE TABLE FBSJ_LISTED (N NUMBER)"),"sql.result");
+            try {
+                var afterDdl=open.apply(store,"FBSJ_LISTED");
+                require(afterDdl.size()==2&&afterDdl.get(0).get("refreshing").getAsBoolean(),"after DDL the last list is shown while the new one is read");
+                var restart=open.apply(new ConnectionStore(),"FBSJ_LISTED");
+                require(restart.size()==2&&restart.get(0).get("refreshing").getAsBoolean()&&text(restart.get(0),"listVersion","").equals(text(restart.get(1),"listVersion","-")),"the list on disk serves the next run first");
+            }finally{send(first,"p1","sql.execute",object("sql","DROP TABLE FBSJ_LISTED PURGE"),"sql.result");}
+            require(last.size()==1&&text(last.get(0).getAsJsonObject(),"type","").equals("schema.loaded")&&text(last.get(0).getAsJsonObject(),"schema","").equals(user),"the object list follows the connection");
             require(schema.getAsJsonArray("objects").asList().stream().anyMatch(v->text(v.getAsJsonObject(),"name","").equals("FBSJ_UI")),"real schema objects");
             var columns=send(first,"p1","completion.metadata",object("epoch",1,"owner",user,"name","FBSJ_UI","objectType","TABLE"),"completion.reply").getAsJsonObject("result").getAsJsonArray("columns");
             require(columns.size()==1&&text(columns.get(0).getAsJsonObject(),"name","").equals("N"),"real dictionary columns");

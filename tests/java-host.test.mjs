@@ -66,6 +66,15 @@ test('Java stream delivers progress before completion and decodes split Unicode 
   assert.equal(fixture.calls.filter(item=>item.method==='POST').length,1);
 });
 
+test('a reply of many chunks is joined into one frame, also when a chunk holds the end of one and the start of the next',async()=>{
+  const line=JSON.stringify({data:{type:'schema.loaded',objects:Array.from({length:20000},(_,i)=>'NAME_'+i)}})+'\n'+'{"data":{"type":"schema.loading"}}\n{"end":true}\n';
+  const bytes=new TextEncoder().encode(line);
+  const response=new Response(new ReadableStream({start(controller){for(let at=0;at<bytes.length;at+=1000)controller.enqueue(bytes.slice(at,at+1000));controller.close();}}),{headers:{'content-type':'application/x-ndjson'}});
+  const fixture=await hostFixture(options=>options.method==='POST'?response:{ok:true});
+  await fixture.host.postMessage(JSON.stringify({id:'list',tabId:'a',command:'schema.refresh'}));
+  assert.deepEqual(fixture.messages.map(item=>item.type),['schema.loaded','schema.loading']);assert.equal(fixture.messages[0].objects.length,20000);
+});
+
 test('an interrupted stream reports an unconfirmed outcome without replaying the command',async()=>{
   const response=new Response('{"data":{"type":"sql.stage","stage":"Executing"}}\n',{headers:{'content-type':'application/x-ndjson'}});
   const fixture=await hostFixture(options=>options.method==='POST'?response:{ok:true});

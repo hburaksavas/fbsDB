@@ -4901,7 +4901,12 @@
           "type": "boolean"
         },
         "schema": {},
-        "objects": {}
+        "objects": {},
+        "message": {},
+        "listKey": {},
+        "listVersion": {},
+        "listedAt": {},
+        "refreshing": {}
       },
       "required": []
     },
@@ -5317,6 +5322,9 @@
         },
         "truncated": {},
         "transactionPending": {
+          "type": "boolean"
+        },
+        "emptyTransaction": {
           "type": "boolean"
         },
         "output": {},

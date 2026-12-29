@@ -79,7 +79,7 @@ The Java app reads the saved connection definitions of the .NET app on first use
 - **Workspace Git** stages, reviews and commits changed workspace files. Nothing is pushed.
 - Dockable, resizable panels with layout presets and a layout lock, themes, editor preferences and customizable shortcuts.
 
-Connections and workspaces are stored in `%LOCALAPPDATA%\fbsDB\java\settings.json`. Interface preferences, SQL history and drafts live in the WebView2 profile under `%LOCALAPPDATA%\fbsDB\java-webview2`.
+Connections and workspaces are stored in `%LOCALAPPDATA%\fbsDB\java\settings.json`. Interface preferences, SQL history and drafts live in the WebView2 profile under `%LOCALAPPDATA%\fbsDB\java-webview2`. The last object list of each connection (names only, no data) is kept in `%LOCALAPPDATA%\fbsDB\java\object-lists`, so that suggestions work before Oracle has sent the current one; the folder can be deleted at any time.
 
 ### Error log
 

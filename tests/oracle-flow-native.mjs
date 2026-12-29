@@ -55,6 +55,8 @@ async function connect(name=PROFILE){
   await cdp.click('.connection-control');
   await cdp.until(`document.querySelector('[aria-label="Change connection"]')`,'Connection picker');
   await set('[aria-label="Change connection"] .picker-search input',name);
+  // Typing clears the selection for a moment, and Enter does nothing without one.
+  await cdp.until(`document.querySelector('[aria-label="Change connection"] .connection-row.selected .connection-name')?.textContent.startsWith(${JSON.stringify(name)})`,'Profile selected');
   await cdp.frame();
   await cdp.evaluate(`document.querySelector('[aria-label="Change connection"] .picker-search input').focus()`);
   await cdp.key('Enter');
@@ -67,6 +69,8 @@ async function connect(name=PROFILE){
     await cdp.textClick('.auth-modal button','Connect');signedIn=true;
   }
   await cdp.until(`document.querySelector('.connection-control').getAttribute('aria-label')==='Change connection: ${name}'&&!document.querySelector('.connection-control').dataset.working`,'Connected',40000);
+  // The object list is read in a session of its own; a cut meant for the tab's session must not hit that one.
+  await cdp.until(`window.__lists[document.querySelector('.file-tab.active').dataset.editorTab]`,'Object list loaded',40000);
 }
 async function submit(sql){
   await cdp.evaluate(`(()=>{const e=${editor};e.setValue(${JSON.stringify(sql)});e.setPosition({lineNumber:1,column:1})})()`);
@@ -125,7 +129,7 @@ let tabA,tabB;
 try{
   await cdp.until(`location.hostname==='127.0.0.1'&&document.readyState!=='loading'`,'Initial native navigation',45000);
   await cdp.evaluate(`localStorage.setItem('fbsdb.onboardingSeen','true')`);
-  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(`window.__stages=[];fbsdbJavaHost.addEventListener('message',event=>{const m=event.data;if(m?.type==='sql.stage')window.__stages.push(m.stage)});`)});
+  await cdp.call('Page.addScriptToEvaluateOnNewDocument',{source:onHostReady(`window.__stages=[];window.__lists={};fbsdbJavaHost.addEventListener('message',event=>{const m=event.data;if(m?.type==='sql.stage')window.__stages.push(m.stage);if(['connection.connected','schema.loaded'].includes(m?.type))window.__lists[m.tabId]=m.type==='schema.loaded'&&!m.refreshing});`)});
   await cdp.call('Page.reload');
   await cdp.until(editor,'Monaco startup',60000);
   await cdp.until(`document.querySelector('.connection-control')`,'Connection control');

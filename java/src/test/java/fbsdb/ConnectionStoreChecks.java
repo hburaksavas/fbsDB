@@ -44,6 +44,14 @@ public final class ConnectionStoreChecks {
         rejects(()->Nls.validate(object("SESSIONTIMEZONE","+14:01")));
         rejects(()->Nls.validate(object("NLS_NUMERIC_CHARACTERS","11")));
         rejects(()->Nls.validate(object("UNSAFE_PARAMETER","x")));
+        Path lists=root.resolve("lists");var cache=new SchemaCache(lists);var names=new JsonArray();names.add(object("owner","A","name","ŞUBE","type","TABLE"));
+        String first="0".repeat(16)+"-a",second="0".repeat(16)+"-b";
+        expect(cache.find(first)==null,"no list yet");
+        var kept=cache.save(first,names,System.nanoTime());expect(cache.find(first).current()&&cache.find(second)==null,"a list just read is current, for its own connection");
+        expect(!cache.save(second,names,System.nanoTime()-java.util.concurrent.TimeUnit.MINUTES.toNanos(6)).version().isEmpty()&&!cache.find(second).current(),"an older reading is shown but read again");
+        var reopened=new SchemaCache(lists).find(first);
+        expect(reopened!=null&&!reopened.current()&&reopened.version().equals(kept.version())&&reopened.objects().equals(names),"the last list survives a restart and is read again");
+        Files.writeString(lists.resolve(first+".json.gz"),"damaged");expect(new SchemaCache(lists).find(first)==null&&!Files.exists(lists.resolve(first+".json.gz")),"a damaged list is dropped");
         Path include=root.resolve("include.ora"),tns=root.resolve("tnsnames.ora");
         Files.writeString(include,"INCLUDED=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=localhost)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))\n");
         Files.writeString(tns,"# aliases\nIFILE=include.ora\nFIRST, SECOND = (DESCRIPTION=\n (ADDRESS=(PROTOCOL=TCP)(HOST=\"localhost\")(PORT=1521))\n (CONNECT_DATA=(SERVICE_NAME=FREEPDB1))) # comment\n");

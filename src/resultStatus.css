@@ -9,8 +9,8 @@
 .result-notice-metric{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .result-notice[data-kind=error]{border-color:var(--danger-border);background:var(--danger-bg)}
 .result-notice[data-kind=error] .result-notice-icon{color:var(--danger)}
-.result-notice[data-kind=timeout]{border-color:var(--warning-border);background:var(--warning-bg)}
-.result-notice[data-kind=timeout] .result-notice-icon{color:var(--warning)}
+.result-notice:is([data-kind=timeout],[data-kind=warning]){border-color:var(--warning-border);background:var(--warning-bg)}
+.result-notice:is([data-kind=timeout],[data-kind=warning]) .result-notice-icon{color:var(--warning)}
 .result-notice[data-kind=success] .result-notice-icon{color:var(--success)}
 .result-notice[data-kind=idle]{justify-content:center;border:0;background:transparent;color:var(--muted)}
 .result-notice[data-kind=idle] .result-notice-content{flex:none}

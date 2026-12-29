@@ -11,6 +11,10 @@ import static fbsdb.Contract.*;
 final class SqlTab {
     volatile Connection connection;
     volatile boolean pending;
+    // DML that matches no rows still opens a transaction and locks its table. True while such statements and plain queries are
+    // all that ran in it. Not rolled back unasked: a statement trigger may have written something.
+    private boolean emptyTransaction;
+    private static final Set<String> KEEPS_EMPTY=Set.of("sql.execute","sql.closeResult","sql.fetchNext","session.context","session.nls");
     private boolean analysisReadOnly;
     boolean autoCommit;
     boolean production;
@@ -43,6 +47,7 @@ final class SqlTab {
         }
         if(cmd.equals("sql.runtimePlan"))return runtimePlan(text(data,"sqlId",""));
         if (connection == null) throw new SQLException("Connect this tab to Oracle first.");
+        if(!KEEPS_EMPTY.contains(cmd))emptyTransaction=false;
         return switch (cmd) {
             case "debug.objects","debug.compile","profile.state","profile.createTables","profile.start","profile.finish","profile.source" ->
                 tools.dispatch(cmd,data,analysisReadOnly);
@@ -132,7 +137,7 @@ final class SqlTab {
             catch(SQLException probe){pending=true;failure.addSuppressed(probe);if(probe.getErrorCode()!=1013)return;}
     }
     void refreshPending()throws SQLException {try(var statement=connection.createStatement()){statement.setQueryTimeout(3);try(var rows=statement.executeQuery("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual")){pending=rows.next()&&rows.getString(1)!=null;}}}
-    void control(String sql,int timeout)throws SQLException {try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout);statement.execute(sql);}finally{active=null;}}
+    void control(String sql,int timeout)throws SQLException {emptyTransaction=false;try(var statement=connection.createStatement()){active=statement;statement.setQueryTimeout(timeout);statement.execute(sql);}finally{active=null;}}
     int dml(String sql,JsonArray binds,int timeout)throws SQLException {try(var statement=connection.prepareStatement(sql).unwrap(OraclePreparedStatement.class)){active=statement;statement.setQueryTimeout(timeout);for(var bind:binds)bind(statement,bind.getAsJsonObject());return statement.executeUpdate();}finally{active=null;}}
     private JsonObject evaluate(JsonObject data)throws SQLException {
         try {
@@ -192,7 +197,7 @@ final class SqlTab {
         return patient(timeout(data,60),()->executeNow(data,progress));
     }
     private JsonObject executeNow(JsonObject data,java.util.function.Consumer<JsonObject> progress) throws SQLException {
-        checkScriptCancellation();String raw=text(data,"sql",""),sql=OracleSqlUnit.normalize(raw),verb=OracleSqlUnit.verb(sql);
+        boolean onlyEmpty=!pending||emptyTransaction;emptyTransaction=false;checkScriptCancellation();String raw=text(data,"sql",""),sql=OracleSqlUnit.normalize(raw),verb=OracleSqlUnit.verb(sql);
         if(debugger.armed()&&!Set.of("BEGIN","DECLARE","CALL").contains(verb))throw new SQLException("Debug a PL/SQL block or CALL statement.");
         if(OracleSqlUnit.target(sql)!=null)return sourceReviews.compile(raw,data,progress);
         if(analysisReadOnly&&!Set.of("SELECT","WITH").contains(verb))throw new SQLException("Read-only analysis permits SELECT queries only.");
@@ -215,9 +220,10 @@ final class SqlTab {
             checkScriptCancellation();stage(data,progress,"Executing statement");
             boolean dml=Set.of("INSERT","UPDATE","DELETE","MERGE").contains(verb);if(dml)pending=true;
             if (!stmt.execute()) {
-                pending = true;if(autoCommit&&dml)commitStatement(data,progress);
-                return object("type","sql.result","rowsAffected",stmt.getUpdateCount(),"columns",List.of(),"rows",List.of(),
-                        "returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",pending,"autoCommit",autoCommit);
+                int count=stmt.getUpdateCount();
+                pending = true;if(autoCommit&&dml)commitStatement(data,progress);else emptyTransaction=dml&&count==0&&onlyEmpty;
+                return object("type","sql.result","rowsAffected",count,"columns",List.of(),"rows",List.of(),
+                        "returnedRows",0,"elapsedMs",elapsed(start),"profileId",profileId,"transactionPending",pending,"autoCommit",autoCommit,"emptyTransaction",emptyTransaction);
             }
             // Capture before transaction checks and column metadata change PREV_SQL_ID.
             String sqlId=previousQuery(sql);
@@ -229,6 +235,7 @@ final class SqlTab {
                     pending = state.next() && state.getString(1) != null;
                 }
             }
+            emptyTransaction=pending&&onlyEmpty&&earlier&&!OracleSqlUnit.mask(sql,false).matches("(?is).*\\bFOR\\s+UPDATE\\b.*");
             var cursor = new Cursor(stmt,sql,size);cursorId=cursor.id;
             var result = cursor.page("sql.result",size,start,pending);result.addProperty("profileId",profileId);
             if(sqlId!=null)result.addProperty("sqlId",sqlId);

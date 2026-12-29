@@ -21,10 +21,11 @@ final class OracleMetadata {
     void read(String sql,List<String> parameters,Read consume)throws SQLException {
         read(sql,parameters,consume,12);
     }
-    void read(String sql,List<String> parameters,Read consume,int timeout)throws SQLException {
+    void read(String sql,List<String> parameters,Read consume,int timeout)throws SQLException {read(sql,parameters,consume,timeout,200);}
+    private void read(String sql,List<String> parameters,Read consume,int timeout,int fetch)throws SQLException {
         operation.check();
         try(var command=tab.connection.prepareStatement(sql)) {
-            operation.statement=command;command.setQueryTimeout(operation.deadline==Long.MAX_VALUE?timeout:Math.min(timeout,(int)Math.max(1,java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(operation.deadline-System.nanoTime())+1)));command.setFetchSize(200);
+            operation.statement=command;command.setQueryTimeout(operation.deadline==Long.MAX_VALUE?timeout:Math.min(timeout,(int)Math.max(1,java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(operation.deadline-System.nanoTime())+1)));command.setFetchSize(fetch);
             for(int i=0;i<parameters.size();i++)command.setString(i+1,parameters.get(i));
             operation.check();try(var rows=command.executeQuery()){while(rows.next()){operation.check();consume.row(rows);}}
         }finally{operation.statement=null;}
@@ -35,7 +36,6 @@ final class OracleMetadata {
     JsonObject dispatch(String command,JsonObject data)throws SQLException {
         if(command.equals("completion.objectAnalysis"))operation.deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(60);
         if(tab.connection==null)throw new SQLException("Connect this tab before loading Oracle metadata.");
-        if(command.equals("schema.refresh"))return schema();
         if(command.equals("completion.vocabulary")) {
             var words=new JsonArray();String error=null;
             try{read("SELECT keyword FROM v$reserved_words WHERE keyword IS NOT NULL ORDER BY keyword",List.of(),r->words.add(r.getString(1)));}
@@ -62,22 +62,39 @@ final class OracleMetadata {
         }
         return object("type","completion.reply","epoch",data.has("epoch")?data.get("epoch"):new JsonPrimitive(0),"result",result);
     }
-    private JsonObject schema()throws SQLException {
+    /** A large database lists hundreds of thousands of names: many rows a round trip, and time enough to send them. */
+    private void list(JsonArray objects,String sql)throws SQLException {
+        read(sql,List.of(),r->objects.add(object("owner",r.getString(1),"name",r.getString(2),"type",r.getString(3),"key",r.getString(1)+"."+r.getString(3)+"."+r.getString(2),"targetOwner",r.getString(4),"targetName",r.getString(5),"dbLink",r.getString(6),"columns",List.of(),"details",List.of())),LIST_SECONDS,LIST_ROWS);
+    }
+    /** Below the 120 seconds after which a silent connection counts as lost. */
+    private static final int LIST_SECONDS=100,LIST_ROWS=2000;
+    JsonObject schema()throws SQLException {
         var objects=new JsonArray();
-        read("""
-            SELECT owner,object_name,object_type,target_owner,target_name,db_link FROM (
-              SELECT owner,object_name,object_type,CAST(NULL AS VARCHAR2(128)) target_owner,
-                CAST(NULL AS VARCHAR2(128)) target_name,CAST(NULL AS VARCHAR2(128)) db_link FROM all_objects
-                WHERE object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','PACKAGE','PROCEDURE','FUNCTION','TRIGGER','SEQUENCE','INDEX','TYPE')
-                AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
-              UNION ALL SELECT owner,constraint_name,'CONSTRAINT',owner,table_name,CAST(NULL AS VARCHAR2(128)) FROM all_constraints
-                WHERE constraint_type IN ('P','R','U','C') AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
-              UNION ALL SELECT owner,db_link,'DATABASE LINK',NULL,NULL,db_link FROM all_db_links WHERE owner IN (USER,'PUBLIC')
-              UNION ALL SELECT owner,synonym_name,'SYNONYM',table_owner,table_name,db_link FROM all_synonyms
-                WHERE owner=USER OR (owner='PUBLIC' AND (db_link IS NOT NULL OR table_owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')))
-            ) ORDER BY owner,object_type,object_name
-            """,List.of(),r->objects.add(object("owner",r.getString(1),"name",r.getString(2),"type",r.getString(3),"key",r.getString(1)+"."+r.getString(3)+"."+r.getString(2),"targetOwner",r.getString(4),"targetName",r.getString(5),"dbLink",r.getString(6),"columns",List.of(),"details",List.of())));
-        return object("type","schema.loaded","schema",currentSchema(),"objects",objects);
+        list(objects,"""
+            SELECT owner,object_name,object_type,NULL,NULL,NULL FROM all_objects
+            WHERE object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','PACKAGE','PROCEDURE','FUNCTION','TRIGGER','SEQUENCE','INDEX','TYPE')
+            AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
+            """);
+        list(objects,"""
+            SELECT owner,synonym_name,'SYNONYM',table_owner,table_name,db_link FROM all_synonyms
+            WHERE owner=USER OR (owner='PUBLIC' AND (db_link IS NOT NULL OR table_owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')))
+            """);
+        // Suggestions work without these, so a slow or failing read of them does not cost the tables and packages.
+        var missing=new ArrayList<String>();
+        optional(objects,missing,"database links","SELECT owner,db_link,'DATABASE LINK',NULL,NULL,db_link FROM all_db_links WHERE owner IN (USER,'PUBLIC')");
+        optional(objects,missing,"constraints","""
+            SELECT owner,constraint_name,'CONSTRAINT',owner,table_name,NULL FROM all_constraints
+            WHERE constraint_type IN ('P','R','U','C') AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
+            """);
+        var sorted=new ArrayList<JsonElement>(objects.asList());
+        sorted.sort(Comparator.comparing((JsonElement o)->o.getAsJsonObject().get("owner").getAsString()).thenComparing(o->o.getAsJsonObject().get("type").getAsString()).thenComparing(o->o.getAsJsonObject().get("name").getAsString()));
+        var ordered=new JsonArray(sorted.size());sorted.forEach(ordered::add);
+        return object("type","schema.loaded","schema",currentSchema(),"objects",ordered,"message",missing.isEmpty()?null:"Oracle did not list the "+String.join(" and ",missing)+".");
+    }
+    private void optional(JsonArray objects,List<String> missing,String what,String sql)throws SQLException {
+        var found=new JsonArray();
+        try{list(found,sql);objects.addAll(found);}
+        catch(SQLException e){if(operation.cancelled||tab.connectionLost(e))throw e;missing.add(what);}
     }
     private JsonObject metadata(String originalOwner,String originalName,String originalType)throws SQLException {
         String owner=originalOwner,name=originalName,type=originalType;

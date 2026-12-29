@@ -15,10 +15,33 @@ const markdown = text => String(text || '').replace(/[\\`*_{}\[\]<>]/g, '\\$&');
 const routines = new Set(['PACKAGE', 'PROCEDURE', 'FUNCTION', 'TYPE']);
 export const callableContainers = new Set([...routines, 'SYNONYM']);
 
-export function languageObjects(options = {}) {
-  const map = new Map((options.objects || []).map(object => [keyOf(object), object]));
-  for (const object of [...(options.systemObjects || []), ...(options.metadata || [])]) map.set(keyOf(object), { ...map.get(keyOf(object)), ...object });
-  return [...map.values()];
+const noObjects = [], objectIndexes = new WeakMap();
+// Every request walks the object list, which can hold 100,000 entries, so its keys are built once per list.
+function objectIndex(objects) {
+  let index = objectIndexes.get(objects);
+  if (!index) {
+    const positions = new Map(), list = [];
+    for (const object of objects) {
+      const key = keyOf(object), at = positions.get(key);
+      if (at === undefined) { positions.set(key, list.length); list.push(object); } else list[at] = object;
+    }
+    index = { positions, list, merged: null }; objectIndexes.set(objects, index);
+  }
+  return index;
+}
+
+// The result is shared between requests; callers must not change it.
+export function languageObjects({ objects, systemObjects, metadata } = {}) {
+  const index = objectIndex(objects || noObjects);
+  if (!systemObjects?.length && !metadata?.length) return index.list;
+  if (index.merged && index.merged.systemObjects === systemObjects && index.merged.metadata === metadata) return index.merged.list;
+  const list = index.list.slice(), added = new Map();
+  for (const object of [...(systemObjects || []), ...(metadata || [])]) {
+    const key = keyOf(object), at = index.positions.get(key) ?? added.get(key);
+    if (at === undefined) { added.set(key, list.length); list.push({ ...object }); } else list[at] = { ...list[at], ...object };
+  }
+  index.merged = { systemObjects, metadata, list };
+  return list;
 }
 
 export function resolveObject(name, owner, objects, currentSchema, types) {
@@ -209,11 +232,12 @@ function languageCompletions(source, cursor, options = {}) {
     // A schema prefix proposes objects; an alias prefix proposes only its fields.
     if (!sources.has(context.qualifierKey) && !container) for (const object of objects) if (object.owner === context.qualifierKey && completionMatch(object.name, context.fragment, settings.matchMode, context.quoted) >= 0) result.candidates.push({ key: keyOf(object), label: object.name, detail: `${object.owner} · ${object.type}`, kind: routines.has(object.type) ? 'function' : 'class', rank: 5, insertText: id(object.name), start: context.start, end: context.end, object });
   } else if (!context.relation) {
-    for (const object of objects.filter(object => routines.has(object.type))) {
-      const system = !options.objects?.some(item => keyOf(item) === keyOf(object));
+    const listed = objectIndex(options.objects || noObjects).positions;
+    for (const object of objects) {
+      if (!routines.has(object.type) || completionMatch(object.name, context.fragment, settings.matchMode) < 0) continue;
+      const system = !listed.has(keyOf(object));
       if (system && !options.manual && !settings.systemPackages && !/^(?:DBMS_|UTL_)/i.test(context.fragment)) continue;
       if (settings.schemaScope === 'current' && object.owner !== options.currentSchema && !system) continue;
-      if (completionMatch(object.name, context.fragment, settings.matchMode) < 0) continue;
       const routine = object.members?.[0], withParens = object.type !== 'PACKAGE' && settings.functionParentheses !== false && !/^\s*\(/.test(source.slice(context.end));
       result.candidates.push({ key: keyOf(object), label: object.name, detail: `${object.owner} · ${object.type}`, kind: object.type === 'PACKAGE' ? 'module' : 'function', rank: object.owner === options.currentSchema ? 7 : 20, insertText: (object.owner && object.owner !== options.currentSchema ? id(object.owner) + '.' : '') + id(object.name) + (withParens ? '($0)' : ''), snippet: withParens, functionName: withParens ? object.name : null, start: context.start, end: context.end, object, documentationText: routine ? signatureLabel(object.name, routine) : '' });
     }

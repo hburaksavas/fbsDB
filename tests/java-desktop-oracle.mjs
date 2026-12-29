@@ -369,12 +369,25 @@ try {
     await cdp.until(`document.querySelector('.result-presentation-layout')?.textContent.includes('42')`,'Rendered result cell');
   });
   await check('DML and Rollback through toolbar',async()=>{
+    const notice=(...parts)=>cdp.until(`(()=>{const text=document.querySelector('.result-notice')?.textContent||'';return ${JSON.stringify(parts)}.every(part=>text.includes(part))})()`,'Notice: '+parts.join(', '));
+    const badge=()=>cdp.evaluate(`[...document.querySelectorAll('.result-tabs button')].find(b=>b.textContent.trim().startsWith('Results')).querySelector('.result-tab-count')?.textContent??null`);
     const result=await query('INSERT INTO FBSJ_UI VALUES (11)');assert.equal(result.transactionPending,true);
-    await transaction('Rollback');
+    await notice('1 row inserted into FBSJ_UI','Not committed');assert.equal(await badge(),'1');
+    await writeFile(path.join(directory,'dml-notice.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await transaction('Rollback');await notice('1 row inserted into FBSJ_UI','Rolled back');
     assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI')).rows[0][0],'0');
+    await query('UPDATE FBSJ_UI SET N=N WHERE 1=0');await notice('No rows updated in FBSJ_UI','WHERE');
+    assert.equal(await cdp.evaluate(`document.querySelector('.result-notice').dataset.kind`),'warning');assert.equal(await badge(),'0');
+    await writeFile(path.join(directory,'dml-no-rows.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+    await cdp.textClick('.result-notice button','Roll back');await notice('No rows updated in FBSJ_UI','Rolled back');
+    await cdp.until(`document.querySelector('[aria-label="Commit"]')?.disabled===true&&!document.querySelector('.result-notice button')`,'Empty transaction closed');
+    await query('INSERT INTO FBSJ_UI VALUES (12)');await query('UPDATE FBSJ_UI SET N=N WHERE 1=0');await notice('No rows updated in FBSJ_UI','table lock');
+    assert.equal(await cdp.evaluate(`!!document.querySelector('.result-notice button')`),false,'Earlier work is not offered for rollback');await transaction('Rollback');
+    await query('BEGIN NULL; END;');await cdp.until(`document.querySelector('.sql-exec-summary')?.textContent.includes('done')`,'A block has no row count');assert.equal(await badge(),null);
   });
   await check('DML and Commit through toolbar',async()=>{
     await query('INSERT INTO FBSJ_UI VALUES (22)');await transaction('Commit');
+    await cdp.until(`document.querySelector('.result-notice')?.textContent.includes('Committed')`,'Committed notice');
     assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI')).rows[0][0],'1');
   });
   await check('Bind form executes against Oracle',async()=>{

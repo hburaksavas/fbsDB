@@ -110,7 +110,7 @@ public final class OracleSmoke {
                 }
                 AnalysisLiveChecks.run(setup,user,password);
                 GridLiveChecks.run(setup,user,password);
-                PlsqlLiveChecks.run(setup);
+                PlsqlLiveChecks.run(setup,user,password);
                 if(user.matches("FBSJ_[0-9A-F]{16}"))PlsqlToolsLiveChecks.run(setup,user,password);
                 ResultKeysLiveChecks.run(setup);
                 ExportLiveChecks.run(setup,user,password);

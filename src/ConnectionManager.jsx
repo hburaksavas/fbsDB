@@ -6,6 +6,7 @@ import { Database, Plus, X, Settings2 } from "lucide-react";
 import { isNativeHost, sendNativeCommand, subscribeNativeMessages } from "./nativeBridge";
 import { restoreFocus } from './focusManagement';
 import {folderOptions} from './connectionOrganization';
+import { TnsAliasPicker } from './TnsAliasPicker.jsx';
 
 export function useDialogFocus(ref, onClose, enabled = true) {
   const close = useRef(onClose); close.current = onClose;
@@ -70,8 +71,8 @@ export function ProfileEditor({ profile, aliases, onClose, onSaved, onPreviewSav
       <label>Connection method<select value={draft.method} onChange={e => change("method", e.target.value)}><option value="basic">Basic</option><option value="tns">TNS</option><option value="descriptor">Custom descriptor</option></select></label>
       {draft.method === "basic" && <><div className="profile-field-row"><label>Host<input value={draft.host} onChange={e => change("host", e.target.value)} placeholder="db.example.com" /></label><label className="profile-port">Port<input type="number" min="1" max="65535" value={draft.port} onChange={e => change("port", e.target.value)} /></label></div><div className="profile-field-row"><label>Database identifier<select value={draft.targetType} onChange={e => change("targetType", e.target.value)}><option value="service">Service name</option><option value="sid">SID</option></select></label><label>{draft.targetType === "sid" ? "SID" : "Service name"}<input value={draft.service} onChange={e => change("service", e.target.value)} placeholder={draft.targetType === "sid" ? "ORCL" : "FREEPDB1"} /></label></div></>}
       {draft.method === "tns" && <>
-      <label>TNS alias<select value={selectedAlias ? JSON.stringify([draft.alias, draft.source]) : ""} onChange={e => { const [alias, source] = JSON.parse(e.target.value); setDraft(d => ({ ...d, alias, source })); setNotice(null); onDirtyChange?.(true); }}><option value="" disabled>Select an alias</option>{aliases.map(a => <option key={a.id + a.source} value={JSON.stringify([a.id, a.source])}>{a.id}{a.duplicate ? ` · ${a.source}` : ""}</option>)}</select></label>
-      {selectedAlias ? <div className="profile-target"><Database size={14} /><span>{selectedAlias.host}:{selectedAlias.port}/{selectedAlias.service}<small>{selectedAlias.source}</small></span></div> : <p>No alias available. Configure TNS sources in Settings.</p>}
+      <TnsAliasPicker aliases={aliases} selected={selectedAlias} onSelect={alias => { setDraft(d => ({ ...d, alias: alias.id, source: alias.source })); setNotice(null); onDirtyChange?.(true); }} />
+      {selectedAlias ? <div className="profile-target"><Database size={14} /><span>{selectedAlias.host}:{selectedAlias.port}/{selectedAlias.service}<small>{selectedAlias.source}</small></span></div> : !aliases.length && <p>No alias available. Configure TNS sources in Settings.</p>}
       </>}
       {draft.method === "descriptor" && <label>Connect descriptor<textarea spellCheck={false} rows={5} maxLength={32768} value={draft.descriptor} onChange={e => change("descriptor", e.target.value)} placeholder="(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=db.example.com)(PORT=1521))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))" /><small>Paste an Oracle Net descriptor. Enter username and password below.</small></label>}
       <label>Username<input autoComplete="username" maxLength={128} value={draft.user} onChange={e => change("user", e.target.value)} /></label>

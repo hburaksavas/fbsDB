@@ -5,7 +5,7 @@ import { extractSuggestionUsage } from './suggestionUsage.js';
 import { rankLearnedCandidates, learningContext } from './suggestionLearning.js';
 import { sqlOutline } from './editorNavigation.js';
 import { getOracleCompletionContext } from './oracleCompletion.js';
-import { oracleLanguageCompletions, languageMetadataTargets, oracleSignatureHelp, oracleSymbolInfo, oracleReferenceLocations } from './oracleLanguageService.js';
+import { oracleLanguageCompletions, languageObjects, languageMetadataTargets, oracleSignatureHelp, oracleSymbolInfo, oracleReferenceLocations } from './oracleLanguageService.js';
 import { formatOracleDocument } from './sqlFormatter.js';
 import { oracleDiagnostics } from './oracleDiagnostics.js';
 
@@ -18,7 +18,7 @@ self.onmessage = ({ data }) => {
   if (!['learn', 'complete', 'analyze', 'signature', 'symbol', 'format', 'diagnostics', 'outline', 'references','changes','semantic','parameterHints'].includes(data.type)) return;
   try {
     if (data.revision !== revision) { self.postMessage({ id: data.id, revision: data.revision, result: { candidates: [], context: {} } }); return; }
-    if (data.type === 'learn') { self.postMessage({ id: data.id, revision, result: { observations: extractSuggestionUsage(data.source, [...(options.objects || []).map(o => ({...o, ...(options.metadata || []).find(m => m.owner === o.owner && m.name === o.name)}))], options.currentSchema, options.version) } }); return; }
+    if (data.type === 'learn') { self.postMessage({ id: data.id, revision, result: { observations: extractSuggestionUsage(data.source, languageObjects({ objects: options.objects, metadata: options.metadata }), options.currentSchema, options.version) } }); return; }
     if(data.type==='parameterHints'){self.postMessage({id:data.id,revision,result:{hints:parameterNameHints(data.source,{...options,start:data.start??0,end:data.end??data.source.length})}});return;}
 if(data.type==='semantic'){self.postMessage({id:data.id,revision,result:{semantic:semanticHighlights(data.source,data.start??0,data.end??data.source.length,options)}});return;}
     if (data.type==='changes'){self.postMessage({id:data.id,revision,result:{changes:localChangeRanges(data.before||'',data.source)}});return;}

@@ -15,6 +15,7 @@ final class ConnectionStore {
     private final Path legacy;
     final Object gate;
     final Credentials credentials;
+    final SchemaCache schemas;
     private final Map<String,Integer> active=new HashMap<>();
 
     ConnectionStore() {
@@ -24,6 +25,7 @@ final class ConnectionStore {
     ConnectionStore(Path path,Path legacy) {
         this.path=path.toAbsolutePath().normalize();this.legacy=legacy;gate=LOCKS.computeIfAbsent(this.path,p->new Object());
         credentials=new Credentials(this.path.getParent().resolve("credentials"));
+        schemas=new SchemaCache(this.path.getParent().resolve("object-lists"));
     }
     private static Path defaultPath() {
         String override=System.getenv("FBSDB_JAVA_SETTINGS_PATH");
@@ -131,7 +133,7 @@ final class ConnectionStore {
                 if(changed||data.has("remember")&&!data.get("remember").getAsBoolean())credentials.delete(id);
                 if(data.has("remember")&&data.get("remember").getAsBoolean()&&!text(data,"password","").isEmpty())credentials.save(id,user,text(data,"password",""));
             } else if(command.equals("connection.delete")) {
-                requireUnused(id);root.getAsJsonArray("connectionProfiles").remove(find(root,id));root.getAsJsonObject("connectionOrganization").getAsJsonObject("assignments").remove(id);write(root);credentials.delete(id);
+                requireUnused(id);root.getAsJsonArray("connectionProfiles").remove(find(root,id));root.getAsJsonObject("connectionOrganization").getAsJsonObject("assignments").remove(id);write(root);credentials.delete(id);schemas.forget(id);
             } else if(command.equals("connection.rename")) {
                 String name=text(data,"name","").strip();if(name.isEmpty()||name.length()>100)throw new IllegalArgumentException("Enter a connection name.");
                 for(var p:root.getAsJsonArray("connectionProfiles"))if(!text(p.getAsJsonObject(),"id","").equals(id)&&text(p.getAsJsonObject(),"name","").equalsIgnoreCase(name))throw new IllegalArgumentException("A connection with this name already exists.");

@@ -119,6 +119,7 @@ final class BrowserSession {
                 String tabId = message.get("tabId").getAsString();
                 JsonObject payload = message.getAsJsonObject("payload");
                 JsonObject result;
+                noteChange(message);
                 if(cmd.equals("file.bindConnection")) {
                     var tab=tabs.get(tabId);var path=files.activePath(tabId);
                     if(tab==null||tab.connection==null||path==null)throw new IllegalArgumentException("Save and connect this workspace file before linking a profile.");
@@ -187,6 +188,7 @@ final class BrowserSession {
                         if(cmd.equals("script.execute"))yield tab.script.run(tab,text(message,"id",""),payload,publish,()->!closed);
                         if(tab.script.running()&&cmd.equals("tab.close"))yield object("type","tab.closeFailed","message","Cancel the running script before closing this tab.","transactionPending",tab.pending);
                         guardScriptOperation(tab,cmd);
+                        if(cmd.equals("schema.refresh"))yield objectList(tab,tabId+":"+text(message,"id",""),publish,false);
                         if(cmd.startsWith("schema.")||cmd.startsWith("completion.")) {
                             var operation=new OracleMetadata.Operation();String key=tabId+":"+text(message,"id","");metadataRequests.put(key,operation);
                             try {
@@ -206,7 +208,7 @@ final class BrowserSession {
                                 try {
                                     next=store.connect(profile,payload,initial);
                                     if(closed)throw new SQLException("The Java host session has closed.");
-                                    store.remember(profile,payload);tab.close();
+                                    store.remember(profile,payload);tab.close();cancelReads(tabId);
                                 }catch(Exception e){if(next!=null)next.close();store.release(profileId);throw e;}
                                 tab.connection=next;tab.profileId=profileId;tab.production="PROD".equals(text(profile,"environment","UNKNOWN"));tab.initialNls=initial;tab.configuredNls=profile.getAsJsonObject("nls").deepCopy();tab.releaseProfile=()->store.release(profileId);
                                 tab.debugger.configure(store,profile,payload);
@@ -217,7 +219,7 @@ final class BrowserSession {
                                 if (cmd.equals("tab.close") && tab.pending) yield object("type","tab.closeFailed",
                                         "message","Commit or roll back before closing.","transactionPending",true);
                                 tab.requireClean();
-                                tab.close();
+                                tab.close();cancelReads(tabId);
                                 if(cmd.equals("tab.close"))files.closed(tabId);
                                 yield object("type",cmd.equals("tab.close") ? "tab.closed" : "connection.disconnected");
                             }
@@ -234,11 +236,12 @@ final class BrowserSession {
                     try{replies.add(workspace.state());}catch(Exception e){replies.add(object("type","workspace.error","message",e.getMessage()));}
                 }
                 if(result!=null&&"connection.connected".equals(text(result,"type",""))) {
+                    // The tab is usable from here on; the object list follows when Oracle has sent it.
                     var connected=tabs.get(tabId);
-                    synchronized(connected) {
-                        try {replies.add(new OracleMetadata(connected,new OracleMetadata.Operation()).dispatch("schema.refresh",new JsonObject()));}
-                        catch(SQLException e){replies.add(object("type","schema.error","message",e.getMessage()));}
-                    }
+                    for(var ready:replies)publish.accept(ready.getAsJsonObject());
+                    replies=new JsonArray();
+                    publish.accept(object("type","schema.loading"));
+                    if(connected!=null)replies.add(objectList(connected,tabId+":"+text(message,"id",""),publish,true));
                 }
             }
         } catch (Exception e) {
@@ -261,12 +264,75 @@ final class BrowserSession {
             }
             replies.add(error);
         }
+        noteChange(message);
         for (var item : replies) {
             var reply = item.getAsJsonObject();
             tag(message,reply);
         }
         return replies;
     }
+
+    private void cancelReads(String tabId) {
+        metadataRequests.forEach((key,operation)->{if(key.startsWith(tabId+":"))try{operation.cancel();}catch(SQLException ignored){/* The read ends with its session. */}});
+    }
+
+    /**
+     * Reading the names can take a minute on a large database, so it runs in a session of its own and does not hold the tab.
+     * A connecting tab gets the last known list at once, and a new one only when that is older than a few minutes or DDL ran since.
+     */
+    private JsonObject objectList(SqlTab tab,String request,java.util.function.Consumer<JsonObject> publish,boolean reuse) {
+        var operation=new OracleMetadata.Operation();metadataRequests.put(request,operation);
+        java.util.concurrent.locks.ReentrantLock reading=null;
+        try {
+            Connection owner=tab.connection;String schema,list;
+            if(owner==null)throw new SQLException("Connect this tab before loading Oracle metadata.");
+            synchronized(tab){
+                if(closed||tab.connection!=owner)return object("type","schema.cancelled");
+                schema=new OracleMetadata(tab,operation).currentSchema();list=SchemaCache.key(tab);
+            }
+            if(reuse) {
+                var known=store.schemas.find(list);
+                if(known!=null){var reply=listed(known,list,schema,!known.current());if(known.current())return reply;publish.accept(reply);}
+                var lock=store.schemas.reader(list);
+                while(!lock.tryLock(200,TimeUnit.MILLISECONDS)){operation.check();if(closed||tab.connection!=owner)return object("type","schema.cancelled");}
+                reading=lock;
+                known=store.schemas.find(list);
+                if(known!=null&&known.current())return listed(known,list,schema,false);
+            }
+            long readFrom=System.nanoTime();JsonObject result;Connection other=null;
+            try{other=tab.debugger.openAnother();}
+            catch(SQLException e){/* A session limit or a one-time password: read in the tab's session. */}
+            if(other==null)synchronized(tab){
+                if(tab.connection!=owner)return object("type","schema.cancelled");
+                result=new OracleMetadata(tab,operation).schema();
+            }else try(var own=other) {
+                var reader=new SqlTab();reader.connection=own;reader.profileId=tab.profileId;
+                result=new OracleMetadata(reader,operation).schema();
+            }
+            result.addProperty("schema",schema);
+            // An incomplete list is shown but never replaces a complete one.
+            if(result.get("message").isJsonNull()) {
+                var saved=store.schemas.save(list,result.getAsJsonArray("objects"),readFrom);
+                result.addProperty("listKey",list);result.addProperty("listVersion",saved.version());result.addProperty("listedAt",saved.listedAt());
+            }
+            return closed||tab.connection!=owner?object("type","schema.cancelled"):result;
+        }catch(SQLException|java.io.IOException e){
+            return operation.cancelled?object("type","schema.cancelled"):object("type","schema.error","message",e.getMessage());
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();return object("type","schema.cancelled");
+        }finally{if(reading!=null)reading.unlock();metadataRequests.remove(request,operation);}
+    }
+    private static JsonObject listed(SchemaCache.Entry known,String key,String schema,boolean refreshing)throws java.io.IOException {
+        return object("type","schema.loaded","schema",schema,"objects",known.objects(),"listKey",key,"listVersion",known.version(),"listedAt",known.listedAt(),"refreshing",refreshing);
+    }
+    /** Called before and after a command: before for a session that is lost on the way, after for a list read meanwhile. */
+    private void noteChange(JsonObject message) {
+        String command=text(message,"command","");
+        boolean mayChange=command.equals("sql.execute")?message.get("payload") instanceof JsonObject payload&&DDL.matcher(text(payload,"sql","")).find():Set.of("script.execute","import.run","debug.start").contains(command);
+        var tab=mayChange?tabs.get(text(message,"tabId","")):null;
+        if(tab!=null)store.schemas.changed(tab);
+    }
+    private static final java.util.regex.Pattern DDL=java.util.regex.Pattern.compile("\\b(?:CREATE|DROP|RENAME|ALTER)\\b",java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private static void guardScriptOperation(SqlTab tab,String cmd)throws SQLException {
 if(tab.script.running()&&!cmd.startsWith("schema.")&&!cmd.startsWith("completion.")&&!Set.of("source.review","session.context","session.nls","sql.readLob","sql.fetchNext","sql.closeResult").contains(cmd)&&!(tab.script.waiting()&&Set.of("transaction.commit","transaction.rollback").contains(cmd)))throw new SQLException("A script owns this SQL tab. Cancel it before starting another operation.");
@@ -300,6 +366,7 @@ if(tab.script.running()&&!cmd.startsWith("schema.")&&!cmd.startsWith("completion
             tabs.clear();
         }
         files.dispose();
+        for(String tabId:metadataRequests.keySet().stream().map(key->key.substring(0,key.lastIndexOf(':'))).distinct().toList())cancelReads(tabId);
         // Abort before taking the execution lock so a blocked JDBC call cannot hold up expiry.
         for (var tab : owned) {tab.script.cancel();tab.export.cancel(tab);tab.abort();}
         for (var tab : owned) synchronized (tab) {

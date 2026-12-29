@@ -11,7 +11,9 @@ import { compilationProblemItems } from "./plsqlDiagnostics";
 import { defaultProjectRules } from "./projectRules";
 import { autoRunStatement } from "./relatedAutoRun.js";
 import { runtimeStackProblems } from "./runtimeStack";
+import { sharedSchemaObjects } from "./sharedSchemaLists.js";
 import { sourceBaseline, sourceCompilationUnits, sourceIdentity } from "./sourceCompilation";
+import { affectedRows, endTransaction, outcomeLine } from "./statementOutcome.js";
 import { testResults } from "./testWindow.js";
 import { pathKey, remapWorkspacePath } from "./workspaceTree";
 
@@ -34,6 +36,11 @@ export function subscribeWorkbenchMessages(ctx) {
   } = ctx;
     // What a command window ran is shown in its own transcript.
     const setResultTab = (tab, owner) => showResultTab(tab !== 'Explain' && operations.metadata.get(owner)?.commandWindow ? 'Command' : tab, owner);
+    // A finished statement keeps saying what became of its rows after Commit or Rollback.
+    const endResultTransactions = (state, owner) => {
+      updateTabResult("queryResult", result => endTransaction(result, state), owner);
+      updateTabResult("resultSets", sets => (sets || []).map(item => ({ ...item, result: endTransaction(item.result, state) })), owner);
+    };
     const unsubscribe = subscribeNativeMessages((message) => {
       if (message?.type?.startsWith("window.")) { windowMessageRef.current?.(message); return; }
       // FI-007: the debugger hook handles its own replies and events.
@@ -50,6 +57,7 @@ export function subscribeWorkbenchMessages(ctx) {
       // Grid Apply and its undo change the session's transaction outside any query result; Commit and Rollback depend on this state.
       if(['sql.dmlApplied','sql.gridBatchRolledBack','import.completed'].includes(message?.type)&&typeof message.transactionPending==='boolean')setTransactionPending(message.transactionPending,owner);
       if(message?.type?.startsWith('import.'))return;
+      if(['sql.dmlApplied','import.completed'].includes(message?.type))updateTabResult('queryResult',result=>result?.emptyTransaction?{...result,emptyTransaction:false}:result,owner);
       if(message?.type==='transaction.autoCommit'){updateTabSession('autoCommitPending',false,owner);return;}
       if(['workspace.git','workspace.gitDiff','workspace.gitStage','workspace.gitUnstage','workspace.gitCommit','workspace.replacePreview','workspace.replaceApply'].includes(message?.type)) {
         if(workspaceDevRequestsRef.current.get(message.type)!==message.requestId)return;
@@ -65,6 +73,7 @@ export function subscribeWorkbenchMessages(ctx) {
       if(message?.type==='ui.theme'){if(message.error)setSettingsError(message.error);return;}
       if(message?.type==='connection.managed'&&message.diagnostics)setConnectionDiagnostics(message.diagnostics);
       if(message?.type==='workspace.binds'&&message.operation==='load'&&Array.isArray(message.definitions)&&message.definitions.length){try{saveBindDefinitions(localStorage,message.path,message.definitions)}catch{/* the shared form stays on disk; the dialog falls back to its local copy */}}
+      if(message?.type==='schema.loaded'&&message.message)notifyFeedback({id:`schema:${owner}`,kind:'warning',title:'Oracle metadata is incomplete',message:message.message,scope:owner});
       if(message?.type==='schema.error')notifyFeedback({id:`schema:${owner}`,kind:'error',title:'Oracle metadata could not be loaded',message:message.message||'Metadata unavailable.',scope:owner});
       if (completionMetadataRef.current?.handle(message)) return;
       if(message?.type==='session.context'){if(!closedTabsRef.current.has(owner)&&message.epoch===completionMetadataRef.current.session(owner).epoch){updateTabSession('sessionContext',message.context||null,owner);updateTabSession('sessionContextError',message.error||'',owner)}return;}
@@ -102,8 +111,9 @@ export function subscribeWorkbenchMessages(ctx) {
         return;
       }
       if (message?.type?.startsWith("schema.") && owner !== documents.activeId) {
-        if (message.type === "schema.loaded") { setSchemaObjects(message.objects || []); setSchemaOwner(message.schema || ""); setSchemaLoading(false); setSchemaError(""); updateTabSession("schemaReady", true); }
+        if (message.type === "schema.loaded") { setSchemaObjects(sharedSchemaObjects(message)); setSchemaOwner(message.schema || ""); setSchemaLoading(Boolean(message.refreshing)); setSchemaStale(Boolean(message.refreshing)); setSchemaError(""); updateTabSession("schemaReady", true); }
         else if (message.type === "schema.loading") { setSchemaLoading(true); updateTabSession("schemaReady", false); }
+        else if (message.type === "schema.cancelled") setSchemaLoading(false);
         else if (message.type === "schema.error") { setSchemaLoading(false); setSchemaError(message.message || "Oracle metadata could not be loaded."); }
         else if ((message.type === "schema.table" || message.type === "schema.object") && message.item) setSchemaObjects(items => (items || []).map(item => oracleSchemaKey(item) === oracleSchemaKey(message.item) ? {...message.item,metadataFetchedAt:Date.now(),metadataExpiresAt:Date.now()+300000} : item));
         return;
@@ -206,7 +216,7 @@ export function subscribeWorkbenchMessages(ctx) {
         sendNativeCommand('session.context',{tabId:owner,epoch:completionMetadataRef.current.session(owner).epoch});
         const profile = dbConnectionsRef.current.find((item) => item.id === message.profile?.id);
         if (profile) { if (owner === documents.activeId) { activeConnectionRef.current = profile; } setActiveConnection(profile); setTabs(current => current.map(tab => tab.id === owner ? { ...tab, connectionProfileId: profile.id } : tab)); }
-        if (authProfileRef.current?.tabId === owner) setAuthProfile(null); setConnecting(false); setConnectionError(""); setQueryResult(current => current ? { ...current, hasMore: false, cursorUnavailable:current.hasMore } : current); updateTabResult("resultSets",sets=>(sets||[]).map(item=>({...item,result:{...item.result,hasMore:false,cursorUnavailable:item.result.hasMore}}))); setSchemaObjects([]); updateTabSession("schemaReady", false); setTransactionPending(false);
+        if (authProfileRef.current?.tabId === owner) setAuthProfile(null); setConnecting(false); setConnectionError(""); setQueryResult(current => current ? { ...current, hasMore: false, cursorUnavailable:current.hasMore } : current); updateTabResult("resultSets",sets=>(sets||[]).map(item=>({...item,result:{...item.result,hasMore:false,cursorUnavailable:item.result.hasMore}}))); setSchemaObjects([]); setSchemaStale(false); updateTabSession("schemaReady", false); setTransactionPending(false);
         if (owner === documents.activeId) { schemaReadyRef.current = false; schemaLookupRef.current = new Map(); schemaRequestedRef.current.clear(); schemaLoadedRef.current.clear(); }
         setRunState(`Connected to ${message.profile?.id ?? "Oracle"}`);
         if (message.profile?.id) setRecentProfiles((current) => [message.profile.id, ...current.filter((id) => id !== message.profile.id)].slice(0, 20));
@@ -225,7 +235,7 @@ export function subscribeWorkbenchMessages(ctx) {
         updateTabSession("oracleVocabulary", null, owner);
         setQueryResult(current=>current?{...current,hasMore:false,cursorUnavailable:current.hasMore||current.cursorUnavailable}:current);
         updateTabResult('resultSets',sets=>(sets||[]).map(item=>({...item,result:{...item.result,hasMore:false,cursorUnavailable:item.result.hasMore||item.result.cursorUnavailable}})));
-        if (owner === documents.activeId) activeConnectionRef.current = { id: "Disconnected" }; setSchemaOwner(""); setRunState("Disconnected"); setActiveConnection({ id: "Disconnected", title: "No active session", host: "", port: "", service: "", env: "—", color: "mint" }); if (owner === documents.activeId) schemaReadyRef.current = false; setSchemaObjects([]); updateTabSession("schemaReady", false); setTransactionPending(false);
+        if (owner === documents.activeId) activeConnectionRef.current = { id: "Disconnected" }; setSchemaOwner(""); setRunState("Disconnected"); setActiveConnection({ id: "Disconnected", title: "No active session", host: "", port: "", service: "", env: "—", color: "mint" }); if (owner === documents.activeId) schemaReadyRef.current = false; setSchemaObjects([]); setSchemaStale(false); updateTabSession("schemaReady", false); setTransactionPending(false);
       } else if (message?.type === "sql.page") {
         if (pageRequestRef.current?.id !== message.requestId) return;
         const owner = pageRequestRef.current.owner; operations.cancellations.delete(owner);pageRequestRef.current = null; setFetchingPage(false); setCancelling(false,owner); setPageError("", owner);
@@ -260,14 +270,15 @@ export function subscribeWorkbenchMessages(ctx) {
         if (closedTabsRef.current.has(owner)) { for (const resultId of [message.resultId, ...(message.cursorResults || []).map(item => item.resultId)].filter(Boolean)) sendNativeCommand("sql.closeResult", { resultId, tabId: owner }); setExecuting(false); setCancelling(false); setTransactionPending(Boolean(message.transactionPending)); finishHistoryEntry("Succeeded", "Statement completed in closed tab"); return; }
         const cursorLines = cursorOutput(message, operations.metadata.get(owner)?.parameterLabels);
         message = withCursorResults(message);
-        notifyExecutionFinished(owner,true,{elapsedMs:message.elapsedMs,rows:message.returnedRows,rowsAffected:message.rowsAffected,hasMore:message.hasMore,output:message.output});
-        finishHistoryEntry("Succeeded", message.rowsAffected == null ? `${message.returnedRows ?? 0} rows · ${message.elapsedMs ?? 0} ms` : `${message.rowsAffected} rows affected · ${message.elapsedMs ?? 0} ms`);
+        message = { ...message, rowsAffected: affectedRows(operations.metadata.get(owner)?.executedSql, message.rowsAffected) };
+        notifyExecutionFinished(owner,true,{elapsedMs:message.elapsedMs,rows:message.columns?.length?message.returnedRows:null,rowsAffected:message.rowsAffected,hasMore:message.hasMore,output:message.output});
+        finishHistoryEntry("Succeeded", outcomeLine(message));
         if (/^\s*(?:CREATE|ALTER|DROP|RENAME|COMMENT|GRANT|REVOKE)\b/i.test(operations.metadata.get(owner)?.executedSql || "")) { completionMetadataRef.current.reset(owner); refreshSchema(owner); }
         if(/^\s*(?:--[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*ALTER\s+SESSION\b/i.test(operations.metadata.get(owner)?.executedSql||'')){sendNativeCommand('session.nls',{tabId:owner,epoch:completionMetadataRef.current.session(owner).epoch});sendNativeCommand('session.context',{tabId:owner,epoch:completionMetadataRef.current.session(owner).epoch});}
         const executionMeta=operations.metadata.get(owner)||{},responseAt=performance.now(),renderRequestId=`${message.requestId||Date.now()}:${message.resultId||'statement'}`;
         updateTabSession("rendering",Boolean(message.columns?.length)&&!executionMeta.commandWindow,owner);updateTabSession("renderingRequestId",renderRequestId,owner);
         if(message.columns?.length)announce(resultAnnouncement({rows:message.rows?.length??message.returnedRows,elapsedMs:message.elapsedMs,hasMore:message.hasMore}));
-        setSqlResult({ ...message, ...executionMeta,renderRequestId,clientTiming:executionMeta.requestStartedAtPerf?{startedAtPerf:executionMeta.requestStartedAtPerf,responseAtPerf:responseAt,renderMs:null,totalMs:null}:undefined,fetchMetrics:[{offset:0,rows:message.rows?.length||0,elapsedMs:message.elapsedMs,bytes:new TextEncoder().encode(JSON.stringify(message.rows||[])).length}] }, owner); const testWindow=Boolean(documents.tabs.find(tab=>tab.id===owner)?.testWindow);if(testWindow)updateTabResult("testResults",testResults(message.outParameters),owner); const output = [...(message.output ?? []),...(testWindow?[]:message.outParameters||[]).map(parameter=>`${executionMeta.parameterLabels?.[parameter.name]||parameter.name} (${parameter.type}) = ${parameter.value==null?'(NULL)':typeof parameter.value==='object'?JSON.stringify(parameter.value):parameter.value}`),...cursorLines].join("\n"); setOutputMessage(output, owner);updateTabResult("outputProvenance",{...message,...executionMeta},owner); setTransactionPending(Boolean(message.transactionPending)); setExecuting(false); setCancelling(false); setRunState(executionMeta.runConfiguration?`Call completed · ${message.elapsedMs??0} ms${message.transactionPending?' · pending transaction':''}`:message.rowsAffected == null ? `${message.returnedRows ?? 0} rows · ${message.elapsedMs ?? 0} ms` : `${message.rowsAffected} rows affected · ${message.elapsedMs ?? 0} ms`); setResultTab(testWindow && !message.columns?.length ? "Variables" : output && !message.cursorName ? "Output" : "Results", owner);
+        setSqlResult({ ...message, ...executionMeta,renderRequestId,clientTiming:executionMeta.requestStartedAtPerf?{startedAtPerf:executionMeta.requestStartedAtPerf,responseAtPerf:responseAt,renderMs:null,totalMs:null}:undefined,fetchMetrics:[{offset:0,rows:message.rows?.length||0,elapsedMs:message.elapsedMs,bytes:new TextEncoder().encode(JSON.stringify(message.rows||[])).length}] }, owner); const testWindow=Boolean(documents.tabs.find(tab=>tab.id===owner)?.testWindow);if(testWindow)updateTabResult("testResults",testResults(message.outParameters),owner); const output = [...(message.output ?? []),...(testWindow?[]:message.outParameters||[]).map(parameter=>`${executionMeta.parameterLabels?.[parameter.name]||parameter.name} (${parameter.type}) = ${parameter.value==null?'(NULL)':typeof parameter.value==='object'?JSON.stringify(parameter.value):parameter.value}`),...cursorLines].join("\n"); setOutputMessage(output, owner);updateTabResult("outputProvenance",{...message,...executionMeta},owner); setTransactionPending(Boolean(message.transactionPending)); setExecuting(false); setCancelling(false); setRunState(executionMeta.runConfiguration?`Call completed · ${message.elapsedMs??0} ms${message.transactionPending?' · pending transaction':''}`:outcomeLine(message)); setResultTab(testWindow && !message.columns?.length ? "Variables" : output && !message.cursorName ? "Output" : "Results", owner);
       } else if (message?.type === "sql.compilation") {
         if(operation?.requestId===message.requestId){operation.status='complete';operations.cancellations.delete(owner);updateTabSession('queryOutcome',null,owner)}
 
@@ -300,19 +311,24 @@ export function subscribeWorkbenchMessages(ctx) {
         const owner = message.tabId || operations.owners.get(message.requestId) || operations.lastOwner || documents.activeId; operations.owners.delete(message.requestId);
         setExplainResult(message, owner); setExplainMessage("", owner); setExecuting(false); setCancelling(false); setRunState(`Execution plan · ${message.returnedRows ?? 0} steps · ${message.elapsedMs ?? 0} ms`);
       } else if (message?.type === "transaction.state" && message.unconfirmed) {
+        endResultTransactions(message.state, owner);
         setUncertainCommit({ message: message.message || '' }); setRunState('Commit outcome not confirmed'); setTransactionPending(Boolean(message.pending), owner);
         if (pendingSwitchRef.current?.tabId === owner) setPendingSwitch(null);
         if (pendingTabCloseRef.current?.tabId === owner) setPendingTabClose(null);
       } else if (message?.type === "transaction.state") {
+        if (!message.pending) endResultTransactions(message.state, owner);
         if(!message.pending)updateTabSession("analysisReadOnly",false,owner); setTransactionPending(Boolean(message.pending)); setRunState(`Transaction ${message.state}`);
         if (!message.pending && pendingTabCloseRef.current?.tabId === owner && pendingTabCloseRef.current.resolving) { pendingTabCloseRef.current.retry(); setPendingTabClose(null); }
         if (!message.pending && pendingSwitchRef.current?.tabId === owner) { const profile = pendingSwitchRef.current; setPendingSwitch(null); if (profile.disconnect) sendNativeCommand("connection.disconnect", { tabId: owner }); else setTimeout(() => beginConnection(profile), 0); }
       } else if (message?.type === "sql.evaluated") { setLookupPicker(current => current && current.requestId === message.requestId ? { ...current, state: { running: false, ...(message.error ? { error: message.error } : { columns: message.columns, rows: message.rows, truncated: message.truncated }) } } : current); setQuickEval(current => current && current.requestId === message.requestId ? { ...current, state: { running: false, ...(message.error ? { error: message.error } : { columns: message.columns, rows: message.rows, truncated: message.truncated, elapsedMs: message.elapsedMs, transactionPending: message.transactionPending }) } } : current);
-      } else if (message?.type === "schema.loading") { setSchemaLoading(true); setSchemaError(""); setSchemaStale((sessionsRef.current[owner]?.schemaObjects || []).length > 0); updateTabSession("schemaReady", false); schemaReadyRef.current = false;
+      } else if (message?.type === "schema.loading") { schemaRequestRef.current = message.requestId || null; setSchemaLoading(true); setSchemaError(""); setSchemaStale((sessionsRef.current[owner]?.schemaObjects || []).length > 0); updateTabSession("schemaReady", false); schemaReadyRef.current = false;
       } else if (message?.type === "schema.loaded") {
-        if (schemaRequestRef.current === message.requestId) schemaRequestRef.current = null; const objects = message.objects ?? []; schemaLookupRef.current = makeOracleRelationLookup(objects, message.schema ?? ""); setSchemaObjects(objects); setSchemaOwner(message.schema ?? ""); setSchemaLoading(false); setSchemaStale(false); setSchemaError(""); schemaReadyRef.current = true; updateTabSession("schemaReady", true); schemaRequestedRef.current.clear(); schemaLoadedRef.current.clear(); queueSchemaForSql(documents.text);
+        // The last known list is shown at once; the same request then brings the current one.
+        const refreshing = Boolean(message.refreshing); if (!refreshing && schemaRequestRef.current === message.requestId) schemaRequestRef.current = null; const objects = sharedSchemaObjects(message); schemaLookupRef.current = makeOracleRelationLookup(objects, message.schema ?? ""); setSchemaObjects(objects); setSchemaOwner(message.schema ?? ""); setSchemaLoading(refreshing); setSchemaStale(refreshing); setSchemaError(""); schemaReadyRef.current = true; updateTabSession("schemaReady", true); schemaRequestedRef.current.clear(); schemaLoadedRef.current.clear(); queueSchemaForSql(documents.text);
       } else if (message?.type === "schema.cancelled") {
-        if (schemaRequestRef.current === message.requestId) schemaRequestRef.current = null; setSchemaLoading(false); setSchemaStale((sessionsRef.current[owner]?.schemaObjects || []).length > 0); setSchemaError('Metadata loading cancelled.');
+        // A newer refresh is running, or the tab has reconnected: its own reply settles the state.
+        if (schemaRequestRef.current && schemaRequestRef.current !== message.requestId) return;
+        schemaRequestRef.current = null; setSchemaLoading(false); setSchemaStale((sessionsRef.current[owner]?.schemaObjects || []).length > 0); setSchemaError('Metadata loading cancelled.');
       } else if (message?.type === "schema.table" || message?.type === "schema.object") {
         const item = message.item?{...message.item,metadataFetchedAt:Date.now(),metadataExpiresAt:Date.now()+300000}:null; if (item?.name) { const key = oracleSchemaKey(item).toLowerCase(); schemaLoadedRef.current.add(key); schemaRequestedRef.current.delete(key); if (isOracleRelation(item)) schemaLookupRef.current.set(item.name.toLowerCase(), item); setSchemaObjects((current) => current.map((entry) => oracleSchemaKey(entry) === oracleSchemaKey(item) ? item : entry)); setObjectTabs(current => current.map(tab => tab.key === oracleSchemaKey(item) ? { ...tab, object: item } : tab)); requestAnimationFrame(() => { const position = editorRef.current?.getPosition(); const line = position && editorRef.current?.getModel()?.getLineContent(position.lineNumber); if (line) editorRef.current?.render(); }); }
       } else if (message?.type === "schema.error") { setSchemaLoading(false); setSchemaError(message.message ?? "Oracle metadata could not be loaded."); schemaReadyRef.current = true; if (message.tableName || message.name) { const failed = [...schemaObjects].find(item => item.name.toLowerCase() === (message.tableName || message.name).toLowerCase() && (!message.owner || item.owner === message.owner)); if (failed) schemaRequestedRef.current.delete(oracleSchemaKey(failed).toLowerCase()); }

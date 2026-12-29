@@ -52,11 +52,15 @@
         };
         if (response.headers?.get('content-type')?.startsWith('application/x-ndjson')) {
           const reader = response.body.getReader(), decoder = new TextDecoder();
-          let pending = '', ended = false;
+          let pending = '', parts = [], ended = false;
           try {
             while (true) {
               const { value, done } = await reader.read();
-              pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
+              const text = done ? decoder.decode() : decoder.decode(value, { stream: true });
+              // A large object list is one line in hundreds of chunks: join them once, when the line is complete.
+              parts.push(text);
+              if (!done && !text.includes('\n')) continue;
+              pending += parts.join(''); parts = [];
               let newline;
               while ((newline = pending.indexOf('\n')) >= 0) {
                 const line = pending.slice(0, newline); pending = pending.slice(newline + 1);

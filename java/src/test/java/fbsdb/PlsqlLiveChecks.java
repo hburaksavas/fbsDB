@@ -5,7 +5,7 @@ import java.util.*;
 import static fbsdb.Contract.*;
 
 final class PlsqlLiveChecks {
-    static void run(Connection setup)throws Exception {
+    static void run(Connection setup,String user,String password)throws Exception {
         String table="FBSPX_"+UUID.randomUUID().toString().replace("-","").substring(0,12);boolean previous=setup.getAutoCommit();setup.setAutoCommit(false);var tab=new SqlTab();tab.connection=setup;
         try(var ddl=setup.createStatement()) {
             ddl.executeUpdate("CREATE TABLE "+table+" (n NUMBER)");
@@ -35,6 +35,7 @@ final class PlsqlLiveChecks {
                 tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (2); COMMIT; END;"));require(!tab.pending,"explicit block Commit refreshes actual transaction state");
                 tab.dispatch("transaction.autoCommit",object("enabled",true));tab.dispatch("sql.execute",object("sql","BEGIN INSERT INTO "+table+" VALUES (3); END;"));require(!tab.pending,"auto commit applies to PL/SQL DML");tab.dispatch("transaction.autoCommit",object("enabled",false));
                 stopped(tab,table);
+                try(var observer=DriverManager.getConnection(setup.getMetaData().getURL(),user,password)){observer.setAutoCommit(false);unchanged(tab,observer,table);}
                 cursors(tab,table);
                 System.out.println("Passed live PL/SQL blocks, DBMS_OUTPUT, NUMBER/NVARCHAR2/DATE OUT and repeated-name IN OUT binds, pending work and explicit/automatic Commit state.");
             } finally {setup.rollback();ddl.executeUpdate("DROP TABLE "+table+" PURGE");setup.setAutoCommit(previous);}
@@ -45,6 +46,32 @@ final class PlsqlLiveChecks {
         return tab.dispatch("sql.execute",request);
     }
     private static com.google.gson.JsonObject cursor(com.google.gson.JsonObject reply,int index){return reply.getAsJsonArray("cursorResults").get(index).getAsJsonObject();}
+    // DML without rows keeps its table locked. The reply says when rolling back loses nothing, and never when other work is open.
+    private static void unchanged(SqlTab tab,Connection other,String table)throws Exception {
+        String none="UPDATE "+table+" SET n=n WHERE 1=0",query="SELECT n FROM "+table;
+        try(var admin=other.createStatement()) {
+            for(String sql:List.of(none,"DELETE FROM "+table+" WHERE 1=0","INSERT INTO "+table+" SELECT 1 FROM dual WHERE 1=0")) {
+                require(empty(tab,sql)&&tab.pending,"an empty transaction is reported: "+sql);
+                try{admin.execute("LOCK TABLE "+table+" IN EXCLUSIVE MODE NOWAIT");throw new AssertionError("Expected the table lock");}catch(SQLException e){require(e.getErrorCode()==54,"the table is locked");}
+                tab.dispatch("sql.execute",object("sql",query));require(empty(tab,none),"a repeat after a query is still empty");
+                tab.dispatch("transaction.rollback",object());admin.execute("LOCK TABLE "+table+" IN EXCLUSIVE MODE NOWAIT");other.rollback();
+            }
+        }
+        for(String work:List.of("INSERT INTO "+table+" VALUES (70)","BEGIN INSERT INTO "+table+" VALUES (70); END;")) for(boolean first:List.of(true,false)) {
+            if(!first)require(empty(tab,none),"empty before the change");
+            tab.dispatch("sql.execute",object("sql",work));
+            require(!empty(tab,none)&&tab.pending,"earlier work is not called empty: "+work);
+            require(tab.dispatch("sql.execute",object("sql",query+" WHERE n=70")).getAsJsonArray("rows").size()==1,"earlier work survives");
+            tab.dispatch("transaction.rollback",object());
+        }
+        tab.dispatch("sql.execute",object("sql","INSERT INTO "+table+" VALUES (72)"));tab.dispatch("transaction.commit",object());
+        tab.dispatch("sql.execute",object("sql",query+" FOR UPDATE"));require(!empty(tab,none),"locked rows are not called empty");
+        tab.dispatch("transaction.rollback",object());tab.dispatch("sql.execute",object("sql","DELETE FROM "+table));tab.dispatch("transaction.commit",object());
+    }
+    private static boolean empty(SqlTab tab,String sql)throws SQLException {
+        var reply=tab.dispatch("sql.execute",object("sql",sql));require(reply.get("rowsAffected").getAsInt()==0,"no rows: "+sql);
+        Contract.reply(reply);return reply.get("emptyTransaction").getAsBoolean();
+    }
     // A stopped or failed statement leaves only the work that really is pending, and keeps auto commit otherwise.
     private static void stopped(SqlTab tab,String table)throws Exception {
         for(String prefix:List.of("","INSERT INTO "+table+" VALUES (60); ")) {

@@ -222,7 +222,7 @@ export function App() {
   } = useWorkspaceState();
   const {
     objectAnalysis, setObjectAnalysis, objectMenu, setObjectMenu, objectTabs, setObjectTabs, activeObjectTabId, setActiveObjectTabId,
-    objectTabActive, setObjectTabActive, schemaStale, setSchemaStale, objectDefinition, setObjectDefinition,
+    objectTabActive, setObjectTabActive, objectDefinition, setObjectDefinition,
     plscopeReport, setPlscopeReport, showPackageApi, setShowPackageApi, activeObject, setActiveObject, definition, setDefinition,
     explorerTab, setExplorerTab, schemaQuery, setSchemaQuery, schemaOwnerFilter, setSchemaOwnerFilter, objectScope, setObjectScope
   } = useOracleObjectState();
@@ -403,6 +403,8 @@ export function App() {
   const setSchemaOwner = (value, owner) => updateTabSession("schemaOwner", value, owner);
   const schemaLoading = tabSession.schemaLoading ?? false;
   const setSchemaLoading = (value, owner) => updateTabSession("schemaLoading", value, owner);
+  const schemaStale = tabSession.schemaStale ?? false;
+  const setSchemaStale = (value, owner) => updateTabSession("schemaStale", value, owner);
   const schemaError = tabSession.schemaError ?? "";
   const setSchemaError = (value, owner) => updateTabSession("schemaError", value, owner);
   const editorPositionsRef=useRef(new Map()),filePollRef=useRef(null),fileWatchOffsetRef=useRef(0);
@@ -622,7 +624,8 @@ export function App() {
   useEffect(()=>reviewSourceBaselines({
     completionSession, documents, largePolicy, sourceBaselineAttempts, sourceBaselineRequests, tabSessions, workspace
   }),[activeTabId,filePath,sql,tabSession.activeConnection?.id,tabSession.executing,tabSession.connecting,tabSession.inactive,tabSession.connectionLost,tabSession.scriptRun?.running,workspace.projectRules,completionSession.schemaOwner,largePolicy.source]);
-  const completionObjects = completionSession.schemaObjects || EMPTY_SCHEMA_OBJECTS;
+  // Constraint names can outnumber everything else and are never suggested.
+  const completionObjects = useMemo(() => (completionSession.schemaObjects || EMPTY_SCHEMA_OBJECTS).filter(item => item.type !== "CONSTRAINT"), [completionSession.schemaObjects]);
   const completionSchema = completionSession.schemaOwner || "";
   const completionSettingsRef = useRef(completionSettings); completionSettingsRef.current = completionSettings;
   const autoCompletion = completionSettings.popup;
@@ -1575,7 +1578,7 @@ export function App() {
       {renderResultPanel({
       activeEditorTab, activeProblems, activeTabId, allProblems, applyServerFilters, bottomCollapsed, cancelQuery, cancelling,
       currentAppearanceKey, definition, documents, editorConnection, editorRef, executeStatement, executing, executionKind, explainMessage,
-      explainQuery, explainResult, exportChosenColumns, exportResultsInsertSql, fetchMoreResults, fetchingPage, insertEditorText, language,
+      explainQuery, explainResult, exportChosenColumns, exportResultsInsertSql, fetchMoreResults, fetchingPage, finishTransaction, insertEditorText, language,
       linkedProjectionColumn, maxRows, maximizedPanel, navigateProblem, openChildRecords, openRelatedRecords, operations, pageError,
       pageRequestRef, panelMessage, pinCurrentResult, queryResult, region, releaseResult, requestPrimaryKey, resultFilter,
       resultLiveAppearance, resultRenderMeasured, resultSetSearch, resultTab, runQueryRef, runState, sessionConnected, setDefinition,

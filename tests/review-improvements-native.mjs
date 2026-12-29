@@ -1113,6 +1113,23 @@ try {
   await cdp.until(`document.querySelector('[data-editor-tab] [role="tab"][title*="PKG_SRV"], [data-editor-tab] [role="tab"]')&&[...document.querySelectorAll('[data-editor-tab]')].some(tab=>/PKG_SRV/.test(tab.textContent))`,'Server definition tab');
   await cdp.textClick('.explorer-tabs button','Files');
  });
+ await check('large database: suggestions appear with 80,000 objects in 100 schemas',async()=>{
+  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
+  await cdp.evaluate(`(()=>{const kinds=['TABLE','VIEW','PACKAGE','PROCEDURE','FUNCTION','TRIGGER','SEQUENCE','INDEX'];__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',schema:'SCHEMA_000',objects:Array.from({length:80000},(_,i)=>({owner:'SCHEMA_'+String(i%100).padStart(3,'0'),name:kinds[i%8]+'_CUSTOMER_'+i,type:kinds[i%8],columns:[],details:[]}))})})()`);
+  for(const [text,wanted] of [['SELECT * FROM TABLE_CUST','TABLE_CUSTOMER_0'],['BEGIN PACKAGE_CUST','PACKAGE_CUSTOMER_']]){
+   await cdp.evaluate(`(()=>{${editor}.setValue('');${editor}.focus();${editor}.trigger('test','type',{text:${JSON.stringify(text)}});${editor}.trigger('test','editor.action.triggerSuggest',{})})()`);
+   await cdp.until(`[...document.querySelectorAll('.suggest-widget.visible .monaco-list-row')].some(row=>row.textContent.includes('${wanted}'))`,'Suggestions for '+text,5000);
+   await cdp.key('Escape');
+  }
+  // The last known list serves suggestions while the current one is still being read.
+  await cdp.evaluate(`${editor}.setValue('');__uxFixture.emit({type:'schema.loading',tabId:'tab-1',requestId:'list-1'});__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',requestId:'list-1',schema:'APP',refreshing:true,listKey:'k',listVersion:'1',objects:[{owner:'APP',name:'KNOWN_ORDERS',type:'TABLE',columns:[],details:[]}]})`);
+  await cdp.evaluate(`(()=>{${editor}.focus();${editor}.trigger('test','type',{text:'SELECT * FROM KNOWN'});${editor}.trigger('test','editor.action.triggerSuggest',{})})()`);
+  await cdp.until(`[...document.querySelectorAll('.suggest-widget.visible .monaco-list-row')].some(row=>row.textContent.includes('KNOWN_ORDERS'))`,'Suggestion from the last known list',5000);
+  assert.ok(await cdp.evaluate(`!!document.querySelector('[aria-label="Cancel metadata loading"]')`),'The list still shows as loading');
+  await cdp.key('Escape');
+  await cdp.evaluate(`${editor}.setValue('');__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',requestId:'list-1',schema:'APP',objects:[]})`);
+  await cdp.until(`!document.querySelector('[aria-label="Cancel metadata loading"]')`,'Loading ends with the current list');
+ });
  await check('documentation preview: a routine comment is rendered on hover from its declaration and from a call',async()=>{
   const source="CREATE OR REPLACE PACKAGE BODY pkg AS\n/**\n * Adds a customer.\n *\n * @param p_name IN VARCHAR2 - display name\n * @return NUMBER - the id\n */\nFUNCTION add_customer(p_name IN VARCHAR2) RETURN NUMBER IS BEGIN RETURN 1; END;\nPROCEDURE run_it IS n NUMBER; BEGIN n := add_customer('a'); END;\nEND;";
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
@@ -1607,6 +1624,32 @@ try {
   assert.equal(await cdp.evaluate(`${button('Delete row')}.disabled`), true); assert.match(await cdp.evaluate(`${button('Delete row')}.dataset.appTooltip`), /no DELETE privilege/);
   assert.match(await cdp.evaluate(`[...document.querySelectorAll('[data-edit-lock="locked"]')].map(h=>h.dataset.appTooltip||h.title).join(' ')`), /Locked: You have no UPDATE privilege on this column/, 'The locked column says why');
   assert.equal(await cdp.evaluate(`[...document.querySelectorAll('[data-edit-lock="locked"]')].some(h=>h.textContent.includes('CODE'))`), false, 'The granted column stays editable');
+ });
+ await check('TNS alias: typing filters a long list by alias, host and service; Enter chooses, Escape keeps the old one',async()=>{
+  const aliases=Array.from({length:450},(_,i)=>({id:`APP_${String(i).padStart(3,'0')}`,host:`ora-${i}.example.test`,port:'1521',service:`svc${i}`,source:'D:/oracle/tnsnames.ora'}));
+  aliases.push({id:'ZZ_BILLING',host:'billing-prod.example.test',port:'1521',service:'bill',source:'D:/oracle/tnsnames.ora'});
+  await cdp.evaluate(`(()=>{const reply=${JSON.stringify({type:'connection.profiles',profiles:[]})};reply.aliases=${JSON.stringify(aliases)};__uxFixture.emit(reply)})()`);
+  await cdp.click('[aria-label="Manage connections"]');await cdp.until(`document.querySelector('.connection-library')`,'Connection manager');
+  await cdp.textClick('.connection-library button','New connection');await cdp.until(`document.querySelector('.profile-editor')`,'Connection form');
+  await cdp.evaluate(`(()=>{const e=[...document.querySelectorAll('.profile-editor select')].find(s=>[...s.options].some(o=>o.value==='tns'));e.value='tns';e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  const field='.tns-alias-picker input',value=()=>cdp.evaluate(`document.querySelector('${field}').value`),options=`[...document.querySelectorAll('.tns-alias-popup [role=option] b')].map(e=>e.textContent)`;
+  const type=async text=>{await cdp.evaluate(`document.querySelector('${field}').focus();document.querySelector('${field}').select()`);await cdp.call('Input.insertText',{text});await cdp.frame()};
+  await cdp.until(`document.querySelector('${field}')`,'Alias field');assert.equal(await value(),'APP_000');
+  await cdp.click(field);await cdp.until(`${options}.length===200`,'The opened list is capped');
+  assert.match(await cdp.evaluate(`document.querySelector('.tns-alias-popup p').textContent`),/First 200 of 451/);
+  await type('prod bill');await cdp.until(`${options}.join()==='ZZ_BILLING'`,'Words match the host in any order');
+  const box=await cdp.evaluate(`(()=>{const p=document.querySelector('.tns-alias-popup').getBoundingClientRect(),i=document.querySelector('${field}').getBoundingClientRect(),hit=document.elementFromPoint(p.left+20,p.top+14);return {gap:p.top-i.bottom,left:p.left-i.left,inside:p.bottom<=innerHeight,hit:!!hit?.closest('.tns-alias-popup')}})()`);
+  assert.ok(box.gap>=0&&box.gap<8&&Math.abs(box.left)<2&&box.inside&&box.hit,JSON.stringify(box));
+  await writeFile(path.join(root,'tns-alias-picker.png'),Buffer.from((await cdp.call('Page.captureScreenshot')).data,'base64'));
+  await cdp.key('Escape');await cdp.until(`!document.querySelector('.tns-alias-popup')`,'Escape closes the list');
+  assert.equal(await value(),'APP_000');assert.ok(await cdp.evaluate(`!!document.querySelector('.profile-editor')`),'Escape keeps the form');
+  await type('billing');await cdp.until(`${options}.length===1`);await cdp.key('Enter');await cdp.until(`!document.querySelector('.tns-alias-popup')`,'Chosen');
+  assert.equal(await value(),'ZZ_BILLING');assert.match(await cdp.evaluate(`document.querySelector('.profile-target').textContent`),/billing-prod\.example\.test:1521\/bill/);
+  assert.equal(await cdp.evaluate(`__uxFixture.commands.some(m=>m.command==='connection.save')`),false,'Enter in the list does not save');
+  await type('app_01');await cdp.until(`${options}.length===10`);await cdp.key('ArrowDown');await cdp.key('ArrowDown');await cdp.key('Enter');assert.equal(await value(),'APP_012');
+  await type('svc44');await cdp.until(`${options}.length===11`);
+  await cdp.evaluate(`[...document.querySelectorAll('.tns-alias-popup [role=option]')].find(e=>e.textContent.includes('APP_447')).click()`);await cdp.frame();assert.equal(await value(),'APP_447');
+  await type('nothing-like-this');await cdp.until(`document.querySelector('.tns-alias-popup p')?.textContent.includes('No alias matches')`);await cdp.key('Escape');assert.equal(await value(),'APP_447');
  });
  await check('navigation: a frame may show data the page made, as the PDF preview does; leaving the app stays blocked',async()=>{
   await cdp.evaluate(`(()=>{const f=document.createElement('iframe');f.id='qa-preview';f.src=URL.createObjectURL(new Blob(['preview content'],{type:'text/plain'}));document.body.appendChild(f)})()`);

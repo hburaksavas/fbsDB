@@ -27,12 +27,12 @@ export function ResultRunning({startedAt,cancelling=false,onCancel,fetching=fals
 
 export function ResultNotice({kind='idle',title,detail,metric,raw,code,onEdit,onClear,extraActions=[]}){
   const [copyError,setCopyError]=useState(false);
-  const Icon=kind==='error'||kind==='timeout'?AlertCircle:kind==='success'?CheckCircle2:kind==='empty'?Rows3:kind==='cancelled'?CircleSlash:null;
+  const Icon=kind==='error'||kind==='timeout'||kind==='warning'?AlertCircle:kind==='success'?CheckCircle2:kind==='empty'?Rows3:kind==='cancelled'?CircleSlash:null;
   return <section className="result-notice" data-kind={kind} role={kind==='error'||kind==='timeout'?'alert':'status'}>
     {Icon&&<Icon className="result-notice-icon" size={17} aria-hidden="true"/>}
     <div className="result-notice-content"><div className="result-notice-heading"><strong>{title}</strong>{code&&<code>{code}</code>}{metric&&<span className="result-notice-metric">{metric}</span>}</div>
       {detail&&<p>{detail}</p>}{raw&&<pre>{raw}</pre>}
-      {(onEdit||raw||onClear)&&<div className="result-notice-actions">
+      {(onEdit||raw||onClear||extraActions.length>0)&&<div className="result-notice-actions">
         {onEdit&&<button type="button" onClick={onEdit}><Code2 size={13}/>Return to SQL</button>}
         {raw&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(raw);setCopyError(false)}catch{setCopyError(true)}}}><Copy size={12}/>Copy error</button>}
         {onClear&&<button type="button" onClick={onClear}>Clear local filters</button>}

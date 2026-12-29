@@ -17,7 +17,7 @@ export function renderResultPanel(ctx) {
   const {
     activeEditorTab, activeProblems, activeTabId, allProblems, applyServerFilters, bottomCollapsed, cancelQuery, cancelling,
     currentAppearanceKey, definition, documents, editorConnection, editorRef, executeStatement, executing, executionKind, explainMessage,
-    explainQuery, explainResult, exportChosenColumns, exportResultsInsertSql, fetchMoreResults, fetchingPage, insertEditorText, language,
+    explainQuery, explainResult, exportChosenColumns, exportResultsInsertSql, fetchMoreResults, fetchingPage, finishTransaction, insertEditorText, language,
     linkedProjectionColumn, maxRows, maximizedPanel, navigateProblem, openChildRecords, openRelatedRecords, operations, pageError,
     pageRequestRef, panelMessage, pinCurrentResult, queryResult, region, releaseResult, requestPrimaryKey, resultFilter,
     resultLiveAppearance, resultRenderMeasured, resultSetSearch, resultTab, runQueryRef, runState, sessionConnected, setDefinition,
@@ -26,12 +26,13 @@ export function renderResultPanel(ctx) {
     streamResultToFile, tabSession, togglePanelMaximized, transactionPending, updateLayout, updateTabResult, view,
     changeTestVariable, plsqlDebugger, testVariables, commandWindow
   } = ctx;
+  const resultCount = queryResult?.columns?.length ? queryResult.returnedRows : queryResult?.rowsAffected;
   const outputLines = view.testResults && view.outputMessage ? view.outputMessage.split("\n").length : 0;
   return <section className="result-panel" data-collapsed={bottomCollapsed}>
         <div className="result-header" onDoubleClick={event=>{if(!event.target.closest('button,input,select'))togglePanelMaximized('results')}}><button className="icon-button panel-maximize" aria-label={maximizedPanel==='results'?'Restore results panel':'Maximize results panel'} aria-pressed={maximizedPanel==='results'} title="Temporarily maximize results (Escape restores)" onClick={()=>togglePanelMaximized('results')}>{maximizedPanel==='results'?'↙':'↗'}</button><div className="result-tabs">
           {activeEditorTab?.commandWindow && <button className={resultTab === "Command" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Command"); }}><Terminal size={14} /> Command</button>}
           {testVariables && <button className={resultTab === "Variables" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Variables"); }}><Variable size={14} /> Variables{testVariables.length > 0 && <span className="result-tab-count">{testVariables.length}</span>}</button>}
-          <button className={resultTab === "Results" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Results"); }}><Table2 size={14} /> Results{queryResult && <span className="result-tab-count">{queryResult.returnedRows ?? queryResult.rowsAffected ?? ""}</span>}</button>
+          <button className={resultTab === "Results" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Results"); }}><Table2 size={14} /> Results{resultCount != null && <span className="result-tab-count">{resultCount}</span>}</button>
           <button className={resultTab === "Output" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Output"); }}><Terminal size={14} /> Output</button>
           <button className={resultTab === "Problems" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Problems"); }} title="SQL and PL/SQL problems (F8 / Shift+F8)"><CircleHelp size={14} /> Problems{activeProblems.length > 0 && <span className="result-tab-count">{activeProblems.length}</span>}</button>
           <button className={resultTab === "Explain" ? "active" : ""} onClick={() => { updateLayout(current => ({ ...current, resultsCollapsed: false })); setFocusMode(false); setResultTab("Explain"); }} title="View the last execution plan"><Activity size={14} /> Explain plan</button>
@@ -51,6 +52,7 @@ export function renderResultPanel(ctx) {
                 actions={{
                   onFindObject: ()=>setPaletteMode('files'),
                   onRun: ()=>runQueryRef.current?.(),
+                  onRollback: view.selectedResultKey ? undefined : ()=>finishTransaction('rollback'), // An older result does not know what ran after it.
                   onAppearanceApplied: sequence=>setResultLiveAppearance(current=>current?.sequence===sequence?null:current),
                   onExportInsert: exportResultsInsertSql,
                   onSmartObject: showSmartObject,

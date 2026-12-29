@@ -4902,7 +4902,12 @@ export const bridgeContract = {
           "type": "boolean"
         },
         "schema": {},
-        "objects": {}
+        "objects": {},
+        "message": {},
+        "listKey": {},
+        "listVersion": {},
+        "listedAt": {},
+        "refreshing": {}
       },
       "required": []
     },
@@ -5318,6 +5323,9 @@ export const bridgeContract = {
         },
         "truncated": {},
         "transactionPending": {
+          "type": "boolean"
+        },
+        "emptyTransaction": {
           "type": "boolean"
         },
         "output": {},

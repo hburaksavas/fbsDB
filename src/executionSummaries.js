@@ -1,4 +1,5 @@
 import { formatElapsed } from './postExecution.js';
+import { affectedText } from './statementOutcome.js';
 
 const limitPerTab = 500;
 
@@ -11,7 +12,7 @@ export function summaryLabel(summary) {
   if (!summary) return '';
   const time = summary.elapsedMs < 1000 ? `${Math.round(summary.elapsedMs)} ms` : formatElapsed(summary.elapsedMs);
   if (!summary.ok) return `  ✗ failed · ${time}`;
-  const rows = summary.rowsAffected != null ? `${summary.rowsAffected.toLocaleString('en-US')} row${summary.rowsAffected === 1 ? '' : 's'} affected` : summary.rows != null ? `${summary.rows.toLocaleString('en-US')} row${summary.rows === 1 ? '' : 's'}${summary.hasMore ? '+' : ''}` : 'done';
+  const rows = summary.rowsAffected != null ? affectedText(summary.rowsAffected) : summary.rows != null ? `${summary.rows.toLocaleString('en-US')} row${summary.rows === 1 ? '' : 's'}${summary.hasMore ? '+' : ''}` : 'done';
   return `  ✓ ${time} · ${rows}`;
 }
 

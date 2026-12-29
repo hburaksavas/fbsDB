@@ -28,7 +28,6 @@ export function useOracleObjectState() {
   const [objectTabs, setObjectTabs] = useState([]);
   const [activeObjectTabId, setActiveObjectTabId] = useState(null);
   const [objectTabActive, setObjectTabActive] = useState(false);
-  const [schemaStale, setSchemaStale] = useState(false);
   const [objectDefinition, setObjectDefinition] = useState(null);
   const [plscopeReport, setPlscopeReport] = useState(null);
   const [showPackageApi, setShowPackageApi] = useState(false);
@@ -40,7 +39,7 @@ export function useOracleObjectState() {
   const [objectScope, setObjectScope] = useState("All");
   return {
     objectAnalysis, setObjectAnalysis, objectMenu, setObjectMenu, objectTabs, setObjectTabs, activeObjectTabId, setActiveObjectTabId,
-    objectTabActive, setObjectTabActive, schemaStale, setSchemaStale, objectDefinition, setObjectDefinition,
+    objectTabActive, setObjectTabActive, objectDefinition, setObjectDefinition,
     plscopeReport, setPlscopeReport, showPackageApi, setShowPackageApi, activeObject, setActiveObject, definition, setDefinition,
     explorerTab, setExplorerTab, schemaQuery, setSchemaQuery, schemaOwnerFilter, setSchemaOwnerFilter, objectScope, setObjectScope
   };
