@@ -22,6 +22,12 @@ final class ProfileLiveChecks {
             var context=send(first,"p1","session.context",object("epoch",1),"session.context").getAsJsonObject("context");
             require(text(context,"schema","").equals(user)&&text(context,"profileId","").equals(id),"real session context");
             final String own=id;
+            var stages=new java.util.ArrayList<JsonObject>();
+            var fresh=new BrowserSession(new ConnectionStore());
+            try{store.schemas.forget(id);fresh.handle(object("type","command","id","list-first","tabId","f1","command","connection.connect","payload",object("profileId",id,"user",user,"password",password)),stages::add).forEach(value->stages.add(value.getAsJsonObject()));}finally{fresh.close();}
+            stages.removeIf(reply->!text(reply,"type","").equals("schema.loaded"));
+            require(stages.size()==2&&stages.get(0).get("partial").getAsBoolean()&&stages.get(0).get("refreshing").getAsBoolean()&&!stages.get(0).has("listKey")&&stages.get(0).getAsJsonArray("objects").asList().stream().anyMatch(v->text(v.getAsJsonObject(),"name","").equals("FBSJ_UI")),"without an earlier list, tables come before the rest");
+            require(!stages.get(1).has("partial")&&stages.get(1).getAsJsonArray("objects").size()>=stages.get(0).getAsJsonArray("objects").size(),"the complete list follows");
             var schema=send(first,"p1","schema.refresh",object(),"schema.loaded");
             require(!schema.has("message")||schema.get("message").isJsonNull(),"complete object list");
             var order=new java.util.ArrayList<String>();

@@ -110,7 +110,7 @@ export function subscribeWorkbenchMessages(ctx) {
         return;
       }
       if (message?.type?.startsWith("schema.") && owner !== documents.activeId) {
-        if (message.type === "schema.loaded") { setSchemaObjects(sharedSchemaObjects(message)); setSchemaOwner(message.schema || ""); setSchemaLoading(Boolean(message.refreshing)); setSchemaStale(Boolean(message.refreshing)); setSchemaError(""); updateTabSession("schemaReady", true); }
+        if (message.type === "schema.loaded") { setSchemaObjects(sharedSchemaObjects(message)); setSchemaOwner(message.schema || ""); setSchemaLoading(Boolean(message.refreshing)); setSchemaStale(Boolean(message.refreshing && !message.partial)); setSchemaError(""); updateTabSession("schemaReady", true); }
         else if (message.type === "schema.loading") { setSchemaLoading(true); updateTabSession("schemaReady", false); }
         else if (message.type === "schema.cancelled") setSchemaLoading(false);
         else if (message.type === "schema.error") { setSchemaLoading(false); setSchemaError(message.message || "Oracle metadata could not be loaded."); }
@@ -322,8 +322,8 @@ export function subscribeWorkbenchMessages(ctx) {
       } else if (message?.type === "sql.evaluated") { setLookupPicker(current => current && current.requestId === message.requestId ? { ...current, state: { running: false, ...(message.error ? { error: message.error } : { columns: message.columns, rows: message.rows, truncated: message.truncated }) } } : current); setQuickEval(current => current && current.requestId === message.requestId ? { ...current, state: { running: false, ...(message.error ? { error: message.error } : { columns: message.columns, rows: message.rows, truncated: message.truncated, elapsedMs: message.elapsedMs, transactionPending: message.transactionPending }) } } : current);
       } else if (message?.type === "schema.loading") { schemaRequestRef.current = message.requestId || null; setSchemaLoading(true); setSchemaError(""); setSchemaStale((sessionsRef.current[owner]?.schemaObjects || []).length > 0); updateTabSession("schemaReady", false); schemaReadyRef.current = false;
       } else if (message?.type === "schema.loaded") {
-        // The last known list is shown at once; the same request then brings the current one.
-        const refreshing = Boolean(message.refreshing); if (!refreshing && schemaRequestRef.current === message.requestId) schemaRequestRef.current = null; const objects = sharedSchemaObjects(message); schemaLookupRef.current = makeOracleRelationLookup(objects, message.schema ?? ""); setSchemaObjects(objects); setSchemaOwner(message.schema ?? ""); setSchemaLoading(refreshing); setSchemaStale(refreshing); setSchemaError(""); schemaReadyRef.current = true; updateTabSession("schemaReady", true); schemaRequestedRef.current.clear(); schemaLoadedRef.current.clear(); queueSchemaForSql(documents.text);
+        // The last known list is shown at once, or a first one still without synonyms and constraints (partial); the same request then brings the current one.
+        const refreshing = Boolean(message.refreshing); if (!refreshing && schemaRequestRef.current === message.requestId) schemaRequestRef.current = null; const objects = sharedSchemaObjects(message); schemaLookupRef.current = makeOracleRelationLookup(objects, message.schema ?? ""); setSchemaObjects(objects); setSchemaOwner(message.schema ?? ""); setSchemaLoading(refreshing); setSchemaStale(refreshing && !message.partial); setSchemaError(""); schemaReadyRef.current = true; updateTabSession("schemaReady", true); schemaRequestedRef.current.clear(); schemaLoadedRef.current.clear(); queueSchemaForSql(documents.text);
       } else if (message?.type === "schema.cancelled") {
         // A newer refresh is running, or the tab has reconnected: its own reply settles the state.
         if (schemaRequestRef.current && schemaRequestRef.current !== message.requestId) return;

@@ -4831,7 +4831,8 @@
         "listKey": {},
         "listVersion": {},
         "listedAt": {},
-        "refreshing": {}
+        "refreshing": {},
+        "partial": {}
       },
       "required": []
     },

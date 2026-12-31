@@ -230,12 +230,27 @@ final class BrowserSession {
             catch(SQLException e){/* A session limit or a one-time password: read in the tab's session. */}
             if(other==null)synchronized(tab){
                 if(tab.connection!=owner)return object("type","schema.cancelled");
-                result=new OracleMetadata(tab,operation).schema();
+                var read=new OracleMetadata(tab,operation);result=OracleMetadata.schema(schema,read.objects(),read.synonymsAndLinks(),read.constraints());
             }else try(var own=other) {
-                var reader=new SqlTab();reader.connection=own;reader.profileId=tab.profileId;
-                result=new OracleMetadata(reader,operation).schema();
+                var read=new OracleMetadata(reader(tab,own),operation);
+                var constraints=constraintsBeside(tab,operation);
+                try {
+                    var objects=read.objects();
+                    // With no earlier list to show, tables and packages do not wait for the rest.
+                    if(store.schemas.find(list)==null&&!closed&&tab.connection==owner) {
+                        var early=OracleMetadata.schema(schema,objects);early.addProperty("refreshing",true);early.addProperty("partial",true);early.add("message",JsonNull.INSTANCE);publish.accept(early);
+                    }
+                    var synonyms=read.synonymsAndLinks();
+                    // Opening the other session cannot be cancelled, so the wait for it can.
+                    while(!constraints.isDone()){operation.check();Thread.sleep(50);}
+                    var rest=constraints.join();
+                    operation.check();
+                    result=OracleMetadata.schema(schema,objects,synonyms,rest!=null?rest:read.constraints());
+                }catch(SQLException|RuntimeException|InterruptedException e){
+                    var beside=operation.beside;if(beside!=null)try{beside.cancel();}catch(SQLException ignored){/* It ends with its session. */}
+                    throw e;
+                }
             }
-            result.addProperty("schema",schema);
             // An incomplete list is shown but never replaces a complete one.
             if(result.get("message").isJsonNull()) {
                 var saved=store.schemas.save(list,result.getAsJsonArray("objects"),readFrom);
@@ -247,6 +262,19 @@ final class BrowserSession {
         }catch(InterruptedException e){
             Thread.currentThread().interrupt();return object("type","schema.cancelled");
         }finally{if(reading!=null)reading.unlock();metadataRequests.remove(request,operation);}
+    }
+    private static SqlTab reader(SqlTab tab,Connection own){var reader=new SqlTab();reader.connection=own;reader.profileId=tab.profileId;return reader;}
+    /** Reads the constraints in one more session meanwhile. A null result leaves them to the first session. */
+    private static java.util.concurrent.CompletableFuture<OracleMetadata.Names> constraintsBeside(SqlTab tab,OracleMetadata.Operation operation) {
+        var beside=new OracleMetadata.Operation();operation.beside=beside;
+        var result=new java.util.concurrent.CompletableFuture<OracleMetadata.Names>();
+        Thread.ofVirtual().start(()->{
+            try(var own=tab.debugger.openAnother()){
+                if(operation.cancelled)beside.cancelled=true;
+                var found=new OracleMetadata(reader(tab,own),beside).constraints();result.complete(found);
+            }catch(SQLException|RuntimeException e){result.complete(null);}
+        });
+        return result;
     }
     private static JsonObject listed(SchemaCache.Entry known,String key,String schema,boolean refreshing)throws java.io.IOException {
         var reply=object("type","schema.loaded","schema",schema,"listKey",key,"listVersion",known.version(),"listedAt",known.listedAt(),"refreshing",refreshing);

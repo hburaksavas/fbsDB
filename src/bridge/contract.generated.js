@@ -4832,7 +4832,8 @@ export const bridgeContract = {
         "listKey": {},
         "listVersion": {},
         "listedAt": {},
-        "refreshing": {}
+        "refreshing": {},
+        "partial": {}
       },
       "required": []
     },

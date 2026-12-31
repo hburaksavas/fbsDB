@@ -1151,6 +1151,7 @@ export interface ReplyMessages {
   "listVersion"?: JsonValue;
   "listedAt"?: JsonValue;
   "refreshing"?: JsonValue;
+  "partial"?: JsonValue;
 };
   "schema.loading": { type: "schema.loading" } & {
   "requestId"?: string | null;

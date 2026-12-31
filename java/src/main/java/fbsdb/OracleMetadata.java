@@ -11,7 +11,12 @@ final class OracleMetadata {
         volatile boolean cancelled;
         long deadline=Long.MAX_VALUE;
         volatile Statement statement;
-        void cancel() throws SQLException {cancelled=true;Statement running=statement;if(running!=null)running.cancel();}
+        /** A read of the same request in another session; it is cancelled with this one. */
+        volatile Operation beside;
+        void cancel() throws SQLException {
+            cancelled=true;Operation other=beside;
+            try{Statement running=statement;if(running!=null)running.cancel();}finally{if(other!=null)other.cancel();}
+        }
         void check() throws SQLException {if(deadline!=Long.MAX_VALUE&&System.nanoTime()>=deadline)throw new SQLException("Metadata request timed out.");if(cancelled)throw new SQLException("Metadata loading cancelled.","57014",1013);}
     }
     private final SqlTab tab;
@@ -68,13 +73,20 @@ final class OracleMetadata {
     }
     /** Below the 120 seconds after which a silent connection counts as lost. */
     private static final int LIST_SECONDS=100,LIST_ROWS=2000;
-    JsonObject schema()throws SQLException {
+    /** What an object list is still without. */
+    record Names(JsonArray objects,List<String> missing){}
+    /** Tables, packages and the like: what is shown first. */
+    Names objects()throws SQLException {
         var objects=new JsonArray();
         list(objects,"""
             SELECT owner,object_name,object_type,NULL,NULL,NULL FROM all_objects
             WHERE object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','PACKAGE','PROCEDURE','FUNCTION','TRIGGER','SEQUENCE','INDEX','TYPE')
             AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
             """);
+        return timed("objects",new Names(objects,List.of()));
+    }
+    Names synonymsAndLinks()throws SQLException {
+        var objects=new JsonArray();
         list(objects,"""
             SELECT owner,synonym_name,'SYNONYM',table_owner,table_name,db_link FROM all_synonyms
             WHERE owner=USER OR (owner='PUBLIC' AND (db_link IS NOT NULL OR table_owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')))
@@ -82,14 +94,29 @@ final class OracleMetadata {
         // Suggestions work without these, so a slow or failing read of them does not cost the tables and packages.
         var missing=new ArrayList<String>();
         optional(objects,missing,"database links","SELECT owner,db_link,'DATABASE LINK',NULL,NULL,db_link FROM all_db_links WHERE owner IN (USER,'PUBLIC')");
+        return timed("synonyms and links",new Names(objects,missing));
+    }
+    /** Only the explorer shows these. The first reading after a database start takes longer than all the rest together. */
+    Names constraints()throws SQLException {
+        var objects=new JsonArray();var missing=new ArrayList<String>();
         optional(objects,missing,"constraints","""
             SELECT owner,constraint_name,'CONSTRAINT',owner,table_name,NULL FROM all_constraints
             WHERE constraint_type IN ('P','R','U','C') AND owner IN (SELECT username FROM all_users WHERE oracle_maintained='N')
             """);
-        var sorted=new ArrayList<JsonElement>(objects.asList());
+        return timed("constraints",new Names(objects,missing));
+    }
+    private final long started=System.nanoTime();
+    /** Tells which part of a slow list is slow; the log gets counts and times, never names. */
+    private Names timed(String part,Names names) {
+        DiagnosticLog.info("schema","Object list: "+names.objects.size()+" "+part+(names.missing.isEmpty()?"":" (incomplete)")+" after "+(System.nanoTime()-started)/1_000_000+" ms");
+        return names;
+    }
+    static JsonObject schema(String schema,Names... parts) {
+        var sorted=new ArrayList<JsonElement>();var missing=new ArrayList<String>();
+        for(var part:parts){sorted.addAll(part.objects.asList());missing.addAll(part.missing);}
         sorted.sort(Comparator.comparing((JsonElement o)->o.getAsJsonObject().get("owner").getAsString()).thenComparing(o->o.getAsJsonObject().get("type").getAsString()).thenComparing(o->o.getAsJsonObject().get("name").getAsString()));
         var ordered=new JsonArray(sorted.size());sorted.forEach(ordered::add);
-        return object("type","schema.loaded","schema",currentSchema(),"objects",ordered,"message",missing.isEmpty()?null:"Oracle did not list the "+String.join(" and ",missing)+".");
+        return object("type","schema.loaded","schema",schema,"objects",ordered,"message",missing.isEmpty()?null:"Oracle did not list the "+String.join(" and ",missing)+".");
     }
     private void optional(JsonArray objects,List<String> missing,String what,String sql)throws SQLException {
         var found=new JsonArray();
