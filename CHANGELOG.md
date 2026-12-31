@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3 - 2027-01-01
+
+### Changed
+
+- The first object list of a connection is usable sooner: tables, views, packages and routines appear as soon as they are read, and synonyms, database links and constraints follow. Constraints, the slowest part, are read at the same time in a second short-lived Oracle session. The log file says how long each part took.
+
 ## 0.7.2 - 2027-01-01
 
 ### Removed
