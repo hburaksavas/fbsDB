@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.2 - 2027-01-01
+
+### Removed
+
+- The notes that the editor changed since the last execution, in the status line, tab preview and results.
+- Moving a tab to another window, and with it the second window. The side editor still shows two documents at once. Unsaved SQL that a second window of an earlier version left behind is offered on the next start.
+
+### Changed
+
+- The application gives unused memory back to Windows. The Java part reserved several hundred MB from the start and, after large object lists, kept up to a few GB until it was closed; it now shrinks within about 15 seconds of quiet. Object lists are sent as they are formed, without extra copies. Java options given on the command line still win.
+- Code suggestions put the best name match first: a table or column typed in full, then names that start with the typed text, then names whose initials match, then matches inside a name. Typing `cls` offers `CLS` and `CLS_NAME` before `CUSTOMER_LINE_STATUS`. Usage and expected type only order equally good matches. After `FROM`, a schema that starts with the typed text still comes before its tables.
+
+### Fixed
+
+- On large databases a table could be missing from the suggestions after typing on: the first letter matched more names than one list holds, and the editor only narrowed that list down. The list is now asked for again.
+- Enter in the connection list was sometimes lost: when it followed the typed text at once, or came before the saved connections had loaded just after the start. The typed connection now opens in both cases, and the list says while it is loading.
+
 ## 0.7.1 - 2026-12-30
 
 ### New
