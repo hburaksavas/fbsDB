@@ -3,8 +3,8 @@ import { lexOracle } from './oracleLexer.js';
 export { lexOracle } from './oracleLexer.js';
 import catalog from './oracleCatalog.json' with { type: 'json' };
 import { defaultCompletionSettings } from './editorCompletionSettings.js';
-import { getOracleCompletionContext, resolveCompletionSources, completionMatch, formatCompletionKeyword, sqlKeywordAllowed } from './oracleCompletionContext.js';
-export { getOracleCompletionContext, resolveCompletionSources, completionMatch, formatCompletionKeyword, sqlKeywordAllowed, automaticCompletionAllowed } from './oracleCompletionContext.js';
+import { getOracleCompletionContext, resolveCompletionSources, completionMatch, formatCompletionKeyword, sqlKeywordAllowed, rankCompletions } from './oracleCompletionContext.js';
+export { getOracleCompletionContext, resolveCompletionSources, completionMatch, formatCompletionKeyword, sqlKeywordAllowed, automaticCompletionAllowed, rankCompletions } from './oracleCompletionContext.js';
 const sqlIdentifier = value => /^[A-Z][A-Z0-9_$#]*$/.test(value) ? value : `"${value.replace(/"/g, '""')}"`;
 const relationTypes = new Set(['TABLE', 'VIEW', 'MATERIALIZED VIEW', 'SYNONYM']);
 const expressionKeywords = new Set('CASE WHEN THEN ELSE END NULL NOT AND OR IS IN EXISTS BETWEEN LIKE ESCAPE DISTINCT ALL ANY SOME AS OVER PARTITION BY ASC DESC NULLS FIRST LAST KEEP WITHIN GROUP AT TIME ZONE PRIOR CONNECT_BY_ROOT'.split(' '));
@@ -103,7 +103,7 @@ export function getOracleCompletions(source, cursor, { settings: supplied = {}, 
       const qualify = rows.length > 1 || !!row.ref.alias, qualifier = qualify ? sqlIdentifier(row.ref.aliasKey || row.ref.nameKey) + '.' : '';
       add(name, 'field', 3, `${row.ref.alias || row.ref.name} · ${row.column.type || 'column'}`, { identity: `${row.ref.alias || row.ref.name}.${name}`, insertText: qualifier + sqlIdentifier(name), column: row.column, ...projectionState(row.ref.aliasKey || row.ref.nameKey, row.column) });
     }
-    for (const local of [...context.locals].reverse()) add(local.name, 'variable', 0, `PL/SQL · ${local.type}`, { insertText: local.quoted ? sqlIdentifier(local.name) : local.name, valueType: local.type, symbolKind: local.kind });
+    for (const local of [...context.locals].reverse()) add(local.name, 'variable', context.fragment && visibleSources.size ? 4 : 0, `PL/SQL · ${local.type}`, { insertText: local.quoted ? sqlIdentifier(local.name) : local.name, valueType: local.type, symbolKind: local.kind });
     for (const [alias, { ref }] of visibleSources) add(ref.alias || ref.name, 'variable', 5, 'Table / query alias', { identity: alias, insertText: sqlIdentifier(ref.aliasKey || ref.nameKey) });
     for (const entry of vocabulary) {
       if (entry.kind === 'keyword' && !sqlKeywordAllowed(context, entry.name)) continue;
@@ -130,7 +130,7 @@ export function getOracleCompletions(source, cursor, { settings: supplied = {}, 
       }
     }
   }
-  for (const candidate of candidates) if (candidate.alreadySelected) candidate.rank += 100;
-  candidates.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'en'));
-  return { context, candidates: candidates.slice(0, 300) };
+  for (const candidate of candidates) if (candidate.alreadySelected) candidate.rank += 10000;
+  rankCompletions(candidates, context);
+  return { context, candidates: candidates.slice(0, 300), truncated: candidates.length > 300 };
 }

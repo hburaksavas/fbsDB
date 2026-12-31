@@ -100,7 +100,8 @@ test('settings, case and snippets apply to the same candidate source', () => {
   assert.equal(completionMatch('CUSTOMER_ID', 'ci'), 1);
   assert.equal(completionMatch('invoiceDate', 'id'), 1);
   assert.equal(completionMatch('CUSTOMER_ID', 'tomer'), -1);
-  assert.equal(completionMatch('CUSTOMER_ID', 'tomer', 'contains'), 3);
+  assert.equal(completionMatch('CUSTOMER_ID', 'tomer', 'contains'), 4);
+  assert.equal(completionMatch('CUSTOMER_ID', 'id', 'contains'), 3);
   const storage = { getItem: key => key === 'fbsdb.autoCompletion' ? 'false' : null };
   assert.equal(loadCompletionSettings(storage).popup, false);
   assert.equal(loadCompletionSettings(storage).inline, false);

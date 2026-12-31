@@ -11,8 +11,8 @@ try {
         'Result layout' = { npm run test:ui }
         'Interface suites' = { npm run test:desktop }
         'Restart recovery' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-desktop-restart.ps1 -SkipBuild }
+        'Crash recovery' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-desktop-restart.ps1 -SkipBuild -Crash }
         'Oracle through the window' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -Desktop }
-        'Window transfer' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -WindowTransfer }
         'Interface flow' = { powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/test-java-oracle.ps1 -Flow }
     }
     foreach ($step in $steps.GetEnumerator()) {

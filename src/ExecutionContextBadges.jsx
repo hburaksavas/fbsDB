@@ -21,7 +21,7 @@ export function ResultSourceProvenance({result,document,connection,context}) {
   if(!provenance)return null;
   const version=provenance.serverSourceVersion||provenance.sqlVersion;
   return <div className="result-source-provenance" data-kind={provenance.key} aria-label="Result source version">
-    <strong>{provenance.text}</strong>{provenance.contextChanged&&provenance.edited&&<span>Editor also changed since execution</span>}
+    {provenance.text&&<strong>{provenance.text}</strong>}
     <span>{provenance.profile}{provenance.executedAt?' · '+new Date(provenance.executedAt).toLocaleString():''}</span>
     {version&&<code title={version}>{provenance.serverSourceVersion?'Server source':'SQL'} {version.slice(0,12)}</code>}
     {provenance.call&&<span>Call SQL recorded · routine implementation version is not captured</span>}

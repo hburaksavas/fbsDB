@@ -53,9 +53,9 @@ final class SchemaCache {
         return new Entry(known.version,known.packed,known.listedAt,known.readFrom,current);
     }
     Entry save(String key,JsonArray objects,long readFrom)throws IOException {
-        String text=objects.toString(),version=hash(text).substring(0,32);
+        String version=hash(objects).substring(0,32);
         var packed=new ByteArrayOutputStream();
-        try(var out=new OutputStreamWriter(new GZIPOutputStream(packed),StandardCharsets.UTF_8)){out.write("{\"format\":"+FORMAT+",\"version\":\""+version+"\",\"objects\":");out.write(text);out.write('}');}
+        try(var out=new OutputStreamWriter(new GZIPOutputStream(packed),StandardCharsets.UTF_8)){out.write("{\"format\":"+FORMAT+",\"version\":\""+version+"\",\"objects\":");Contract.write(objects,out);out.write('}');}
         var entry=new Entry(version,packed.toByteArray(),System.currentTimeMillis(),readFrom,true);
         synchronized(this) {
             memory.put(key,entry);
@@ -86,6 +86,13 @@ final class SchemaCache {
     private static JsonObject unpack(byte[] packed)throws IOException {
         try(var in=new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(packed)),StandardCharsets.UTF_8)){return JsonParser.parseReader(in).getAsJsonObject();}
         catch(JsonParseException e){throw new IOException(e);}
+    }
+    private static String hash(JsonArray objects)throws IOException {
+        try{
+            var digest=MessageDigest.getInstance("SHA-256");
+            try(var out=new OutputStreamWriter(new java.security.DigestOutputStream(OutputStream.nullOutputStream(),digest),StandardCharsets.UTF_8)){Contract.write(objects,out);}
+            return HexFormat.of().formatHex(digest.digest());
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     private static String hash(String text) {
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));}

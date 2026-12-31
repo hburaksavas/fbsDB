@@ -5,6 +5,7 @@ import { extractSuggestionUsage } from './suggestionUsage.js';
 import { rankLearnedCandidates, learningContext } from './suggestionLearning.js';
 import { sqlOutline } from './editorNavigation.js';
 import { getOracleCompletionContext } from './oracleCompletion.js';
+import { completionsNeedRefresh } from './oracleCompletionContext.js';
 import { oracleLanguageCompletions, languageObjects, languageMetadataTargets, oracleSignatureHelp, oracleSymbolInfo, oracleReferenceLocations } from './oracleLanguageService.js';
 import { formatOracleDocument } from './sqlFormatter.js';
 import { oracleDiagnostics } from './oracleDiagnostics.js';
@@ -38,6 +39,6 @@ if(data.type==='semantic'){self.postMessage({id:data.id,revision,result:{semanti
     if (options.settings?.learning !== false) result.candidates = rankLearnedCandidates(result.candidates, result.context, options.learning);
     result.candidates = result.candidates.map(candidate => ({ ...candidate, object: candidate.object ? { owner: candidate.object.owner, name: candidate.object.name, type: candidate.object.type, comment: candidate.object.comment } : undefined }));
     const { fragment, blocked, relation, qualifier } = result.context;
-    self.postMessage({ id: data.id, revision, result: { context: { fragment, blocked, relation, qualifier, learningContext: learningContext(result.context) }, candidates: result.candidates } });
+    self.postMessage({ id: data.id, revision, result: { context: { fragment, blocked, relation, qualifier, learningContext: learningContext(result.context) }, candidates: result.candidates, refresh: !!result.truncated || completionsNeedRefresh(result.candidates) } });
   } catch (error) { self.postMessage({ id: data.id, revision, error: error.message }); }
 };

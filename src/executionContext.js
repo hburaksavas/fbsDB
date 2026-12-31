@@ -16,20 +16,16 @@ export function documentConnection(document,sessions={},profiles=[]) {
   return {profileId:validProfile(id)?id:null,profileName:saved?.name||(validProfile(active?.id)?active?.name:null)||id||'No profile',environment,state,pending,short,text:text+(pending?' · not committed':''),generation:session.connectionGeneration??0};
 }
 
-export function editedSinceExecution(document,execution) {
-  return typeof execution?.editorSnapshot==='string'&&execution.editorSnapshot!==document.content;
-}
-
 export function resultProvenance(result,document,connection,currentContext) {
   if(!result)return null;
-  const recorded=typeof result.editorSnapshot==='string',edited=recorded&&result.editorSnapshot!==document.content;
+  const recorded=typeof result.editorSnapshot==='string';
   const profile=result.executedProfileId||result.profileId;
   const otherProfile=!!profile&&!!connection.profileId&&profile!==connection.profileId;
   const otherGeneration=result.executedConnectionGeneration!=null&&result.executedConnectionGeneration!==connection.generation;
   const otherContext=result.executedContext&&currentContext&&['schema','container','edition','service','sessionId'].some(key=>result.executedContext[key]!=null&&currentContext[key]!=null&&result.executedContext[key]!==currentContext[key]);
   const otherDocument=result.executedTabId&&result.executedTabId!==document.id;
   const contextChanged=otherProfile||otherGeneration||otherContext||otherDocument;
-  const key=contextChanged?'context-changed':edited?'edited':recorded?'matching':'unknown';
-  const text=contextChanged?'Result belongs to a different execution context':edited?'Editor changed since this execution':recorded?'Editor matches the execution snapshot':'Execution source was not recorded';
-  return {key,text,edited,contextChanged,profile:result.executedProfile||profile||'Unknown profile',executedAt:result.executedAt,sqlVersion:result.sqlVersion,serverSourceVersion:result.compiledSourceVersion,call:!!result.runConfiguration};
+  const key=contextChanged?'context-changed':recorded?'recorded':'unknown';
+  const text=contextChanged?'Result belongs to a different execution context':recorded?null:'Execution source was not recorded';
+  return {key,text,contextChanged,profile:result.executedProfile||profile||'Unknown profile',executedAt:result.executedAt,sqlVersion:result.sqlVersion,serverSourceVersion:result.compiledSourceVersion,call:!!result.runConfiguration};
 }

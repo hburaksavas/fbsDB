@@ -1,5 +1,5 @@
-param([switch]$SkipBuild,[switch]$MultiWindowCrash,[string]$PreviousJar,[string]$CandidateJar)
-if($PreviousJar -and $MultiWindowCrash){throw 'Run upgrade and crash recovery separately.'}
+param([switch]$SkipBuild,[switch]$Crash,[string]$PreviousJar,[string]$CandidateJar)
+if($PreviousJar -and $Crash){throw 'Run upgrade and crash recovery separately.'}
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $oldSettings=$env:FBSDB_JAVA_SETTINGS_PATH
@@ -23,16 +23,15 @@ try {
     }
     $profile=Join-Path $directory 'webview2'
     $arguments=@(('"-Dorg.eclipse.swt.browser.EdgeDataDir='+$profile+'"'),('-Dorg.eclipse.swt.browser.EdgeArgs=--remote-debugging-port='+$port),'-jar',('"'+$jar+'"'))
-    if($MultiWindowCrash){$arguments+='--two-windows'}
-    $test=if($MultiWindowCrash){'tests/java-window-recovery.mjs'}else{'tests/java-desktop-restart.mjs'}
+    $test=if($Crash){'tests/java-crash-recovery.mjs'}else{'tests/java-desktop-restart.mjs'}
     $phases=@('seed')
-    if($MultiWindowCrash){$phases+='pending'}
+    if($Crash){$phases+='pending'}
     foreach($phase in $phases){
         if($PreviousJar){$arguments[3]='"'+$PreviousJar+'"'}
         $process=Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
         & node $test "http://127.0.0.1:$port" $directory $phase
         if($LASTEXITCODE -ne 0){throw "Restart phase failed ($phase)."}
-        if($MultiWindowCrash){
+        if($Crash){
             if($process.HasExited){throw 'Isolated desktop exited before the crash test.'}
             $process.Kill()
         }

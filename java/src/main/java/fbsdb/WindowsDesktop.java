@@ -17,44 +17,9 @@ import org.eclipse.swt.widgets.Shell;
 /** Windows desktop shell; the workbench and JDBC host remain shared with headless mode. */
 final class WindowsDesktop {
     private static volatile Display desktopDisplay;
-    private record Window(String id,String label,Shell shell,Browser browser,String url,URI base,
-                          java.util.function.Consumer<String> release,CompletableFuture<Void> ready) {}
-    private static int nextWindow;
-    private static final String draftGroup=java.util.UUID.randomUUID().toString();
-    private static final java.util.Set<String> staging=java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static void refreshWindows(){
-        for(var window:windows.values())if(!window.browser().isDisposed()&&!staging.contains(window.id()))
-            window.browser().execute("window.dispatchEvent(new Event('fbsdb-windows-changed'))");
-    }
-    private static Window prepareWindow(Window from) {
-        var created=new CompletableFuture<Window>();
-        desktopDisplay.asyncExec(()->{
-            try{
-                if(from.shell().isDisposed())throw new IllegalStateException("The source window has closed.");
-                int number=nextWindow++;
-                var window=createWindow(desktopDisplay,from.base(),"window-"+number,"Window "+number,from.release());
-                staging.add(window.id());
-                window.browser().setData("started",true);
-                window.shell().layout();
-                created.complete(window);
-            }catch(Exception|org.eclipse.swt.SWTError error){created.completeExceptionally(error);}
-        });
-        return created.join();
-    }
-    private static void startSecond() {
-        // The main renderer collects previous window drafts before requesting window.state.
-        // Do not let a fresh secondary editor overwrite its recovery key during startup.
-        var second=windows.values().stream().filter(w->w.id().equals("second")).findFirst().orElse(null);
-        if(second==null)return;
-        desktopDisplay.asyncExec(()->{
-            if(second.browser().isDisposed()||second.browser().getData("started")!=null)return;
-            second.browser().setData("started",true);
-            second.shell().open();
-            second.browser().setUrl(second.url());
-        });
-    }
-    private static final java.util.Map<String,Window> windows=new java.util.concurrent.ConcurrentHashMap<>();
-    static boolean registered(String token){return windows.containsKey(token);}
+    private record Window(String token,Shell shell,Browser browser,String url) {}
+    private static volatile Window window;
+    static boolean registered(String token){var open=window;return open!=null&&open.token().equals(token);}
     static com.google.gson.JsonObject appearance(String token,String cmd,com.google.gson.JsonObject data) {
         var reply=cmd.equals("ui.setTheme")?DesktopAppearance.theme(Contract.text(data,"theme","default")):null;
         if(token==null||cmd.equals("ui.setZoom")||(reply!=null&&reply.has("error")))return reply;
@@ -65,95 +30,19 @@ final class WindowsDesktop {
         return reply;
     }
     private static Window requireWindow(String token) {
-        Window window=token==null?null:windows.get(token);
-        if(window==null)throw new IllegalStateException("This session has no open desktop window.");
-        return window;
-    }
-    private static final java.util.Map<String,BrowserSession> sessions=new java.util.concurrent.ConcurrentHashMap<>();
-    static void detach(BrowserSession session){sessions.remove(session.windowToken,session);}
-    static com.google.gson.JsonObject windowList(BrowserSession session) {
-        String token=session.windowToken;
-        if(token==null)return Contract.object("type","window.list","current","main","label","Main Window",
-            "windows",java.util.List.of(Contract.object("id","main","label","Main Window")));
-        var current=requireWindow(token);
-        sessions.put(token,session);
-        current.ready().complete(null);
-        if(current.id().equals("main"))startSecond();
-        var items=windows.values().stream().filter(w->!staging.contains(w.id())||w==current).sorted(java.util.Comparator.comparing(Window::id))
-            .map(w->Contract.object("id",w.id(),"label",w.label())).toList();
-        return Contract.object("type","window.list","current",current.id(),"label",current.label(),"windows",items);
-    }
-    static com.google.gson.JsonObject move(BrowserSession source,String tabId,String requestId,com.google.gson.JsonObject data){
-        Window staged=null;
-        try{
-            var from=requireWindow(source.windowToken);
-            String requested=Contract.text(data,"target","");
-            if(data.has("closeWindow")&&data.get("closeWindow").getAsBoolean())
-                if(from.id().equals("main")||!requested.equals("main"))
-                    throw new IllegalStateException("Only secondary windows can return tabs to the main window on close.");
-            var ids=TabTransfer.validate(from.id(),tabId,data);
-            if(requested.equals("new")){
-                var fresh=prepareWindow(from);
-                staged=fresh;
-                desktopDisplay.asyncExec(()->{
-                    try{
-                        if(!fresh.browser().setUrl(fresh.url()))throw new IllegalStateException("Could not load the new window.");
-                    }catch(Exception|org.eclipse.swt.SWTError error){fresh.ready().completeExceptionally(error);}
-                });
-                fresh.ready().orTimeout(30,TimeUnit.SECONDS).join();
-            }else if(staging.contains(requested))throw new IllegalStateException("The destination window is still loading.");
-            String target=staged==null?requested:staged.id();
-            source.awaitReads(ids);
-            var incoming=Contract.object("type","window.incoming","from",from.id(),"fromLabel",from.label(),"transfer",data.get("transfer"));
-            String encoded=new com.google.gson.Gson().toJson(incoming);
-            var result=new java.util.concurrent.CompletableFuture<com.google.gson.JsonObject>();
-            desktopDisplay.syncExec(()->{
-                try{
-                    var entry=windows.entrySet().stream().filter(e->e.getValue().id().equals(target)).findFirst()
-                        .orElseThrow(()->new IllegalStateException("The destination window has closed."));
-                    var to=entry.getValue();
-                    var destination=sessions.get(entry.getKey());
-                    if(destination==null||sessions.get(source.windowToken)!=source)
-                        throw new IllegalStateException("Wait for both windows to finish loading.");
-                    var script="return window.fbsdbJavaHost.acceptTransfer('"+destination.clientId+"',"+encoded+");";
-                    source.transferTo(destination,ids,()->{
-                        String check="return window.fbsdbJavaHost.canReleaseTransfer("+new com.google.gson.Gson().toJson(requestId)+");";
-                        if(!Boolean.TRUE.equals(from.browser().evaluate(check)))
-                            throw new IllegalStateException("The source tab changed. Retry the move.");
-                        return Boolean.TRUE.equals(to.browser().evaluate(script));
-                    });
-                    result.complete(Contract.object("type","window.moved","target",target,"label",to.label()));
-                    if(staging.remove(target)){
-                        to.shell().open();
-                        refreshWindows();
-                    }
-                }catch(Exception|org.eclipse.swt.SWTError failure){result.completeExceptionally(failure);}
-            });
-            return result.join();
-        }catch(RuntimeException failure){
-            var unused=staged;
-            if(unused!=null&&staging.contains(unused.id())&&desktopDisplay!=null&&!desktopDisplay.isDisposed())
-                desktopDisplay.asyncExec(()->{if(!unused.shell().isDisposed())unused.shell().dispose();});
-            Throwable cause=failure.getCause()==null?failure:failure.getCause();
-            String reason=cause instanceof IllegalStateException?cause.getMessage():"The tab transfer could not be completed.";
-            return Contract.object("type","window.moveFailed","message",reason);
-        }
+        var open=window;
+        if(open==null||!open.token().equals(token))throw new IllegalStateException("This session has no open desktop window.");
+        return open;
     }
     static void closeWindow(String token) {
         var shell=requireWindow(token).shell();
-        // The renderer has already acknowledged the transfer or has no tabs to return.
         desktopDisplay.asyncExec(()->{if(!shell.isDisposed())shell.dispose();});
     }
-    static void focusWindow(String token,String target) {
-        requireWindow(token);
-        var shell=windows.values().stream().filter(w->w.id().equals(target)).findFirst()
-            .orElseThrow(()->new IllegalStateException("The selected window has closed.")).shell();
-        desktopDisplay.asyncExec(()->{if(!shell.isDisposed()){shell.setMinimized(false);shell.forceActive();}});
+    private static Shell owner() {
+        var open=window;
+        if(open==null)throw new IllegalStateException("The desktop window has closed.");
+        return open.shell();
     }
-    private static final ThreadLocal<String> caller=new ThreadLocal<>();
-    static void enter(String token){caller.set(token);}
-    static void leave(){caller.remove();}
-    private static Shell owner(){return requireWindow(caller.get()).shell();}
     static Path pickImport() throws Exception {
         return pickFile(false,"Import a file",null,new String[]{"*.csv;*.txt;*.tsv;*.xlsx","*.*"});
     }
@@ -266,10 +155,10 @@ final class WindowsDesktop {
         }
     }
 
-    private static Window createWindow(Display display,URI url,String id,String label,java.util.function.Consumer<String> release) {
+    private static Window createWindow(Display display,URI url) {
         Shell shell = new Shell(display);
         setWindowIcons(shell);
-        shell.setText(id.equals("main")?"fbsDB":"fbsDB — "+label);
+        shell.setText("fbsDB");
         shell.setLayout(new FillLayout());
         var area = shell.getMonitor().getClientArea();
         int width = Math.min(1440, area.width);
@@ -292,25 +181,10 @@ final class WindowsDesktop {
             @Override public void changed(LocationEvent event) { }
         });
         String token=java.util.UUID.randomUUID().toString();
-        var window=new Window(id,label,shell,browser,url+"?window="+id+"&desktop="+token+"&draftGroup="+draftGroup,url,release,new CompletableFuture<>());
-        windows.put(token,window);
-        if(!id.equals("main"))shell.addListener(SWT.Close,event->{
-            if(windows.values().stream().noneMatch(w->w.id().equals("main")))return;
-            event.doit=false;
-            browser.execute("window.dispatchEvent(new Event('fbsdb-close-requested'))");
-        });
-        shell.addListener(SWT.Dispose,event->{
-            windows.remove(token);
-            staging.remove(id);
-            window.ready().completeExceptionally(new IllegalStateException("The window closed before loading."));
-            if(windows.isEmpty())return; // Main.close drains the last renderer synchronously.
-            release.accept(token);
-            if(id.equals("main")) {
-                for(var peer:windows.values())if(peer.browser().getData("started")==null)peer.shell().dispose();
-            }
-            display.asyncExec(WindowsDesktop::refreshWindows);
-        });
-        return window;
+        var created=new Window(token,shell,browser,url+"?desktop="+token);
+        window=created;
+        shell.addListener(SWT.Dispose,event->window=null);
+        return created;
     }
     interface Host { URI start(Splash splash) throws Exception; }
     // The page limits its own wait for the editor. This is for a page that never reports at all: its window is shown as it is.
@@ -323,7 +197,7 @@ final class WindowsDesktop {
             @Override public void run() {
                 if(main.shell().isDisposed()){splash.dispose();return;}
                 // Closed while WebView2 was being created, when there was no window to close yet.
-                if(splash.isDisposed()){for(var window:java.util.List.copyOf(windows.values()))window.shell().dispose();return;}
+                if(splash.isDisposed()){main.shell().dispose();return;}
                 if(driver==null&&hostReady.getAsBoolean()) {
                     splash.step(3);
                     // Connecting would load it anyway; a failure is reported there.
@@ -340,8 +214,7 @@ final class WindowsDesktop {
             }
         });
     }
-    static void open(Host host, String version, boolean smoke, java.util.function.BooleanSupplier hostReady,
-                     boolean twoWindows,java.util.function.Consumer<String> release) throws Exception {
+    static void open(Host host, String version, boolean smoke, java.util.function.BooleanSupplier hostReady) throws Exception {
         if (!System.getProperty("os.name").startsWith("Windows")
                 || !System.getProperty("os.arch").equals("amd64")) {
             throw new IllegalStateException("The desktop JAR requires Windows x64 and Java 21 x64. Use --no-browser for the HTTP host.");
@@ -354,11 +227,10 @@ final class WindowsDesktop {
         Display.setAppName("fbsDB");
         Display display = new Display();
         desktopDisplay=display;
-        nextWindow=twoWindows?3:2;
         boolean[] ready = { false };
         try {
             var splash=new Splash(display,DesktopAppearance.savedTokens(),version,()->{
-                for(var window:java.util.List.copyOf(windows.values()))window.shell().dispose();
+                var open=window;if(open!=null)open.shell().dispose();
             });
             splash.open();
             var started=new CompletableFuture<URI>();
@@ -370,10 +242,9 @@ final class WindowsDesktop {
                 return;
             }
             splash.step(2);
-            var main=createWindow(display,url,"main","Main Window",release);
+            var main=createWindow(display,url);
             var shell=main.shell();
             var browser=main.browser();
-            if(twoWindows&&!smoke)createWindow(display,url,"second","Window 2",release);
             browser.addProgressListener(org.eclipse.swt.browser.ProgressListener.completedAdapter(event->splash.status("Loading the SQL workbench…")));
             // Opens maximized; its normal size stays for Restore. The page loads behind the splash at the maximized size, so nothing moves when it appears.
             shell.setMaximized(true);
@@ -398,13 +269,13 @@ final class WindowsDesktop {
                     }
                 });
             }
-            while (!windows.isEmpty()) {
+            while (window!=null) {
                 if (!display.readAndDispatch()) display.sleep();
             }
         } finally {
             display.dispose();
             desktopDisplay=null;
-            windows.clear();
+            window=null;
         }
         if (smoke && !ready[0]) throw new IllegalStateException("Desktop smoke failed: Monaco did not mount within 60 seconds.");
     }

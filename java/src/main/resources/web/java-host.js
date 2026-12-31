@@ -2,11 +2,7 @@
   const events = new EventTarget();
   const client = crypto.randomUUID();
   const endpoint = new URL('./bridge/' + client, document.baseURI);
-  const params = new URL(document.baseURI).searchParams;
-  const token = params.get('desktop');
-  const windowId = params.get('window');
-  if (token && windowId === 'second') window.__fbsdbWindow = {id:'second',label:'Window 2'};
-  if (token && /^window-\d+$/.test(windowId)) window.__fbsdbWindow = {id:windowId,label:'Window '+windowId.slice(7)};
+  const token = new URL(document.baseURI).searchParams.get('desktop');
   const opened = fetch(endpoint, { method: 'PUT', ...(token ? {headers:{'X-Fbsdb-Window':token}} : {}) }).then(response => response.ok, () => false);
   let expired = false;
   const heartbeat = setInterval(async () => {
@@ -17,11 +13,6 @@
     } catch { /* Temporary transport loss is retried by the next heartbeat, never by replaying SQL. */ }
   }, 15000);
   window.fbsdbJavaHost = {
-    draftGroup: token ? params.get('draftGroup') : null,
-    acceptTransfer(expectedClient, message) {
-      return !expired && client === expectedClient && message?.type === 'window.incoming'
-        && this.receiveTransfer?.(message) === true;
-    },
     addEventListener: events.addEventListener.bind(events),
     removeEventListener: events.removeEventListener.bind(events),
     async postMessage(body) {
@@ -92,12 +83,6 @@
       }
     }
   };
-  if (token) window.addEventListener('fbsdb-close-requested', () => {
-    events.dispatchEvent(new MessageEvent('message', {data:{type:'window.closeRequested'}}));
-  });
-  if (token) window.addEventListener('fbsdb-windows-changed', () => {
-    window.fbsdbJavaHost.postMessage(JSON.stringify({type:'command',id:crypto.randomUUID(),tabId:'window',command:'window.state',payload:{}}));
-  });
   window.addEventListener('pagehide', event => {
     if (!event.persisted) {
       clearInterval(heartbeat);

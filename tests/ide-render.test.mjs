@@ -10,7 +10,7 @@ test('workbench and IDE dialogs render with disconnected session and explicit co
     import {EditorTabs} from './src/EditorTabs.jsx';
     import {EnvironmentBadge,TabConnectionBadge,ResultSourceProvenance} from './src/ExecutionContextBadges.jsx';
     import {TabPreviewContent} from './src/TabPreview.jsx';
-    const previewTab={id:'calm',name:'Query 1',content:'SELECT 1 FROM dual;',sourceEdited:true,queryFailed:true,latestStatus:'Connected to internal-profile-id',connection:{state:'connected',environment:'DEV',text:'Connected',profileName:'Development'}};
+    const previewTab={id:'calm',name:'Query 1',content:'SELECT 1 FROM dual;',queryFailed:true,latestStatus:'Connected to internal-profile-id',connection:{state:'connected',environment:'DEV',text:'Connected',profileName:'Development'}};
     export const calmTabs=renderToString(<EditorTabs tabs={[previewTab]} activeId="calm" onActivate={()=>{}} onClose={()=>{}} onNew={()=>{}}/>);
     export const preview=renderToString(<TabPreviewContent tab={previewTab}/>);
 
@@ -47,14 +47,14 @@ test('workbench and IDE dialogs render with disconnected session and explicit co
   assert.doesNotMatch(module.exports.calmTabs,/>DEV<|source-edited-marker|>Δ</);
   assert.match(module.exports.calmTabs,/file-tab-error/);
   assert.match(module.exports.preview,/Development/);
-  assert.match(module.exports.preview,/Edited since last execution/);
+  assert.match(module.exports.preview,/Last query failed/);
   assert.match(module.exports.preview,/SELECT 1 FROM dual;/);
   assert.doesNotMatch(module.exports.preview,/Latest status|internal-profile-id|No execution yet/);
 
   assert.match(module.exports.pendingTab,/aria-label="Connected · transaction pending"/);
   assert.match(module.exports.pendingTab,/>TX</);
   assert.match(module.exports.changedResult,/different execution context/);
-  assert.match(module.exports.changedResult,/Editor also changed/);
+  assert.doesNotMatch(module.exports.changedResult,/Editor/);
   assert.match(module.exports.changedResult,/123456789012/);
   assert.equal((module.exports.groupedTabs.match(/role="tab"/g)||[]).length,2);
   assert.match(module.exports.groupedTabs,/Close both package sources/);

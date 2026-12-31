@@ -1,14 +1,13 @@
-param([switch]$Desktop,[switch]$Flow,[switch]$WindowTransfer,[switch]$ExportPicker,[switch]$RuntimePlan,[switch]$DatabaseTools,[switch]$CommandWindow,[ValidateRange(0,100)][int]$Samples=0)
+param([switch]$Desktop,[switch]$Flow,[switch]$ExportPicker,[switch]$RuntimePlan,[switch]$DatabaseTools,[switch]$CommandWindow,[ValidateRange(0,100)][int]$Samples=0)
 if($Samples){
-    if($RuntimePlan -or $ExportPicker -or $WindowTransfer){throw 'Collect performance samples separately.'}
+    if($RuntimePlan -or $ExportPicker){throw 'Collect performance samples separately.'}
     $Desktop=$true
 }
-if($WindowTransfer -and $ExportPicker){throw 'Run the transfer and export fixtures separately.'}
-if($Flow -and ($WindowTransfer -or $ExportPicker -or $RuntimePlan -or $Samples)){throw 'Run the interface flow separately.'}
-if($CommandWindow -and ($WindowTransfer -or $ExportPicker -or $Flow -or $DatabaseTools -or $RuntimePlan -or $Samples)){throw 'Run the command window checks separately.'}
-if($WindowTransfer -or $ExportPicker -or $Flow -or $CommandWindow){$Desktop=$true}
-if($DatabaseTools -and ($WindowTransfer -or $ExportPicker -or $Flow -or $RuntimePlan -or $Samples)){throw 'Run the database tools checks separately.'}
-if($RuntimePlan -and ($WindowTransfer -or $ExportPicker)){throw 'Run cursor plan checks separately from transfer and export fixtures.'}
+if($Flow -and ($ExportPicker -or $RuntimePlan -or $Samples)){throw 'Run the interface flow separately.'}
+if($CommandWindow -and ($ExportPicker -or $Flow -or $DatabaseTools -or $RuntimePlan -or $Samples)){throw 'Run the command window checks separately.'}
+if($ExportPicker -or $Flow -or $CommandWindow){$Desktop=$true}
+if($DatabaseTools -and ($ExportPicker -or $Flow -or $RuntimePlan -or $Samples)){throw 'Run the database tools checks separately.'}
+if($RuntimePlan -and $ExportPicker){throw 'Run cursor plan checks separately from the export fixture.'}
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $testUser = 'FBSJ_' + [Guid]::NewGuid().ToString('N').Substring(0,16).ToUpperInvariant()
@@ -134,7 +133,6 @@ exit
             ('"-Dorg.eclipse.swt.browser.EdgeDataDir=' + $profilePath + '"'),
             ('-Dorg.eclipse.swt.browser.EdgeArgs=--remote-debugging-port=' + $debugPort),
             '-jar', ('"' + $jarPath + '"'))
-        if($WindowTransfer){$arguments+='--two-windows'}
         if($Samples) {
             $measurements=@()
             $javaPath=(Get-Command java).Source
@@ -165,7 +163,7 @@ exit
             & node tests/database-tools-native.mjs "http://127.0.0.1:$debugPort" $runDirectory $desktopProcess.Id
         } else {
             $desktopProcess = Start-Process -FilePath (Get-Command java).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
-            & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory $WindowTransfer.IsPresent $desktopProcess.Id $ExportPicker.IsPresent $RuntimePlan.IsPresent $CommandWindow.IsPresent
+            & node tests/java-desktop-oracle.mjs "http://127.0.0.1:$debugPort" $runDirectory $desktopProcess.Id $ExportPicker.IsPresent $RuntimePlan.IsPresent $CommandWindow.IsPresent
         }
     } else {
         & .\gradlew.bat oracleSmoke

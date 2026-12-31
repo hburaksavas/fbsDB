@@ -159,7 +159,35 @@ export function completionMatch(name, fragment, mode = 'prefix', quoted = false)
   if (lower.startsWith(query)) return 0;
   const initials = name.replace(/([a-z])([A-Z])/g, '$1_$2').split(/[_.\s]+/).map(part => part[0] || '').join('').toLowerCase();
   if (initials.startsWith(query)) return 1;
-  return mode === 'contains' && lower.includes(query) ? 3 : -1;
+  if (mode !== 'contains') return -1;
+  const at = lower.indexOf(query);
+  return at < 0 ? -1 : lower.includes('_' + query) ? 3 : 4;
+}
+
+const databaseNames = new Set(['field', 'class', 'variable', 'module']);
+// How well the name fits what was typed decides first (start of the name, then initials, then the middle); the
+// kind of suggestion only orders equally good matches. A name typed in full leads. Safe to call again after adding.
+export function rankCompletions(candidates, context) {
+  if (context.fragment) for (const candidate of candidates) {
+    if (candidate.matched) continue;
+    candidate.matched = true;
+    const name = candidate.filterText || candidate.label;
+    candidate.rank += Math.max(0, completionMatch(name, context.fragment, 'contains', context.quoted)) * 1000;
+    if (databaseNames.has(candidate.kind) && !candidate.bulkColumns && (context.quoted ? name === context.fragment : name.toLowerCase() === context.fragment.toLowerCase())) candidate.rank -= 20;
+  }
+  return candidates.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'en'));
+}
+
+// The editor narrows a list by itself while typing goes on. That is wrong when the list was cut off, or when a
+// shorter name stands below a longer one that starts with it: typed in full, the shorter one has to lead.
+export function completionsNeedRefresh(candidates) {
+  const longer = new Set();
+  for (const candidate of candidates) {
+    const name = (candidate.filterText || candidate.label).toUpperCase();
+    if (longer.has(name)) return true;
+    for (let length = 1; length < name.length; length++) longer.add(name.slice(0, length));
+  }
+  return false;
 }
 
 // Expand only verified source columns, preserving projection order and duplicates.

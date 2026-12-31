@@ -1,14 +1,11 @@
-// Creating, adopting, restoring, saving, closing, detaching and moving editor tabs, and polling open files. App keeps a function of the same name that passes its values in; see docs/architecture.md.
+// Creating, restoring, saving, closing editor tabs, and polling open files. App keeps a function of the same name that passes its values in; see docs/architecture.md.
 import { batchClosePlan } from "./batchClose";
 import { countTabDrafts } from "./draftStore.js";
-import { notifyFeedback } from "./Feedback";
-import { hostWindow } from "./hostWindow.js";
 import { isNativeHost, sendNativeCommand, setNativeTabId } from "./nativeBridge";
 import { newQueryTemplates } from "./newQueryOptions";
 import { projectOptions } from "./projectRules";
 import { promptsOnClose } from "./scratchFiles";
 import { nextQueryName } from "./tabPathLabels";
-import { buildTabTransfer, tabMoveBlocker, windowDraftKey } from "./tabTransfer.js";
 import { pathKey } from "./workspaceTree";
 
 export function closeTabs(ctx, ids) {
@@ -29,26 +26,6 @@ export function closeTabs(ctx, ids) {
     };
     if(dirty.length>1)setBatchClose({items:dirty.map(tab=>({...tab})),cleanCount:selected.length-dirty.length,run});
     else {const queue=[...selected];const next=()=>{const id=queue.shift();if(id)closeTab(id,()=>setTimeout(next,0));else batchDiscardRef.current.clear()};next()}
-  }
-
-export function detachTabs(ctx, ids, sessionIds) {
-  const {
-    activateTab, batchDiscardRef, bookmarks, closedTabsRef, completionMetadataRef, completionRecentRef, documentSavesRef, documents,
-    editLocationsRef, executionSummaries, newSqlFileNow, operations, results, runConsoleStore, setObjectDefinition, setSideEditor,
-    setTabSessions, setTabs
-  } = ctx;
-    for (const id of ids) {
-      setObjectDefinition(current => current?.originTabId === id ? null : current);
-      documentSavesRef.current.forget(id); executionSummaries.current?.forget(id); runConsoleStore.current?.clear(id);
-      bookmarks.forgetDocument(id); editLocationsRef.current.forget(id); batchDiscardRef.current.delete(id); closedTabsRef.current.add(id); operations.pages.delete(id); completionMetadataRef.current.forget(id); completionRecentRef.current.delete(id);
-      operations.metadata.delete(id); results.forget(id);
-    }
-    setTabSessions(current => { const next = { ...current }; for (const id of sessionIds) delete next[id]; return next; });
-    setSideEditor(current => current && ids.includes(current.tabId) ? null : current);
-    const remaining = documents.tabs.filter(tab => !ids.includes(tab.id));
-    const activeMoved = ids.includes(documents.activeId), index = documents.tabs.findIndex(tab => tab.id === documents.activeId);
-    setTabs(current => current.filter(tab => !ids.includes(tab.id)));
-    if (activeMoved) { if (remaining.length) activateTab(remaining[Math.max(0, Math.min(index, remaining.length) - 1)].id, false); else newSqlFileNow(); }
   }
 
 export function newProjectSqlFile(ctx) {
@@ -72,23 +49,6 @@ export function newSqlFileFromTemplate(ctx, templateId) {
     const current=activeConnectionRef.current,profile=dbConnectionsRef.current.find(item=>item.id===(current&&!['No connection','Disconnected'].includes(current.id)?current.id:null));
     setObjectTabActive(false);newSqlFileNow(template.content);
     if(profile){if(isNativeHost)beginConnection({...profile,tabId:documents.activeId});else{setActiveConnection(profile);setTabs(tabs=>tabs.map(tab=>tab.id===documents.activeId?{...tab,connectionProfileId:profile.id}:tab))}}
-  }
-
-export function adoptTransfer(ctx, transfer) {
-  const {
-    activateTab, closedTabsRef, documents, draftsConfirmedRef, operations, rememberEditorPosition, results, sessionsRef, setTabSessions
-  } = ctx;
-    for (const id of [...transfer.sessionIds, ...transfer.documents.map(tab => tab.id)]) { closedTabsRef.current.delete(id); draftsConfirmedRef.current.delete(id); }
-    for (const id of transfer.sessionIds) { results.revive(id, transfer.results[id]); if (transfer.metadata[id]) operations.metadata.set(id, transfer.metadata[id]); }
-    sessionsRef.current = { ...sessionsRef.current, ...transfer.sessions };
-    setTabSessions(current => ({ ...current, ...transfer.sessions }));
-    rememberEditorPosition();
-    for (const tab of transfer.documents) documents.open(tab);
-    const lastOpened = documents.activeId;
-    requestAnimationFrame(() => {
-      // A user may already have switched tabs while the destination was rendering.
-      if (documents.activeId === lastOpened) activateTab(transfer.activeId, false);
-    });
   }
 
 export function worksetSnapshot(ctx) {
@@ -152,32 +112,6 @@ export function closeTab(ctx, id, onClosed) {
     const close = () => isNativeHost && !tab.readOnly ? retry() : complete();
     if (promptsOnClose(tab) && !batchDiscardRef.current.has(id)) { if (id !== documents.activeId) activateTab(id); setPendingFileAction({ run: close }); }
     else close();
-  }
-
-export function moveTabsToWindow(ctx, ids, target, closeWindow) {
-  const {
-    documents, operations, pendingWindowMovesRef, results, sessionsRef, windowClosingRef
-  } = ctx;
-    if (!isNativeHost) return false;
-    const sessionIds = [...new Set(ids.map(id => documents.tabs.find(tab => tab.id === id)).filter(Boolean).map(tab => tab.metadataOriginTabId || tab.id))];
-    const refuse = message => { notifyFeedback({ kind: 'warning', title: closeWindow ? 'Window not closed' : 'Tab not moved', message, scope: sessionIds[0] }); if (closeWindow) sendNativeCommand('window.closeCancelled', {}); return false; };
-    if (!sessionIds.length) {
-      if (closeWindow) { windowClosingRef.current = true; try { localStorage.removeItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)); } catch {} sendNativeCommand('window.close', {}); }
-      return false;
-    }
-    for (const id of sessionIds) {
-      const blocker = tabMoveBlocker(sessionsRef.current[id], { gridDrafts: countTabDrafts(id), paging: operations.pages.has(id), exporting: Boolean(results.tabs[id]?.streamState?.busy) });
-      if (blocker) return refuse(`${documents.tabs.find(tab => tab.id === id)?.name || 'This tab'}: ${blocker}`);
-    }
-    let transfer;
-    try { transfer = buildTabTransfer({ tabIds: sessionIds, documents: documents.tabs, sessions: sessionsRef.current, results: results.tabs, metadata: Object.fromEntries(sessionIds.filter(id => operations.metadata.has(id)).map(id => [id, operations.metadata.get(id)])), activeId: documents.activeId, from: hostWindow.id }); }
-    catch (error) { return refuse(error.message); }
-    const movedIds = documents.tabs.filter(tab => sessionIds.includes(tab.metadataOriginTabId || tab.id)).map(tab => tab.id);
-    const request = sendNativeCommand('window.moveTab', { tabId: sessionIds[0], tabIds: sessionIds, target, transfer, closeWindow });
-    const snapshot = documents.tabs.filter(tab => movedIds.includes(tab.id))
-      .map(({id, content, path, dirty}) => ({id, content, path, dirty}));
-    pendingWindowMovesRef.current.set(request, { ids: movedIds, sessionIds, closeWindow, snapshot });
-    return true;
   }
 
 export function saveSqlFile(ctx, afterSave) {

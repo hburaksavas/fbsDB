@@ -7,10 +7,11 @@ User-approved product decision. Preserve these choices in later changes.
 - Prioritize the file/object name and an unsaved-change dot. Show close on the active tab, hover or keyboard focus; the dirty dot remains visible on inactive tabs.
 - Keep the connected plug icon. Also retain connecting, disconnected, pending transaction and query failure indicators. Query failures remain visible on active tabs too.
 - Keep PROD as visible text. Other environments use a small colored dot with an accessible label and tooltip.
-- Remove `draft`, `server`, `copy`, `Δ` and `S/B` from visible tab titles. Keep source-change and package details in the preview and accessible tab description.
+- Remove `draft`, `server`, `copy`, `Δ` and `S/B` from visible tab titles. Keep package details in the preview and accessible tab description.
 - Name new untitled queries `Query 1`, `Query 2`, etc. Use a short directory suffix only to distinguish same-name files with different paths. A second view of the same file may use `(2)`; do not label independent queries as copies.
-- Hover previews keep the name, full path, environment, readable connection profile name, connection state, relevant source/package flags and source excerpt.
+- Hover previews keep the name, full path, environment, readable connection profile name, connection state, relevant package flags and source excerpt.
 - Remove the entire `Latest status` row. Do not replace it with a last-execution summary, row count, duration or error summary. The explicit query-failure flag may remain.
+- Updated 2026-12-31: nothing says that the editor changed since the last execution, not in the preview, the status line, the results or anywhere else. The user does not need it; do not bring it back.
 
 Scope: title/preview presentation. Normal file opening continues to activate an existing tab; explicit opening in a new tab keeps its existing behavior.
 
@@ -35,15 +36,9 @@ User-approved product decision. It replaces the edit-row contents described unde
 - Removed on purpose, do not bring back without asking: the More menu and pinning, the pending-changes drawer and SQL preview, bulk edit, the paste panel, record view, checkbox columns, row templates, the related-record picker and checks, pre-commit checks, changes-only and deletions-only views, edit tips, client-side value validation, the transaction label, receipts, verification and "Undo last Apply".
 - The command palette keeps the remaining grid actions with the "Grid: " prefix.
 
-## 2026-11-08 — Moving tabs between windows (FI-106)
+## 2026-11-08 — Moving tabs between windows (FI-106) — removed 2026-12-30
 
-User-approved product decision. Preserve these choices in later changes.
-
-- A tab moved out of the main window opens in a lightweight SQL window: tab strip, editor and results. Workspace explorer, Git and the other side panels stay in the main window.
-- Tabs move from the tab context menu and the command palette (`Move to New Window`, `Move to Window N`, `Move to Main Window`). There is no drag-out of tabs.
-- Fetched rows, the open cursor and a pending transaction move with the tab. A running statement, script, export or page fetch, or unapplied grid edits, block the move with the reason.
-- Database sessions stay in one process; each session belongs to exactly one window, and another window's command for it is refused. Window titles and the status bar name the owning window.
-- Closing a secondary window returns its tabs, with their sessions, to the main window. Closing the main window returns all tabs first, so their unsaved SQL is offered on the next start.
+The user found it unnecessary. fbsDB has one window; do not propose moving tabs or a second window again without a new reason. The side editor stays for seeing two documents at once. Unsaved SQL that a second window of 0.7.1 or older left behind is still offered on the next start.
 
 ## 2026-11-09 — SSH tunnels (FI-069) — removed 2026-11-16
 
@@ -122,4 +117,4 @@ User-approved product decision. Do not bring these back without asking.
 The user asked for the startup window of the earlier .NET app back, looking as it did.
 
 - Borderless, 640 x 400, centered: logo, version, four real startup steps, the database drawing and the progress bar. It uses the theme saved last and respects the Windows animation setting.
-- The main window appears only when the editor is ready, and maximized; Restore gives it its normal size. Additional windows open at their normal size. Closing the startup window closes the application.
+- The main window appears only when the editor is ready, and maximized; Restore gives it its normal size. Closing the startup window closes the application.

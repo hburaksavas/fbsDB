@@ -27,14 +27,14 @@ export function renderWorkbenchOverlays(ctx) {
     filteredQueryHistory, filteredSnippets, historyFilter, historyLimit, insertHistorySql, insertSqlSnippet, managementError, newSqlFileNow,
     objectContextAction, objectFavorites, objectMenu, openWorkspaceSearchMatch, previewConnectionOrganization, profileEditor, queryHistory,
     recentProfiles, saveCustomSqlSnippet, searchMatches, searchQuery, searchTruncated, searching, selectedSnippet, setAuthProfile, setConnecting,
-    setConnectionError, setConnectionMenu, setConnectionOrg, setDbConnections, setEditorContext, setFavorites, setHistoryFilter, setManagementError,
+    connectionsLoadedRef, setConnectionError, setConnectionMenu, setConnectionOrg, setDbConnections, setEditorContext, setFavorites, setHistoryFilter, setManagementError,
     setObjectMenu, setProfileEditor, setQueryHistory, setSearchMatches, setSearchQuery, setSelectedSnippetTrigger, setShowGettingStarted,
     setShowHistory, setShowPicker, setShowSearch, setShowSnippets, setShowTnsSources, setSnippetDraft, setSnippetError, setSnippetFilter,
     setSnippetFormOpen, settings, showGettingStarted, showHistory, showPicker, showSearch, showSnippets, showTnsSources, snippetDraft, snippetError,
     snippetFilter, snippetFormOpen, switchConnection, tabSessions, tnsAliases, workspace, workspaceSearchScope
   } = ctx;
   return <>
-    {showPicker && <ConnectionPicker items={dbConnections.map(item => ({ ...item, recent: recentProfiles.includes(item.id) }))} current={activeConnection} onClose={() => setShowPicker(false)} onConnect={switchConnection} favorites={favorites} setFavorites={setFavorites} groups={connectionGroupNames} onManage={()=>{setShowPicker(false);setProfileEditor(true)}} managementError={managementError}
+    {showPicker && <ConnectionPicker items={dbConnections.map(item => ({ ...item, recent: recentProfiles.includes(item.id) }))} loading={!connectionsLoadedRef.current} current={activeConnection} onClose={() => setShowPicker(false)} onConnect={switchConnection} favorites={favorites} setFavorites={setFavorites} groups={connectionGroupNames} onManage={()=>{setShowPicker(false);setProfileEditor(true)}} managementError={managementError}
       onNew={() => { setShowPicker(false); setProfileEditor({}); }}
       onEdit={(profile) => { setShowPicker(false); setProfileEditor(profile); }}
       onDuplicate={(profile) => { setShowPicker(false); setProfileEditor({ ...profile, id: undefined, name: `${profile.name || profile.id} copy`, hasSavedCredentials: false }); }}

@@ -7,8 +7,7 @@ import { connectNativePage } from './nativeCdp.mjs';
 
 const [endpoint, directory] = process.argv.slice(2);
 assert.ok(process.env.FBSDB_TEST_USER && process.env.FBSDB_TEST_PASSWORD,'Dedicated test credentials required');
-const transferMode=process.argv[4]==='True';
-let cdp = await connectNativePage(endpoint,45000,url=>!transferMode||new URL(url).searchParams.get('window')==='main','http://127.0.0.1:');
+let cdp = await connectNativePage(endpoint);
 const editor = `window.monaco?.editor.getEditors().find(e=>document.contains(e.getDomNode()))`;
 const checks=[];
 const expectedWorkspaceErrors=new Set();
@@ -115,7 +114,7 @@ async function commandWindowActions() {
     assert.equal(await cdp.evaluate(`${log}.includes('must not appear')`),false,'Stop skips the remaining input');
     await type("SELECT 'still ' || 'alive' AS s FROM dual;",'still alive','Session after Stop');
     // The native save dialog receives the spool; cancelling writes nothing.
-    const pick=(name,action,suggestion)=>{const result=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.PackagedSavePicker',process.argv[5],directory,name,action,'Save Oracle source',suggestion],{timeout:20000,encoding:'utf8'});assert.equal(result.status,0,result.stderr)};
+    const pick=(name,action,suggestion)=>{const result=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.PackagedSavePicker',process.argv[4],directory,name,action,'Save Oracle source',suggestion],{timeout:20000,encoding:'utf8'});assert.equal(result.status,0,result.stderr)};
     await type("SPOOL rapor.lst\nSELECT 'şığ' || 'ü' AS t FROM dual;\nSPOOL OFF");pick('rapor.lst','cancel','rapor.lst');
     await shown('The spool file was not saved.','Cancelled spool');await assert.rejects(readFile(path.join(directory,'rapor.lst')),{code:'ENOENT'});
     await type("SPOOL rapor.lst\nSELECT 'şığ' || 'ü' AS t FROM dual;\nSPOOL OFF");pick('rapor.lst','save','rapor.lst');
@@ -144,8 +143,8 @@ try {
   if(await cdp.evaluate(`!![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Start working')`)) await cdp.textClick('button','Start working');
   await check('SWT packaged workbench startup',async()=>assert.ok(await cdp.evaluate(`!!document.querySelector('.monaco-editor')`)));
   await check('Oracle connection through authentication UI',connect);
-  if(process.argv[8]==='True')await commandWindowActions();
-  else if(process.argv[7]==='True'){
+  if(process.argv[7]==='True')await commandWindowActions();
+  else if(process.argv[6]==='True'){
     const tabId=await cdp.evaluate(activeId);
     async function send(command,payload={}) {
       const id='qa-'+crypto.randomUUID();
@@ -217,10 +216,10 @@ try {
       await activate(tabId);
       assert.equal((await query('SELECT 42 FROM dual')).rows[0][0],'42');
     });
-  }else if(process.argv[6]==='True'){
+  }else if(process.argv[5]==='True'){
     const pick=(name,action,format)=>{
       const result=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.PackagedSavePicker',
-        process.argv[5],directory,name,action,'Export result','Query 1-results.'+format],{timeout:20000,encoding:'utf8'});
+        process.argv[4],directory,name,action,'Export result','Query 1-results.'+format],{timeout:20000,encoding:'utf8'});
       assert.equal(result.status,0,result.stderr);
     };
     async function exportLoaded(format,action,name){
@@ -267,80 +266,11 @@ try {
       await transaction('Rollback');
       assert.equal((await query('SELECT COUNT(*) FROM FBSJ_UI WHERE n=808')).rows[0][0],'0');
     });
-  } else if(transferMode){
-    const main=cdp;
-    const second=await connectNativePage(endpoint,45000,url=>new URL(url).searchParams.get('window')==='second','http://127.0.0.1:');
-    try {
-      await second.until(`${editor} && window.fbsdbJavaHost?.receiveTransfer`,'Destination ready',45000);
-      await second.evaluate('window.__javaQa={errors:[],replies:[]};true');
-      cdp=second;await observeReplies();cdp=main;
-      const id=await main.evaluate(activeId);
-      const sql="SELECT SYS_CONTEXT('USERENV','SID'), COUNT(*), 'MOVE_704' AS marker FROM FBSJ_UI WHERE n=704";
-      const move=async(target,page)=>{
-        const before=await count('window.moved'),failed=await count('window.moveFailed');
-        await cdp.paletteCommand('Window: Move to '+target+' (keeps its session and results)');
-        await cdp.until(`window.__javaQa.replies.filter(r=>r.type==='window.moved').length>${before}||window.__javaQa.replies.filter(r=>r.type==='window.moveFailed').length>${failed}`,'Transfer acknowledgement');
-        assert.equal(await count('window.moved'),before+1);
-        await page.until(`${activeId}===${JSON.stringify(id)} && ${editor}?.getValue()===${JSON.stringify(sql)}`,'Destination editor');
-        await page.until(`document.querySelector('.result-presentation-layout')?.textContent.includes('MOVE_704')`,'Transferred result rendered before re-execution');
-        await cdp.until(`![...document.querySelectorAll('.file-tab')].some(t=>t.dataset.editorTab===${JSON.stringify(id)})`,'Source detached');
-        cdp=page;
-      };
-      await check('Pending Oracle transaction follows the tab to Window 2 and back',async()=>{
-        assert.equal((await query('INSERT INTO FBSJ_UI VALUES (704)')).transactionPending,true);
-        const initial=await query(sql);
-        assert.equal(initial.rows[0][1],'1');
-        await second.evaluate('window.originalReceiver=window.fbsdbJavaHost.receiveTransfer;window.fbsdbJavaHost.receiveTransfer=()=>false;true');
-        await main.paletteCommand('Window: Move to Window 2 (keeps its session and results)');
-        await main.until(`window.__javaQa.replies.some(r=>r.type==='window.moveFailed'&&r.message.includes('could not accept'))`,'Pending call transfer refused');
-        await second.evaluate('window.fbsdbJavaHost.receiveTransfer=window.originalReceiver;true');
-        assert.deepEqual((await query(sql)).rows,initial.rows,'Source retains transaction after rejection');
-        await move('Window 2',second);
-        const stale={type:'command',id:'late-rollback',tabId:id,command:'transaction.rollback',payload:{}};
-        await main.evaluate(`window.fbsdbJavaHost.postMessage(${JSON.stringify(JSON.stringify(stale))});true`);
-        await main.until(`window.__javaQa.replies.some(r=>r.requestId==='late-rollback'&&r.type==='host.error'&&r.message.includes('moved to another window'))`,'Late Rollback refused');
-        const after=await query(sql);
-        assert.deepEqual(after.rows,initial.rows);
-        assert.equal(after.transactionPending,true);
-        await move('Main Window',main);
-        assert.deepEqual((await query(sql)).rows,initial.rows);
-        await transaction('Rollback');
-        assert.deepEqual((await query(sql)).rows,[[initial.rows[0][0],'0','MOVE_704']]);
-      });
-      await check('New native window returns pending Oracle work on close',async()=>{
-        assert.equal((await query('INSERT INTO FBSJ_UI VALUES (704)')).transactionPending,true);
-        const initial=await query(sql);
-        const before=await count('window.moved'),failed=await count('window.moveFailed');
-        await main.paletteCommand('Window: Move to New Window (keeps its session and results)');
-        await main.until(`window.__javaQa.replies.filter(r=>r.type==='window.moved').length>${before}||window.__javaQa.replies.filter(r=>r.type==='window.moveFailed').length>${failed}`,'New window acknowledgement',45000);
-        assert.equal(await count('window.moved'),before+1);
-        const child=await connectNativePage(endpoint,45000,url=>new URL(url).searchParams.get('window')==='window-3','http://127.0.0.1:');
-        try {
-          await child.until(`${activeId}===${JSON.stringify(id)} && document.querySelector('.result-presentation-layout')?.textContent.includes('MOVE_704')`,'Result in new window');
-          await child.evaluate('window.__javaQa={errors:[],replies:[]};true');
-          cdp=child;await observeReplies();
-          // The moved result can be painted a moment before the editor is mounted.
-          await child.until(`!!(${editor})`,'Editor in new window',5000);
-          const moved=await query(sql);
-          assert.deepEqual(moved.rows,initial.rows);
-          assert.equal(moved.transactionPending,true);
-          cdp=main;
-          const close=spawnSync('java',['-cp','build/libs/fbsdb.jar;build/classes/java/test','fbsdb.CloseTestWindow',process.argv[5],'3'],{timeout:20000,encoding:'utf8'});
-          assert.equal(close.status,0,close.stderr);
-          await main.until(`${activeId}===${JSON.stringify(id)} && ${editor}?.getValue()===${JSON.stringify(sql)}`,'Native close returns active SQL');
-          const returned=await query(sql);
-          assert.deepEqual(returned.rows,initial.rows);
-          assert.equal(returned.transactionPending,true);
-          await transaction('Rollback');
-          assert.deepEqual((await query(sql)).rows,[[initial.rows[0][0],'0','MOVE_704']]);
-        } finally {cdp=main;child.close();}
-      });
-    } finally {cdp=main;second.close();}
   } else {
   await check('Schema tree and real column metadata',async()=>{
     const sqlTab=await cdp.evaluate(activeId);
     await fill('input[placeholder^="Search objects"]','FBSJ_UI');
-    await cdp.until(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]')`,'Real schema table');
+    await cdp.until(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]')`,'Real schema table',100000);
     await cdp.evaluate(`document.querySelector('[data-object-key$=".TABLE.FBSJ_UI"]').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`);
     // Object analysis can acquire the shared JDBC lock first (60-second host budget).
     // This acceptance wait includes that queue; it does not change production deadlines.

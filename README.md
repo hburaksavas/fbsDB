@@ -35,7 +35,7 @@ The Java app reads the saved connection definitions of the .NET app on first use
 - REF CURSOR binds (type `REFCURSOR`) and `DBMS_SQL.RETURN_RESULT` results of a PL/SQL block open as result sets. They stay until the tab's next run unless pinned.
 - DML waits for an explicit Commit or Rollback. A single top-level DDL asks for confirmation and is refused while a transaction is pending.
 - **Ctrl+P** searches open editors, workspace files, loaded Oracle objects, profiles, SQL history, symbols, settings and commands. Most actions described below are palette commands.
-- A side editor can show a second document beside the main one, and a tab can be moved into its own window together with its session, fetched rows and pending transaction.
+- A side editor can show a second document beside the main one.
 - Files of 524,288 characters or more open in a large-file mode that switches off expensive analysis; the native reader accepts files up to 8 MB.
 
 ### PL/SQL development

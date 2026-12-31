@@ -26,13 +26,13 @@ export function subscribeWorkbenchMessages(ctx) {
     recentProfiles, refreshSchema, refreshWorkspaceGit, relatedRunRequestsRef, rememberEditorPosition, replyOwnerRef, results,
     schemaLoadedRef, schemaLookupRef, schemaObjects, schemaReadyRef, schemaRequestRef, schemaRequestedRef, searchRequestRef, sessionsRef,
     setActiveConnection, setAuthProfile, setCancelling, setConnecting, setConnectionDiagnostics, setConnectionError, setConnectionOrg,
-    setDbConnections, setDefinition, setExecuting, setExplainMessage, setExplainResult, setFavorites, setFetchingPage, setKeyLookup,
+    connectionsLoadedRef, setDbConnections, setDefinition, setExecuting, setExplainMessage, setExplainResult, setFavorites, setFetchingPage, setKeyLookup,
     setKeyValues, setLookupPicker, setManagementError, setObjectTabs, setOutputMessage, setPageError, setPendingSwitch, setPendingTabClose,
     setPreviewTabId, setQueryResult, setQuickEval, setRecentProfiles, setRelatedAutoRun, setResultTab: showResultTab, setRunState, setSchemaError,
     setSchemaLoading, setSchemaObjects, setSchemaOwner, setSchemaStale, setSearchMatches, setSearchTruncated, setSearching, setSettingsError,
     setSourceCompile, setSqlResult, setTabSessions, setTabs, setTnsAliases, setTransactionPending,
     setUncertainCommit, setWorkspace, setWorkspaceDev, sourceBaselineRequests, sourceDefinitionRequestRef, tabCloseActionsRef, tabSessions,
-    updateTabResult, updateTabSession, windowMessageRef, workspace, workspaceDevRequestsRef
+    updateTabResult, updateTabSession, workspace, workspaceDevRequestsRef
   } = ctx;
     // What a command window ran is shown in its own transcript.
     const setResultTab = (tab, owner) => showResultTab(tab !== 'Explain' && operations.metadata.get(owner)?.commandWindow ? 'Command' : tab, owner);
@@ -42,7 +42,6 @@ export function subscribeWorkbenchMessages(ctx) {
       updateTabResult("resultSets", sets => (sets || []).map(item => ({ ...item, result: endTransaction(item.result, state) })), owner);
     };
     const unsubscribe = subscribeNativeMessages((message) => {
-      if (message?.type?.startsWith("window.")) { windowMessageRef.current?.(message); return; }
       // FI-007: the debugger hook handles its own replies and events.
       if (message?.type?.startsWith("debug.")) return;
       // The database tools read through their own session and handle their own replies.
@@ -188,7 +187,7 @@ export function subscribeWorkbenchMessages(ctx) {
       } else if (message?.type === "connection.profiles") {
         const organization=connectionOrganization(message.profiles??[],message.organization);
         const profiles = organizedProfiles(message.profiles??[],organization).map(profile=>({...profile,title:profile.name||profile.id,group:profile.groups[0]||'',color:profile.env==='PROD'?'rose':profile.env==='UAT'?'amber':profile.env==='TEST'?'blue':profile.env==='DEV'?'mint':'neutral',recent:recentProfiles.includes(profile.id),favorite:favorites.includes(profile.id)}));
-        setConnectionOrg(organization);dbConnectionsRef.current=profiles;setDbConnections(profiles);setTnsAliases(message.aliases??[]);
+        setConnectionOrg(organization);connectionsLoadedRef.current=true;dbConnectionsRef.current=profiles;setDbConnections(profiles);setTnsAliases(message.aliases??[]);
         // Every connected tab shows the current label; the session behind it is not affected.
         setTabSessions(current=>Object.fromEntries(Object.entries(current).map(([id,session])=>{const profile=profiles.find(item=>item.id===session.activeConnection?.id);return [id,profile&&id!==owner?{...session,activeConnection:{...session.activeConnection,name:profile.name,title:profile.title}}:session]})));
         setActiveConnection((current) => {

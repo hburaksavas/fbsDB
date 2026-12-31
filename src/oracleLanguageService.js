@@ -1,6 +1,6 @@
 import {inspectAnchoredType,metadataFreshness} from './anchoredTypeInspection.js';
 import { automaticCompletionAllowed, resolveCompletionSources } from './oracleCompletion.js';
-import { getOracleCompletionContext, getOracleCompletions, getOracleVocabulary, lexOracle, completionMatch, formatCompletionKeyword } from './oracleCompletion.js';
+import { getOracleCompletionContext, getOracleCompletions, getOracleVocabulary, lexOracle, completionMatch, rankCompletions, formatCompletionKeyword } from './oracleCompletion.js';
 import { plsqlTypeResolver, plsqlMemberPath } from './plsqlTypes.js';
 import { plsqlVisibleRoutines } from './plsqlStructure.js';
 import { applySqlExpectation } from './oracleSqlExpectation.js';
@@ -191,7 +191,9 @@ function aliasFor(name, used) {
 export function oracleLanguageCompletions(source, cursor, options = {}) {
   const result=languageCompletions(source,cursor,options),settings=options.settings||{};
   const enabled={keyword:settings.showKeywords, function:settings.showFunctions, field:settings.showColumns};
-  result.candidates=result.candidates.filter(candidate=>enabled[candidate.kind]!==false).slice(0,[50,100,200,300].includes(settings.maxSuggestions)?settings.maxSuggestions:300);
+  const shown=result.candidates.filter(candidate=>enabled[candidate.kind]!==false);
+  result.candidates=shown.slice(0,[50,100,200,300].includes(settings.maxSuggestions)?settings.maxSuggestions:300);
+  result.truncated=result.truncated||result.candidates.length<shown.length;
   return result;
 }
 
@@ -204,6 +206,7 @@ function languageCompletions(source, cursor, options = {}) {
   const localTypes = plsqlTypeResolver(source, cursor, objects, options.currentSchema), path = plsqlMemberPath(source, cursor, context.start), localRecord = localTypes.fields(path);
   if (path.length && localRecord.symbol) {
     result.candidates = localRecord.fields.filter(field => completionMatch(field.name, context.fragment, settings.matchMode, context.quoted) >= 0).map(field => ({ key: 'local-field:' + path.map(part => part.key).join('.') + '.' + field.name, label: field.name, detail: field.type || 'Record field', kind: 'field', rank: 0, insertText: field.key && !field.quoted ? field.name : id(field.name), start: context.start, end: context.end, column: field, object: localRecord.type?.object }));
+    if (context.fragment) rankCompletions(result.candidates, context);
     return result;
   }
   for (const routine of localTypes.routines) if (completionMatch(routine.name, context.fragment, settings.matchMode, context.quoted) >= 0 && !context.qualifier) {
@@ -269,7 +272,8 @@ function languageCompletions(source, cursor, options = {}) {
   if (options.automatic && blankLine && !context.relation && !context.qualifier) result.candidates = result.candidates.filter(item => ['field', 'variable'].includes(item.kind));
   rankByExpectedType(result, source, cursor, call, { ...options, objects }, sources);
   applySqlExpectation(result, settings, formatCompletionKeyword);
-  result.candidates.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, 'en'));
+  rankCompletions(result.candidates, context);
+  result.truncated = result.truncated || result.candidates.length > 300;
   result.candidates = result.candidates.slice(0, 300);
   return withSqlContinuations(result, source, cursor, settings);
 }

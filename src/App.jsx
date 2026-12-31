@@ -124,7 +124,6 @@ import "./sqlStatements.js";
 import { OracleCompletionClient } from "./oracleCompletionClient";
 import { OracleMetadataBroker } from "./oracleMetadataBroker";
 import "./oracleLanguageProviders";
-import { hostWindow } from "./hostWindow.js";
 import { usePlsqlDebugger } from "./usePlsqlDebugger.js";
 import { BreakpointConditionDialog, DebugPanel, DebugCompileDialog } from "./DebugPanel.jsx";
 import { isDdl } from "./sqlSafety.js";
@@ -132,7 +131,7 @@ import { nextCommandName } from "./commandWindow.js";
 import { useCommandWindow } from "./useCommandWindow.js";
 import { usePlsqlProfiler } from "./usePlsqlProfiler.js";
 import { ProfilePanel, ProfileTablesDialog } from "./ProfilePanel.jsx";
-import { collectWindowDrafts, parseTabTransfer, windowDraftKey } from "./tabTransfer.js";
+import { collectDrafts, draftKey } from "./storedDrafts.js";
 import { Activity, Play } from "lucide-react";
 import { autoRunStep } from './relatedAutoRun.js';
 import { OracleObjectInspector } from './lazyViews.js';
@@ -207,11 +206,7 @@ function getBindNames(sql) {
   return getOracleBindNames(sql);
 }
 
-// A window opened by moving a tab starts with that tab instead of an empty query.
-const bootTransfer = (() => { try { return hostWindow.initialTransfer ? parseTabTransfer(hostWindow.initialTransfer) : null; } catch { return null; } })();
-// A previous launch may still have this window's first query in the main recovery offer.
-const initialTabId = hostWindow.secondary
-  ? [hostWindow.id,hostWindow.draftGroup,'tab-1'].filter(Boolean).join('-') : 'tab-1';
+const initialTabId = 'tab-1';
 
 export function App() {
   const {
@@ -264,7 +259,7 @@ export function App() {
     settingsFocus, setSettingsFocus, showAppearance, setShowAppearance, focusMode, setFocusMode, maximizedPanel, setMaximizedPanel,
     commandBarWidth, setCommandBarWidth, shortcutMap, setShortcutMap
   } = useLayoutState();
-  const [showGettingStarted,setShowGettingStarted]=useState(()=>{if(hostWindow.secondary)return false;try{return !localStorage.getItem('fbsdb.onboardingSeen')||resolveSetting(loadSettings(localStorage),'ui.startupWorkspaceHub').value}catch{return true}});
+  const [showGettingStarted,setShowGettingStarted]=useState(()=>{try{return !localStorage.getItem('fbsdb.onboardingSeen')||resolveSetting(loadSettings(localStorage),'ui.startupWorkspaceHub').value}catch{return true}});
   const [settings,setSettings]=useState(()=>loadSettings(localStorage)),[settingsError,setSettingsError]=useFeedbackState('',{title:'Settings',scope:null});
   const settingsRef=useRef(settings);settingsRef.current=settings;
   useEffect(()=>{try{saveSettings(localStorage,settings);setSettingsError('')}catch{setSettingsError('Settings could not be saved on this device.')}},[settings]);
@@ -288,11 +283,9 @@ export function App() {
   useEffect(()=>{try{persistLocal(localStorage, 'fbsdb.queryTimeout',String(queryTimeout))}catch{}},[queryTimeout]);
   const [recovery,setRecovery]=useState(()=>{
     try {
-      if (!hostWindow.secondary) return collectWindowDrafts(localStorage,hostWindow.draftGroup);
-      if (!hostWindow.draftGroup) return null;
-      return parseDraftSnapshot(localStorage.getItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)));
+      return collectDrafts(localStorage);
     } catch {
-      try { return parseDraftSnapshot(localStorage.getItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup))); }
+      try { return parseDraftSnapshot(localStorage.getItem(draftKey)); }
       catch { return null; }
     }
   });
@@ -332,6 +325,8 @@ export function App() {
   const controlledEditorUpdateRef=useRef(false);
   const editorRef = useRef(null), openFileInputRef = useRef(null), lastEditorPositionRef = useRef(null), runQueryRef = useRef(null), sourceDefinitionRequestRef=useRef(new Map());
   const [dbConnections, setDbConnections] = useState(isNativeHost ? [] : mockConnections);
+  // The host answers with the saved connections after the editor is ready; until then an empty list means nothing.
+  const connectionsLoadedRef = useRef(!isNativeHost);
   const [tnsAliases, setTnsAliases] = useState(isNativeHost ? [] : mockConnections.map(p => ({ ...p, name: p.id })));
   const [managementError, setManagementError] = useFeedbackState("",{title:'Connection manager'});
   const authTestRequestRef = useRef(null);
@@ -355,7 +350,7 @@ export function App() {
 
   function setMaxRows(value){updateTabSession("pageSizePreference",value);}
   const { documents, tabs, activeTabId, sql, fileName, filePath, fileDirty, fileConnectionProfileId } = useDocumentSessions(
-    () => bootTransfer ? bootTransfer.documents : [{ id: initialTabId, name: isNativeHost ? "Query 1" : "monthly-invoices.sql", path: null, content: isNativeHost ? "" : initialSql,savedContent:isNativeHost?"":initialSql, dirty: false }]);
+    () => [{ id: initialTabId, name: isNativeHost ? "Query 1" : "monthly-invoices.sql", path: null, content: isNativeHost ? "" : initialSql,savedContent:isNativeHost?"":initialSql, dirty: false }]);
   const setTabs = documents.setTabs;
   const setFileDirty = dirty => documents.patch(documents.activeId, { dirty });
   useEffect(() => { setActiveObject(''); setObjectTabActive(false); if(schemaRequestRef.current){sendNativeCommand('schema.cancel',{requestId:schemaRequestRef.current});schemaRequestRef.current=null;} }, [activeTabId]);
@@ -412,8 +407,6 @@ export function App() {
   const { results, tabResults } = useResultSessions();
   const setTabResults = results.set;
   const closedTabsRef = useRef(new Set());
-  const windowClosingRef = useRef(false), pendingWindowMovesRef = useRef(new Map()), windowMessageRef = useRef(null);
-  const [appWindows, setAppWindows] = useState({ current: hostWindow.id, label: hostWindow.label, windows: [] });
   const view = tabResults[activeTabId] || {};
   const queryResult = (view.selectedResultKey ? (view.resultSets || []).find(item=>item.key===view.selectedResultKey)?.result : view.queryResult) || null, explainResult = view.explainResult || null, explainMessage = view.explainMessage || "", outputMessage = view.outputMessage || "", resultTab = documents.active?.commandWindow && ["Command", undefined].includes(view.resultTab) ? "Command" : view.resultTab === "Command" ? "Results" : documents.active?.testWindow ? view.resultTab || "Variables" : view.resultTab === "Variables" ? "Results" : view.resultTab || "Results", resultFilter = view.resultFilter || "";
   function updateTabResult(key, value, owner = replyOwnerRef.current || documents.activeId) {
@@ -724,13 +717,13 @@ export function App() {
       queueSchemaForSql, recentProfiles, refreshSchema, refreshWorkspaceGit, relatedRunRequestsRef, rememberEditorPosition, replyOwnerRef,
       results, schemaLoadedRef, schemaLookupRef, schemaObjects, schemaReadyRef, schemaRequestRef, schemaRequestedRef, searchRequestRef,
       sessionsRef, setActiveConnection, setAuthProfile, setCancelling, setConnecting, setConnectionDiagnostics, setConnectionError,
-      setConnectionOrg, setDbConnections, setDefinition, setExecuting, setExplainMessage, setExplainResult, setFavorites, setFetchingPage,
+      connectionsLoadedRef, setConnectionOrg, setDbConnections, setDefinition, setExecuting, setExplainMessage, setExplainResult, setFavorites, setFetchingPage,
       setKeyLookup, setKeyValues, setLookupPicker, setManagementError, setObjectTabs, setOutputMessage, setPageError, setPendingSwitch,
       setPendingTabClose, setPreviewTabId, setQueryResult, setQuickEval, setRecentProfiles, setRelatedAutoRun, setResultTab, setRunState,
       setSchemaError, setSchemaLoading, setSchemaObjects, setSchemaOwner, setSchemaStale, setSearchMatches, setSearchTruncated, setSearching,
       setSettingsError, setSourceCompile, setSqlResult, setTabSessions, setTabs, setTnsAliases,
       setTransactionPending, setUncertainCommit, setWorkspace, setWorkspaceDev, sourceBaselineRequests, sourceDefinitionRequestRef,
-      tabCloseActionsRef, tabSessions, updateTabResult, updateTabSession, windowMessageRef, workspace, workspaceDevRequestsRef
+      tabCloseActionsRef, tabSessions, updateTabResult, updateTabSession, workspace, workspaceDevRequestsRef
     }), []);
 
   useEffect(() => {
@@ -945,7 +938,7 @@ export function App() {
   }
   useEffect(()=>{
     if(recovery)return;
-    const save=()=>{if(!windowClosingRef.current)persistLocal(localStorage, windowDraftKey(hostWindow.id,hostWindow.draftGroup),JSON.stringify(draftSnapshot(documents.tabs,documents.activeId)))};
+    const save=()=>{persistLocal(localStorage, draftKey,JSON.stringify(draftSnapshot(documents.tabs,documents.activeId)))};
     const timer=setTimeout(save,700);window.addEventListener('pagehide',save);
     return()=>{clearTimeout(timer);window.removeEventListener('pagehide',save)};
   },[tabs,sql,fileDirty,filePath,fileConnectionProfileId,activeTabId,recovery]);
@@ -1319,92 +1312,6 @@ export function App() {
     });
   }
   // The side editor shows a second document beside the main editor; it starts on the active document.
-  // FI-106: moving tabs between application windows. The session stays in the
-  // desktop process; documents and fetched results move as transfer text.
-  function moveTabsToWindow(ids, target, closeWindow = false) {
-    return tabActions.moveTabsToWindow({
-      documents, operations, pendingWindowMovesRef, results, sessionsRef, windowClosingRef
-    }, ids, target, closeWindow);
-  }
-  // The tabs now live in another window: forget them here without closing their sessions.
-  function detachTabs(ids, sessionIds) {
-    return tabActions.detachTabs({
-      activateTab, batchDiscardRef, bookmarks, closedTabsRef, completionMetadataRef, completionRecentRef, documentSavesRef, documents,
-      editLocationsRef, executionSummaries, newSqlFileNow, operations, results, runConsoleStore, setObjectDefinition, setSideEditor,
-      setTabSessions, setTabs
-    }, ids, sessionIds);
-  }
-  function adoptTransfer(transfer) {
-    return tabActions.adoptTransfer({
-      activateTab, closedTabsRef, documents, draftsConfirmedRef, operations, rememberEditorPosition, results, sessionsRef, setTabSessions
-    }, transfer);
-  }
-  function tabsToReturn() {
-    return documents.tabs.filter(tab => tab.dirty || tab.path || tab.readOnly || String(tab.content || '').trim() ||
-      !['No connection', 'Disconnected', undefined].includes(sessionsRef.current[tab.metadataOriginTabId || tab.id]?.activeConnection?.id));
-  }
-  windowMessageRef.current = message => {
-    if (message.type === 'window.list') { setAppWindows({ current: message.current, label: message.label, windows: message.windows || [] }); return; }
-    if (message.type === 'window.closeRequested') {
-      if (window.fbsdbJavaHost && (recovery || windowClosingRef.current || pendingWindowMovesRef.current.size)) return;
-      // Empty, unconnected scratch queries are not worth handing back.
-      moveTabsToWindow(tabsToReturn().map(tab => tab.id), 'main', true);
-      return;
-    }
-    if (message.type === 'window.incoming') {
-      if (window.fbsdbJavaHost && (recovery || windowClosingRef.current || pendingWindowMovesRef.current.size)) return false;
-      let transfer; try { transfer = parseTabTransfer(message.transfer); } catch (error) { notifyFeedback({ kind: 'error', title: 'Tab not received', message: error.message }); return; }
-      if (window.fbsdbJavaHost && transfer.documents.some(item => documents.tabs.some(tab => tab.id === item.id))) return false;
-      const initial = window.fbsdbJavaHost && hostWindow.id.startsWith('window-') && documents.tabs.length === 1
-        ? documents.tabs[0] : null;
-      adoptTransfer(transfer);
-      if (initial?.id === initialTabId && !initial.dirty && !initial.path && !initial.content &&
-          ['No connection','Disconnected',undefined].includes(sessionsRef.current[initial.id]?.activeConnection?.id))
-        setTabs(current => current.filter(tab => tab.id !== initial.id));
-      const names = transfer.documents.filter(tab => !tab.readOnly).map(tab => tab.name);
-      notifyFeedback({ kind: 'info', title: `${names[0] || 'Tab'}${names.length > 1 ? ` and ${names.length - 1} more` : ''} moved here`, message: `From ${message.fromLabel}. Its database session, transaction and results came along and now belong to ${hostWindow.label}.`, scope: transfer.sessionIds[0] });
-      // Save at once: the application may be closing right after other windows hand their tabs back.
-      if (!windowClosingRef.current) try { const tabs = [...documents.tabs.filter(tab => !transfer.documents.some(item => item.id === tab.id)), ...transfer.documents]; persistLocal(localStorage, windowDraftKey(hostWindow.id,hostWindow.draftGroup), JSON.stringify(draftSnapshot(tabs, transfer.activeId))); } catch {}
-      return true;
-    }
-    const pending = pendingWindowMovesRef.current.get(message.requestId);
-    if (!pending) return;
-    pendingWindowMovesRef.current.delete(message.requestId);
-    if (message.type === 'window.moveFailed') { notifyFeedback({ kind: 'error', title: pending.closeWindow ? 'Window not closed' : 'Tab not moved', message: message.message }); return; }
-    if (message.type !== 'window.moved') return;
-    const name = documents.tabs.find(tab => tab.id === pending.ids[0])?.name || 'Tab';
-    // A window left without tabs closes; its unsaved SQL now lives in the other window.
-    if (pending.closeWindow || hostWindow.secondary && !documents.tabs.some(tab => !pending.ids.includes(tab.id))) {
-      windowClosingRef.current = true;
-      try { localStorage.removeItem(windowDraftKey(hostWindow.id,hostWindow.draftGroup)); } catch {}
-      if (!pending.closeWindow || window.fbsdbJavaHost) sendNativeCommand('window.close', {});
-      return;
-    }
-    detachTabs(pending.ids, pending.sessionIds);
-    notifyFeedback({ kind: 'success', title: `${name} moved to ${message.label}`, message: `Its database session, transaction and results now belong to ${message.label}.`, actions: [{ label: `Show ${message.label}`, onClick: () => sendNativeCommand('window.focus', { target: message.target }) }] });
-  };
-  useLayoutEffect(() => {
-    const host = window.fbsdbJavaHost;
-    if (!host) return;
-    host.canReleaseTransfer = requestId => {
-      const pending = pendingWindowMovesRef.current.get(requestId);
-      if (pending?.closeWindow && tabsToReturn().some(tab => !pending.ids.includes(tab.id))) return false;
-      return !!pending && pending.snapshot.every(saved => {
-        const current = documents.tabs.find(tab => tab.id === saved.id);
-        return current && current.content === saved.content && current.path === saved.path && current.dirty === saved.dirty;
-      });
-    };
-    return () => { delete host.canReleaseTransfer; };
-  }, [documents.tabs]);
-  useEffect(() => {
-    const host = window.fbsdbJavaHost;
-    if (host) host.receiveTransfer = message => windowMessageRef.current?.(message) === true;
-    if (isNativeHost) sendNativeCommand('window.state', {});
-    return () => { if (host) delete host.receiveTransfer; };
-  }, []);
-  useLayoutEffect(() => { if (bootTransfer) adoptTransfer(bootTransfer); }, []);
-  const otherWindows = appWindows.windows.filter(item => item.id !== hostWindow.id);
-  const windowTargets = isNativeHost ? [{ id: 'new', label: 'Move to New Window' }, ...otherWindows.map(item => ({ id: item.id, label: `Move to ${item.label}` }))] : [];
   function toggleSideEditor() { setSideEditor(current => current ? null : { tabId: documents.activeId }); }
   const sideEditorOptions = { fontFamily: `"${resolveSetting(settings,"editor.fontFamily").value}", Consolas, monospace`, fontSize: codeStyle.fontSize, lineHeight: Math.max(codeStyle.fontSize + 2, resolveSetting(settings,"editor.lineHeight").value), minimap: { enabled: false }, lineNumbers: resolveSetting(settings,"editor.lineNumbers").value ? "on" : "off", wordWrap: resolveSetting(settings,"editor.wordWrap").value ? "on" : "off", tabSize: codeStyle.tabSize, insertSpaces: codeStyle.insertSpaces, scrollBeyondLastLine: false, automaticLayout: true, contextmenu: false, quickSuggestions: false, padding: { top: 12, bottom: 12 } };
   // Explains the CASE expression or analytic function around the caret; nothing is executed.
@@ -1503,7 +1410,7 @@ export function App() {
   const editorCommandRunners={localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),deleteReview:()=>{reviewDeleteImpact()},explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),
     surround:context=>context?openSurroundMenu(context.x,context.y,context.trigger):atCaret(openSurroundMenu),pasteAs:context=>context?openPasteAsMenu(context.x,context.y,context.trigger):atCaret(openPasteAsMenu)};
   const editorCommandState={readOnly:activeTabReadonly,workspaceReady:isNativeHost&&Boolean(workspace.root)};
-  return <ToolbarPrefsContext.Provider value={toolbarPrefs}><ExecutionTargetContext.Provider value={executionTarget}><main className="desktop-shell" data-window={hostWindow.secondary?'secondary':undefined} data-maximized={maximizedPanel||undefined} data-language={language} data-region={region} data-results-collapsed={bottomCollapsed} data-focus={focusMode} data-density={workbenchDensity} data-reduce-motion={reduceMotion} data-theme={theme} style={{ "--accent": themeConfig.accent, "--syntax-keyword":tokenColors.keyword,"--syntax-string":tokenColors.string,"--syntax-comment":tokenColors.comment,"--syntax-number":tokenColors.number, "--ui-font-family": uiFontStacks[uiFontFamily], "--sidebar-width": `${layout.widths.left}px`, "--results-height": `${resultsHeight}%` }}>
+  return <ToolbarPrefsContext.Provider value={toolbarPrefs}><ExecutionTargetContext.Provider value={executionTarget}><main className="desktop-shell" data-maximized={maximizedPanel||undefined} data-language={language} data-region={region} data-results-collapsed={bottomCollapsed} data-focus={focusMode} data-density={workbenchDensity} data-reduce-motion={reduceMotion} data-theme={theme} style={{ "--accent": themeConfig.accent, "--syntax-keyword":tokenColors.keyword,"--syntax-string":tokenColors.string,"--syntax-comment":tokenColors.comment,"--syntax-number":tokenColors.number, "--ui-font-family": uiFontStacks[uiFontFamily], "--sidebar-width": `${layout.widths.left}px`, "--results-height": `${resultsHeight}%` }}>
     <GlobalTooltip /><TreeNameOverlay /><KeyTips enabled={resolveSetting(settings,'ui.keyTips').value}/>
     {renderToolDialogs({
       activeConnection, activeTabId, activeTabReadonly, applyWorkspaceReplace, bindStoreVersion, compareSources, completionMetadataRef,
@@ -1521,15 +1428,15 @@ export function App() {
     {renderCommandPalette({
       activeEditorTab, activeSource, activeTabReadonly, applyProjectRunDefaults, beginReadOnlyAnalysis, cancelQuery, cancelling, choosePaletteItem,
       completionObjects, connecting, dbConnections, documentOutline, documents, editorCommandRunners, editorCommandState, editorRef, executing,
-      fetchingPage, filePath, finishTransaction, formatterRef, layout, moveTabsToWindow, navigateBookmark, navigateEdit, newProjectSqlFile,
+      fetchingPage, filePath, finishTransaction, formatterRef, layout, navigateBookmark, navigateEdit, newProjectSqlFile,
       newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
-      openSqlFile, openStructuralSearch, openWorkspaceDevelopment, otherWindows, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory,
+      openSqlFile, openStructuralSearch, openWorkspaceDevelopment, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory,
       queryResult, relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected,
       setCompareSources, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate,
       setRelatedSources, setResultTab, setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker,
       setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity,
       settings, showDockPanel, showRuntimePlan, smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs,
-      toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, windowTargets, workspace,
+      toggleSideEditor, transactionPending, updateLayout, view, visibleConnection, workspace,
       setDatabaseTool, setImportTarget, newTestWindow, toggleTestWindow, newCommandWindow, toggleCommandWindow
     })}
     {renderEditorDialogs({
@@ -1554,7 +1461,7 @@ export function App() {
       focusMode, setFocusMode, setPaletteMode, setShowAppearance, setShowHistory, setShowSearch, setShowSnippets, setSidebarOpen,
       setSnippetFilter, sidebarOpen
     })}
-      <LayoutLockContext.Provider value={!!layout.locked}><DockWorkbench layout={layout} onChange={updateLayout} panels={dockPanels} hidden={focusMode||!!maximizedPanel||hostWindow.secondary}>
+      <LayoutLockContext.Provider value={!!layout.locked}><DockWorkbench layout={layout} onChange={updateLayout} panels={dockPanels} hidden={focusMode||!!maximizedPanel}>
       <div className="editor-results-stack">{renderEditorWorkspace({
       activateTab, activeConnection, activeEditorTab, activeObjectTabId, activeSource, activeTabId, activeTabReadonly, attachBindDrop,
       autoCompletion, bindCurrentConnectionToFile, buildStatusContext, cancelling, closeTab, closeTabs, codeStyle, commandBarRef,
@@ -1563,16 +1470,16 @@ export function App() {
       editLocationsRef, editorPositionsRef, editorRef, editorThemeName, enabledStatusIndicators, executing, fetchingPage,
       fileConnectionProfileId, fileDirty, fileName, filePath, focusMode, formatterRef, handleEditorChange, insertPairProvidersRef,
       inspectOracleObject, inspectorObject, installRunGutter, jumpToOffset, largePolicy, lastEditorPositionRef, lastSuggestionAcceptanceRef,
-      maxRows, maximizedPanel, metadataOriginTabId, moveTabsToWindow, newSqlFile, newSqlFileFromTemplate, newSqlFileOnProfile,
+      maxRows, maximizedPanel, metadataOriginTabId, newSqlFile, newSqlFileFromTemplate, newSqlFileOnProfile,
       objectAnalysisRequestRef, objectDefinition, objectInspectorView, objectTabActive, objectTabId, objectTabs, openRunConfigurations,
-      operations, overview, packageGroups, plsqlDebugger, plsqlProfiler, pollOpenFiles, postfixProviderRef, previewTabId,
+      overview, packageGroups, plsqlDebugger, plsqlProfiler, pollOpenFiles, postfixProviderRef, previewTabId,
       projectionCursorRef, promoteScratch, publishLearning, quickFixRef, reduceMotion, relatedPackage, renderToolbarItem,
       resolveExternalFile, reviewSourceForCompilation, runButton, runQueryRef, saveSqlFile, sessionConnected, setActiveObject,
       setActiveObjectTabId, setCursorLine, setLargeFileOverrides, setMaxRows, setMonaco, setObjectAnalysis, setObjectDefinition,
       setObjectTabActive, setObjectTabs, setPreviewTabId, setRelatedSources, setShowPackageApi, setSideEditor, setStatusMenu, settings,
       sideEditor, sideEditorOptions, smartEnterRef, sql, statusIndicatorAction, structuralSelectionRef, suggestionLearningRef,
       suggestionScope, switchPackageSource, tabSession, tabSessions, tabs, theme, togglePanelMaximized, toolbarDefs, toolbarLayout,
-      transactionPending, view, visibleConnection, windowTargets, workspace
+      transactionPending, view, visibleConnection, workspace
     })}
       <ResizeHandle locked={layout.locked} axis="y" value={resultsHeight} onChange={value=>{setFocusMode(false);setResultsHeight(value)}} min={15} max={70} label="Resize results" panelSelector=".result-panel" />
       {renderResultPanel({
@@ -1596,7 +1503,7 @@ export function App() {
     {!plsqlDebugger.debug && <ProfilePanel profile={plsqlProfiler.profile} onFinish={plsqlProfiler.finish} onClose={plsqlProfiler.clear} onOpenLine={plsqlProfiler.openLine} />}
     <ProfileTablesDialog prompt={plsqlProfiler.tablePrompt} />
     {renderFooter({
-      activeTabId, otherWindows, resultTab, setResultTab, setShowGettingStarted, setShowPicker, summarySession, tabResults, tabSession,
+      activeTabId, resultTab, setResultTab, setShowGettingStarted, setShowPicker, summarySession, tabResults, tabSession,
       view, visibleConnection, visibleOrigin, workspace
     })}
     {renderWorkbenchOverlays({
@@ -1606,7 +1513,7 @@ export function App() {
       filteredQueryHistory, filteredSnippets, historyFilter, historyLimit, insertHistorySql, insertSqlSnippet, managementError, newSqlFileNow,
       objectContextAction, objectFavorites, objectMenu, openWorkspaceSearchMatch, previewConnectionOrganization, profileEditor, queryHistory,
       recentProfiles, saveCustomSqlSnippet, searchMatches, searchQuery, searchTruncated, searching, selectedSnippet, setAuthProfile, setConnecting,
-      setConnectionError, setConnectionMenu, setConnectionOrg, setDbConnections, setEditorContext, setFavorites, setHistoryFilter,
+      connectionsLoadedRef, setConnectionError, setConnectionMenu, setConnectionOrg, setDbConnections, setEditorContext, setFavorites, setHistoryFilter,
       setManagementError, setObjectMenu, setProfileEditor, setQueryHistory, setSearchMatches, setSearchQuery, setSelectedSnippetTrigger,
       setShowGettingStarted, setShowHistory, setShowPicker, setShowSearch, setShowSnippets, setShowTnsSources, setSnippetDraft, setSnippetError,
       setSnippetFilter, setSnippetFormOpen, settings, showGettingStarted, showHistory, showPicker, showSearch, showSnippets, showTnsSources,

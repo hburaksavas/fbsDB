@@ -14,6 +14,7 @@ const suites = {
   review: { tests: ['review-improvements'] },
   layout: { tests: ['result-layout'] },
   popups: { tests: ['popup-placement'] },
+  picker: { tests: ['connection-picker'] },
   drag: { tests: ['drag-to-sql'] },
   load: { tests: ['desktop-load'] },
   theme: { tests: ['theme'] },

@@ -26,7 +26,7 @@ async function popup(name,scale,anchor,selector,{slack=14,corner=false}={}){
   const problem=!box?'did not open':box.left<0||box.top<0||box.right>width+1||box.bottom>height+1?'leaves the window'
     :!near(anchor,box,slack)?'is away from its control'
     :corner&&Math.min(Math.abs(box.left-anchor.left),Math.abs(box.right-anchor.left))>3?'does not start at the pointer':'';
-  if(problem){entry.problem=problem;failures.push(`${name} at ${scale*100}%: ${problem} ${quote({anchor,box})}`);await shot(`failed-${name.replace(/\W+/g,'-')}-${scale*100}`)}
+  if(problem){entry.problem=problem;entry.events=await cdp.evaluate('window.__trail');console.log('Last events',name,'\n  '+(entry.events||[]).join('\n  '));failures.push(`${name} at ${scale*100}%: ${problem} ${quote({anchor,box})}`);await shot(`failed-${name.replace(/\W+/g,'-')}-${scale*100}`)}
   console.log(problem?'FAIL':'PASS',name,`${scale*100}%`);
 }
 const at=(x,y)=>({left:x,right:x,top:y,bottom:y});
@@ -39,9 +39,19 @@ async function button(name,scale,target,selector){
   const r=await rect(target);if(!r){failures.push(`${name}: ${target} is missing`);return}
   await click((r.left+r.right)/2,(r.top+r.bottom)/2);await popup(name,scale,r,selector);await dismiss();
 }
+// Windows reports the real cursor now and then, which ends the simulated hover: hover again then.
+async function hover(name,x,y,settle){
+  for(let attempt=1;;attempt++){
+    await cdp.evaluate(`window.__pointer=null;window.__watch??=['pointermove','pointerover','pointerout'].map(type=>addEventListener(type,e=>{window.__pointer=[e.clientX,e.clientY]},true))`);
+    await mouse('mouseMoved',x-2,y);await pause(60);await mouse('mouseMoved',x,y);await settle();
+    const last=await cdp.evaluate('window.__pointer');
+    if(!last||Math.hypot(last[0]-x,last[1]-y)<=3||attempt===4)return;
+    console.log('RETRY',name,'the real cursor is at',last.join());await mouse('mouseMoved',width/2,3);await cdp.frame();
+  }
+}
 async function tooltip(name,scale,target){
   const r=await rect(target);if(!r){failures.push(`${name}: ${target} is missing`);return}
-  await mouse('mouseMoved',(r.left+r.right)/2,(r.top+r.bottom)/2);await pause(600);
+  await hover(name,(r.left+r.right)/2,(r.top+r.bottom)/2,()=>pause(600));
   await popup(name,scale,r,'.app-tooltip');await mouse('mouseMoved',width/2,3);await cdp.frame();
 }
 
@@ -56,6 +66,8 @@ try{
   await cdp.until(`window.__uxFixture.commands.some(c=>c.command==='sql.execute')`);
   await cdp.evaluate(`(()=>{const request=window.__uxFixture.commands.find(c=>c.command==='sql.execute');const columns=Array.from({length:12},(_,i)=>({name:'COLUMN_'+i,type:'NUMBER'})),rows=Array.from({length:200},(_,r)=>columns.map((_,c)=>String(r*100+c)));window.__uxFixture.emit({type:'sql.result',tabId:request.tabId,requestId:request.id,resultId:'popups',columns,rows,returnedRows:200,rowsAffected:null,elapsedMs:12,hasMore:false,transactionPending:false,output:[]})})()`);
   await cdp.until(`document.querySelector('[data-cell="0:0"]')`);
+  // What closes a popup is only visible in the events before it: a failure reports the last ones.
+  await cdp.evaluate(`(()=>{const trail=window.__trail=[],add=(...text)=>{trail.push([new Date().toISOString().slice(17,23),...text].join(' '));if(trail.length>30)trail.shift()};for(const type of ['pointerover','pointerout','pointerdown','focusin','focusout','scroll'])window.addEventListener(type,e=>add(type,e.clientX??'',e.clientY??'',e.target?.getAttribute?.('class')||e.target?.nodeName||'window'),true);for(const type of ['blur','focus','resize'])window.addEventListener(type,e=>e.target===window&&add('window',type));new MutationObserver(list=>{for(const item of list)for(const [kind,nodes] of [['shown',item.addedNodes],['removed',item.removedNodes]])for(const node of nodes)if(node.matches?.('.app-tooltip')||node.querySelector?.('.app-tooltip'))add('tooltip',kind)}).observe(document.body,{childList:true,subtree:true})})()`);
   for(const scale of [1,1.25,0.8]){
     await cdp.evaluate(`window.fbsdbJavaHost.postMessage(${quote(JSON.stringify({type:'command',command:'ui.setZoom',id:'zoom-'+scale,tabId:'tab-1',payload:{factor:scale}}))})`);await cdp.frame();
     await context('Cell menu',scale,'[data-cell="1:1"]','.result-context-menu');
@@ -70,14 +82,13 @@ try{
     await button('Result filters',scale,'.results-tool[aria-label="Filters"]','.result-hover-popover');
     await button('Result overflow',scale,'.results-tool[aria-label="More result actions"]','.result-overflow-menu');
     for(const [name,target] of [['Result tool tooltip','.results-tool[aria-label="Filters"]'],['Run tooltip','.commandbar .run-button'],['Status bar tooltip','.footer-workspace span'],['Explorer tooltip','.dock-side [data-app-tooltip]'],['Collapse tooltip','.result-panel-collapse']])await tooltip(name,scale,target);
-    const tab=await rect('.file-tab [role="tab"]');await mouse('mouseMoved',(tab.left+tab.right)/2,(tab.top+tab.bottom)/2);await pause(900);
+    const tab=await rect('.file-tab [role="tab"]');await hover('Tab preview',(tab.left+tab.right)/2,(tab.top+tab.bottom)/2,()=>pause(900));
     await popup('Tab preview',scale,tab,'.tab-source-preview');await mouse('mouseMoved',width/2,3);
     await cdp.evaluate(`(()=>{const e=${editor};e.setValue('SEL');e.setPosition({lineNumber:1,column:4});e.focus();e.trigger('test','editor.action.triggerSuggest',{})})()`);
     await cdp.until(`document.querySelector('.suggest-widget.visible')`,'Suggestions',8000).catch(()=>{});
     const lines=await rect('.monaco-editor .view-line');await popup('Editor suggestions',scale,{...lines,right:lines.left+40*scale},'.suggest-widget.visible',{slack:30*scale});await shot('suggest-'+scale*100);await dismiss();
     await cdp.evaluate(`(()=>{const e=${editor};window.monaco.editor.setModelMarkers(e.getModel(),'popup-test',[{startLineNumber:1,endLineNumber:1,startColumn:1,endColumn:4,message:'Popup test',severity:8}]);})()`);
-    await mouse('mouseMoved',lines.left+12*scale,(lines.top+lines.bottom)/2);await pause(60);await mouse('mouseMoved',lines.left+14*scale,(lines.top+lines.bottom)/2);
-    await cdp.until(`document.querySelector('.monaco-hover:not(.hidden)')?.textContent.includes('Popup test')`,'Editor hover',8000).catch(()=>{});
+    await hover('Editor hover',lines.left+14*scale,(lines.top+lines.bottom)/2,()=>cdp.until(`document.querySelector('.monaco-hover:not(.hidden)')?.textContent.includes('Popup test')`,'Editor hover',4000).catch(()=>{}));
     await popup('Editor hover',scale,{...lines,right:lines.left+40*scale},'.monaco-resizable-hover, .monaco-hover:not(.hidden)',{slack:12*scale});await shot('hover-'+scale*100);await dismiss();
     const cell=await rect('[data-cell="1:1"]');await click(cell.left+8,cell.top+8,'right');await shot('cell-menu-'+scale*100);await dismiss();
   }

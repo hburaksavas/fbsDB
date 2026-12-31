@@ -16,15 +16,15 @@ export function renderCommandPalette(ctx) {
     setDatabaseTool, setImportTarget, newTestWindow, toggleTestWindow, newCommandWindow, toggleCommandWindow,
     activeEditorTab, activeSource, activeTabReadonly, applyProjectRunDefaults, beginReadOnlyAnalysis, cancelQuery, cancelling, choosePaletteItem,
     completionObjects, connecting, dbConnections, documentOutline, documents, editorCommandRunners, editorCommandState, editorRef, executing,
-    fetchingPage, filePath, finishTransaction, formatterRef, layout, moveTabsToWindow, navigateBookmark, navigateEdit, newProjectSqlFile,
+    fetchingPage, filePath, finishTransaction, formatterRef, layout, navigateBookmark, navigateEdit, newProjectSqlFile,
     newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
-    openSqlFile, openStructuralSearch, openWorkspaceDevelopment, otherWindows, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory, queryResult,
+    openSqlFile, openStructuralSearch, openWorkspaceDevelopment, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory, queryResult,
     relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected, setCompareSources,
     setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate, setRelatedSources, setResultTab,
     setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker, setShowProjectRules, setShowRunConsole,
     setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity, settings, showDockPanel, showRuntimePlan,
     smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs, toggleSideEditor, transactionPending, updateLayout,
-    view, visibleConnection, windowTargets, workspace
+    view, visibleConnection, workspace
   } = ctx;
   return <>
     {paletteMode&&<IdeCommandPalette settings={Object.entries(settingDefinitions).filter(([id])=>!['ui.layout','ui.density','ui.scale'].includes(id)).map(([id,definition])=>({id,label:definition.label,detail:definition.category}))} mode={paletteMode} onClose={()=>setPaletteMode(null)} onChoose={choosePaletteItem}
@@ -94,8 +94,6 @@ export function renderCommandPalette(ctx) {
         {id:'sideEditor',label:'Toggle side editor: edit a second document beside this one',run:toggleSideEditor},
         ...(isNativeHost?[{id:'profile.start',label:'Profile: Profile statement at the caret (line times with DBMS_PROFILER)',run:plsqlProfiler.start},...(plsqlProfiler.profile?.status==='running'?[{id:'profile.finish',label:'Profile: Finish profiling now',run:plsqlProfiler.finish}]:[]),...(plsqlProfiler.profile?.status==='done'?[{id:'profile.clear',label:'Profile: Close profile results',run:plsqlProfiler.clear}]:[])]:[]),
         ...(isNativeHost?[{id:'debug.start',label:'Debug: Debug statement at the caret (pauses at breakpoints)',run:plsqlDebugger.start},{id:'debug.toggle',label:'Debug: Toggle breakpoint (F9)',run:()=>plsqlDebugger.toggleAt(editorRef.current?.getPosition()?.lineNumber||1)},{id:'debug.condition',label:'Debug: Set breakpoint condition (Shift+F9)',run:()=>plsqlDebugger.editCondition(editorRef.current?.getPosition()?.lineNumber||1)},{id:'debug.clear',label:'Debug: Remove all breakpoints',run:plsqlDebugger.clearBreakpoints},...(plsqlDebugger.debug?.status==='paused'?[['continue','Continue (F8)'],['over','Step over (F10)'],['into','Step into (F11)'],['out','Step out (Shift+F11)']].map(([mode,label])=>({id:`debug.${mode}`,label:`Debug: ${label}`,run:()=>plsqlDebugger.step(mode)})):[]),...(plsqlDebugger.debug?[{id:'debug.stop',label:'Debug: Stop debugging',run:plsqlDebugger.stop}]:[])]:[]),
-        ...windowTargets.map(item=>({id:`window.move.${item.id}`,label:`Window: ${item.label} (keeps its session and results)`,run:()=>moveTabsToWindow([documents.activeId],item.id)})),
-        ...(isNativeHost?otherWindows.map(item=>({id:`window.focus.${item.id}`,label:`Window: Switch to ${item.label}`,run:()=>sendNativeCommand('window.focus',{target:item.id})})):[]),
         paletteEditorCommand('explainExpression',editorCommandState,editorCommandRunners.explainExpression),
         {id:'dependencyGraph',label:'Show dependency graph: packages, views and tables',run:openDependencyGraph},
         {id:'structuralSearch',label:'Structural search: tables, columns and exception handlers',run:openStructuralSearch},

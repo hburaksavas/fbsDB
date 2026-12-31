@@ -15,7 +15,7 @@ export function packageTabViews(tabs, activeId, groups = []) {
     members.forEach(member => seen.add(member.id));
     const selected = members.find(member => member.id === activeId) || members[0];
     return [{ ...selected, viewId: `package:${members[0].id}:${members[1].id}`, packageMembers: members,
-      dirty: members.some(member => member.dirty), sourceEdited:members.some(member=>member.sourceEdited), queryFailed: members.some(member => member.queryFailed) }];
+      dirty: members.some(member => member.dirty), queryFailed: members.some(member => member.queryFailed) }];
   });
 }
 

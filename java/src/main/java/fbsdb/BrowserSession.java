@@ -12,12 +12,8 @@ final class BrowserSession {
     private final Workspace workspace;
     BrowserSession(){this(new ConnectionStore());}
     final String windowToken;
-    final UUID clientId;
-    BrowserSession(ConnectionStore store){this(store,null,UUID.randomUUID());}
-    BrowserSession(ConnectionStore store,String token,UUID client){this.clientId=client;this.windowToken=token;this.store=store;this.workspace=new Workspace(store);this.files=new SourceFiles(store.path.getParent(),workspace);}
-    private final Map<String,Integer> inFlight=new HashMap<>();
-    private final Map<String,Integer> reads=new HashMap<>();
-    private final Set<String> movedAway=new HashSet<>();
+    BrowserSession(ConnectionStore store){this(store,null);}
+    BrowserSession(ConnectionStore store,String token){this.windowToken=token;this.store=store;this.workspace=new Workspace(store);this.files=new SourceFiles(store.path.getParent(),workspace);}
     private final Map<String, SqlTab> tabs = new ConcurrentHashMap<>();
     private final Map<String,OracleMetadata.Operation> metadataRequests=new ConcurrentHashMap<>();
     private volatile boolean closed;
@@ -38,72 +34,6 @@ final class BrowserSession {
     JsonArray handle(JsonObject message) {var collected=new JsonArray();var result=handle(message,collected::add);collected.addAll(result);return collected;}
 
     JsonArray handle(JsonObject message,java.util.function.Consumer<JsonObject> progress) {
-        if(windowToken==null||!(message.get("tabId") instanceof JsonPrimitive tabId)||
-            !(message.get("command") instanceof JsonPrimitive command)||command.getAsString().startsWith("window."))
-            return dispatch(message,progress);
-        String id=tabId.getAsString();
-        var activity=isBackgroundRead(command.getAsString())?reads:inFlight;
-        synchronized(this){
-            if(movedAway.contains(id)){
-                var replies=new JsonArray();
-                var error=object("type","host.error","message","This tab has moved to another window.");
-                tag(message,error);replies.add(error);return replies;
-            }
-            activity.merge(id,1,Integer::sum);
-        }
-        try{return dispatch(message,progress);}
-        finally{synchronized(this){
-            activity.compute(id,(k,n)->n==1?null:n-1);
-            if(activity==reads)notifyAll();
-        }}
-    }
-
-    // Reads the editor starts by itself: suggestions, the file change check, and the Git status and bind form of an opened file.
-    private static boolean isBackgroundRead(String command) {
-        return command.startsWith("completion.")||Set.of("workspace.git","workspace.binds.load","file.poll").contains(command);
-    }
-
-    // Background reads can still be running after SQL has completed.
-    // Wait only for those reads, never for writes and never on the SWT thread.
-    synchronized void awaitReads(List<String> ids) {
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
-        while(!closed&&ids.stream().noneMatch(inFlight::containsKey)&&ids.stream().anyMatch(reads::containsKey)){
-            long remaining=deadline-System.nanoTime();
-            if(remaining<=0)break;
-            try{TimeUnit.NANOSECONDS.timedWait(this,remaining);}
-            catch(InterruptedException interrupted){
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Tab transfer interrupted.");
-            }
-        }
-    }
-
-    // Moves are serialized by the SWT thread. Prevent commands and expiry from
-    // acquiring either session until the destination accepts the documents.
-    void transferTo(BrowserSession destination,List<String> ids,java.util.function.BooleanSupplier accept) {
-        if(destination==this)throw new IllegalStateException("Choose another window.");
-        synchronized(this){synchronized(destination){
-            if(closed||destination.closed)throw new IllegalStateException("A window session has closed.");
-            for(String id:ids){
-                if(movedAway.contains(id))throw new IllegalStateException("This tab has already moved.");
-                if(inFlight.containsKey(id)||destination.inFlight.containsKey(id)||
-                    reads.containsKey(id)||destination.reads.containsKey(id))
-                    throw new IllegalStateException("Wait for the tab's current operation to finish.");
-                if(destination.tabs.containsKey(id)||destination.files.activePath(id)!=null)
-                    throw new IllegalStateException("A tab with this ID already exists in the destination.");
-            }
-            if(!accept.getAsBoolean())throw new IllegalStateException("The destination could not accept the tabs.");
-            for(String id:ids){
-                SqlTab tab=tabs.remove(id);
-                if(tab!=null)destination.tabs.put(id,tab);
-                files.transferTo(id,destination.files);
-                movedAway.add(id);
-                destination.movedAway.remove(id);
-            }
-        }}
-    }
-
-    private JsonArray dispatch(JsonObject message,java.util.function.Consumer<JsonObject> progress) {
         java.util.function.Consumer<JsonObject> publish=reply->{tag(message,reply);progress.accept(reply);};
         var replies = new JsonArray();
         try {
@@ -131,10 +61,6 @@ final class BrowserSession {
                     case "connection.list" -> profiles();
                     case "result.openUrl" -> {ResultLinks.open(text(payload,"url",""));yield null;}
                     case "window.close" -> {WindowsDesktop.closeWindow(windowToken);yield null;}
-                    case "window.focus" -> {WindowsDesktop.focusWindow(windowToken,text(payload,"target",""));yield null;}
-                    case "window.state" -> WindowsDesktop.windowList(this);
-                    case "window.moveTab" -> WindowsDesktop.move(this,tabId,identity(message,"id"),payload);
-                    case "window.closeCancelled" -> null;
                     case "system.locale" -> DesktopAppearance.locale();
                     case "ui.setTheme" -> {
                         var theme=WindowsDesktop.appearance(windowToken,cmd,payload);
@@ -323,7 +249,8 @@ final class BrowserSession {
         }finally{if(reading!=null)reading.unlock();metadataRequests.remove(request,operation);}
     }
     private static JsonObject listed(SchemaCache.Entry known,String key,String schema,boolean refreshing)throws java.io.IOException {
-        return object("type","schema.loaded","schema",schema,"objects",known.objects(),"listKey",key,"listVersion",known.version(),"listedAt",known.listedAt(),"refreshing",refreshing);
+        var reply=object("type","schema.loaded","schema",schema,"listKey",key,"listVersion",known.version(),"listedAt",known.listedAt(),"refreshing",refreshing);
+        reply.add("objects",known.objects());return reply;
     }
     /** Called before and after a command: before for a session that is lost on the way, after for a list read meanwhile. */
     private void noteChange(JsonObject message) {
@@ -358,7 +285,6 @@ if(tab.script.running()&&!cmd.startsWith("schema.")&&!cmd.startsWith("completion
     }
 
     void close() {
-        if(windowToken!=null)WindowsDesktop.detach(this);
         List<SqlTab> owned;
         synchronized (this) {
             closed = true;

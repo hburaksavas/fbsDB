@@ -50,6 +50,7 @@ public final class Main implements AutoCloseable {
 
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((thread,error)->{error.printStackTrace(System.err);DiagnosticLog.error(DiagnosticLog.directory(),"host/"+thread.getName(),error.getClass().getName()+": "+error.getMessage(),java.util.Arrays.toString(error.getStackTrace()));});
+        HostMemory.returnUnused();
         String version = Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(),"development");
         DiagnosticLog.info("app","fbsDB " + version + " started on " + System.getProperty("os.name") + ", Java " + System.getProperty("java.version"));
         if (List.of(args).contains("--no-browser")) { launch(); return; }
@@ -61,8 +62,7 @@ public final class Main implements AutoCloseable {
                 splash.step(1);
                 app.get().connections.state();
                 return app.get().url();
-            }, version, List.of(args).contains("--desktop-smoke"), () -> app.get() != null && app.get().workbenchReady,
-                List.of(args).contains("--two-windows"), token -> app.get().releaseWindow(token));
+            }, version, List.of(args).contains("--desktop-smoke"), () -> app.get() != null && app.get().workbenchReady);
         } finally {
             if (app.get() != null) app.get().close();
         }
@@ -73,13 +73,6 @@ public final class Main implements AutoCloseable {
         Runtime.getRuntime().addShutdownHook(new Thread(app::close));
         System.out.println("fbsDB: " + app.start() + "  (Ctrl+C to stop)");
         return app;
-    }
-
-    private void releaseWindow(String token) {
-        browsers.forEach((id,session)->{
-            if(token.equals(session.windowToken)&&browsers.remove(id,session))
-                executor.execute(session::close);
-        });
     }
 
     URI start() {
@@ -124,7 +117,7 @@ public final class Main implements AutoCloseable {
                 if (x.getRequestMethod().equals("PUT")) {
                     String token=x.getRequestHeaders().getFirst("X-Fbsdb-Window");
                     if(token!=null&&!WindowsDesktop.registered(token)){x.sendResponseHeaders(410,-1);return;}
-                    var session=browsers.computeIfAbsent(client, ignored->new BrowserSession(connections,token,client));
+                    var session=browsers.computeIfAbsent(client, ignored->new BrowserSession(connections,token));
                     if(!Objects.equals(token,session.windowToken)){x.sendResponseHeaders(409,-1);return;}
                     if(token!=null&&!WindowsDesktop.registered(token)){
                         if(browsers.remove(client,session))session.close();
@@ -153,17 +146,15 @@ public final class Main implements AutoCloseable {
                 boolean streaming="application/x-ndjson".equals(x.getRequestHeaders().getFirst("Accept"));
                 if(!streaming&&"script.execute".equals(Contract.text(command,"command",""))){x.sendResponseHeaders(406,-1);return;}
                 java.util.function.Consumer<JsonObject> sendPacket=frame->{
-                    try {byte[] packet=(frame+"\n").getBytes(StandardCharsets.UTF_8);x.getResponseBody().write(packet);x.getResponseBody().flush();}
+                    // Written as it is formed: an object list as one string and one byte array would triple its memory.
+                    try {var out=new OutputStreamWriter(new BufferedOutputStream(x.getResponseBody(),1<<16),StandardCharsets.UTF_8);Contract.write(frame,out);out.write('\n');out.flush();}
                     catch(IOException e){throw new UncheckedIOException(e);}
                 };
-                java.util.function.Consumer<JsonObject> publish=reply->sendPacket.accept(Contract.object("data",reply));
+                java.util.function.Consumer<JsonObject> publish=reply->{var frame=new JsonObject();frame.add("data",reply);sendPacket.accept(frame);};
                 if(streaming){x.getResponseHeaders().set("Content-Type","application/x-ndjson; charset=utf-8");x.sendResponseHeaders(200,0);}
-                JsonArray replies;
-                WindowsDesktop.enter(browser.windowToken);
-                try { replies=streaming?browser.handle(command,publish):browser.handle(command); }
-                finally { WindowsDesktop.leave(); }
+                JsonArray replies=streaming?browser.handle(command,publish):browser.handle(command);
                 if ("ui.ready".equals(command.has("type") ? command.get("type").getAsString() : "")) workbenchReady = true;
-                if(streaming){if(replies.isEmpty())sendPacket.accept(Contract.object("end",true));else for(int i=0;i<replies.size();i++)sendPacket.accept(Contract.object("data",replies.get(i),"end",i==replies.size()-1));}
+                if(streaming){if(replies.isEmpty())sendPacket.accept(Contract.object("end",true));else for(int i=0;i<replies.size();i++){var frame=new JsonObject();frame.add("data",replies.get(i));frame.addProperty("end",i==replies.size()-1);sendPacket.accept(frame);}}
                 else send(x, "application/json", replies.toString().getBytes(StandardCharsets.UTF_8));
                 return;
             }

@@ -90,12 +90,12 @@ try {
   assert.equal(await cdp.evaluate(`window.__uxFixture.commands.filter(c=>c.command==='sql.execute').length`),1);
   assert.equal(await cdp.evaluate(`!!document.querySelector('[role="alertdialog"]')`),false);
  });
- await check('editor context: environment and pending state use visible text; source comparison survives saving',async()=>{
+ await check('editor context: environment and pending state use visible text; editing after a run shows no warning',async()=>{
   assert.equal(await cdp.evaluate(`document.querySelector('.editor-workspace').dataset.env`),'DEV');
   assert.match(await cdp.evaluate(`document.querySelector('.file-tab.active .tab-connection-badge').textContent`),/TX/);
   await cdp.evaluate(`${editor}.setValue('SELECT 2 FROM dual');${editor}.focus()`);
-  await cdp.until(`document.querySelector('.source-edited-status')&&document.querySelector('.file-tab.active [role="tab"][aria-label*="edited since execution"]')`,'Changed since execution status');
-  assert.match(await cdp.evaluate(`document.querySelector('.result-source-provenance').textContent`),/changed since/);
+  await cdp.until(`document.querySelector('.result-source-provenance')`,'Result source');await cdp.frame();
+  assert.doesNotMatch(await cdp.evaluate(`document.body.textContent+[...document.querySelectorAll('.file-tab [role="tab"]')].map(tab=>tab.getAttribute('aria-label')).join()`),/(changed|edited) since/i,'Editing after a run is not reported.');
  });
  await check('project bind context: project type and required flag seed the real execution form without retaining values',async()=>{
   const rules={...defaultProjectRules,project:{...defaultProjectRules.project,variables:[{name:'CUSTOMER_ID',type:'NUMBER',required:true,description:'Project customer identifier'}]}};
@@ -589,7 +589,7 @@ try {
   await cdp.until(`!document.querySelector('th.projection-linked')&&!document.querySelector('.projection-source-highlight')`,'Stale links cleared');
   await cdp.evaluate(`(()=>{const e=document.querySelector('[aria-label="Sort by NAME"]'),r=e.getBoundingClientRect();e.dispatchEvent(new MouseEvent('contextmenu',{clientX:r.left+5,clientY:r.bottom,bubbles:true,cancelable:true}))})()`);
   await cdp.until(`document.querySelector('[aria-label="NAME column actions"]')`);await cdp.textClick('[aria-label="NAME column actions"] button','Show source expression');
-  await cdp.until(`document.body.textContent.includes('The editor changed since this execution')`,'Stale mapping warning');
+  await cdp.until(`document.body.textContent.includes('These result columns cannot be linked to the SQL in the editor.')`,'Unlinked columns message');
  });
  await check('typed header filters: value list and numeric range filter loaded rows and state that no query reruns',async()=>{
   const before=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`);
@@ -1121,6 +1121,15 @@ try {
    await cdp.until(`[...document.querySelectorAll('.suggest-widget.visible .monaco-list-row')].some(row=>row.textContent.includes('${wanted}'))`,'Suggestions for '+text,5000);
    await cdp.key('Escape');
   }
+  // Typed letter by letter: the first letter alone matches far more tables than one list holds.
+  await cdp.evaluate(`__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',schema:'APP',objects:[...Array.from({length:2000},(_,i)=>['APP','CA_'+String(i).padStart(4,'0')]),['APP','CUSTOMER_LINE_STATUS'],['APP','CLS_ORDER'],['CORE','CLS'],['CORE','CLS_TYPE']].map(([owner,name])=>({owner,name,type:'TABLE',columns:[],details:[]}))})`);
+  await cdp.evaluate(`(()=>{${editor}.setValue('');${editor}.focus();${editor}.trigger('test','type',{text:'SELECT * FROM '})})()`);
+  const shown=`[...document.querySelectorAll('.suggest-widget.visible .monaco-list-row')].sort((a,b)=>Number(a.dataset.index)-Number(b.dataset.index)).map(row=>row.querySelector('.label-name')?.textContent)`;
+  await cdp.evaluate(`${editor}.trigger('test','type',{text:'c'})`);
+  await cdp.until(`(${shown}).some(name=>/^CA_/.test(name))`,'Suggestions for one letter',5000);
+  for(const letter of 'ls'){await cdp.evaluate(`${editor}.trigger('test','type',{text:'${letter}'})`);await new Promise(done=>setTimeout(done,120))}
+  await cdp.until(`(${shown}).slice(0,3).join()==='CLS,CLS_ORDER,CLS_TYPE'`,'Names that start with the typed text come first',5000).catch(async error=>{throw new Error(error.message+' '+JSON.stringify(await cdp.evaluate(shown)))});
+  await cdp.key('Escape');
   // The last known list serves suggestions while the current one is still being read.
   await cdp.evaluate(`${editor}.setValue('');__uxFixture.emit({type:'schema.loading',tabId:'tab-1',requestId:'list-1'});__uxFixture.emit({type:'schema.loaded',tabId:'tab-1',requestId:'list-1',schema:'APP',refreshing:true,listKey:'k',listVersion:'1',objects:[{owner:'APP',name:'KNOWN_ORDERS',type:'TABLE',columns:[],details:[]}]})`);
   await cdp.evaluate(`(()=>{${editor}.focus();${editor}.trigger('test','type',{text:'SELECT * FROM KNOWN'});${editor}.trigger('test','editor.action.triggerSuggest',{})})()`);

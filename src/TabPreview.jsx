@@ -8,7 +8,7 @@ export function tabPreviewText(tab){
 }
 export function TabPreviewContent({tab}){
  const environment=tab.connection?.environment&&tab.connection.environment!=='UNKNOWN'?tab.connection.environment:null;
- const flags=[tab.sourceEdited&&'Edited since last execution',tab.queryFailed&&'Last query failed',tab.packageMembers&&'Package specification and body'].filter(Boolean);
+ const flags=[tab.queryFailed&&'Last query failed',tab.packageMembers&&'Package specification and body'].filter(Boolean);
  return <><strong>{tab.name}{tab.dirty?' · unsaved':''}</strong><small>{tab.path||'Session document'}</small><p>{environment&&<span className="environment-badge" data-env={environment}>{environment}</span>} {tab.connection?.profileName||tab.profileName||tab.connectionProfileId||'No connection'} · {tab.connection?.text||'Disconnected'}</p>{flags.length>0&&<p className="tab-source-preview-flags">{flags.join(' · ')}</p>}<pre>{tabPreviewText(tab)}</pre></>;
 }
 export function TabPreview({tab,anchor,theme}){

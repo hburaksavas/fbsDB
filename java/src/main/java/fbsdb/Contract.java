@@ -20,6 +20,14 @@ final class Contract {
         return result;
     }
 
+    /** The same text as toString, without holding it in memory. */
+    static void write(JsonElement value, Writer out) throws IOException {
+        var writer = new com.google.gson.stream.JsonWriter(out);
+        writer.setLenient(true);
+        JSON.getAdapter(JsonElement.class).write(writer, value);
+        writer.flush();
+    }
+
     static String text(JsonObject data, String key, String fallback) {
         var value = data.get(key);
         return value == null || value.isJsonNull() ? fallback : value.getAsString();

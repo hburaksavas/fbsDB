@@ -15,7 +15,7 @@ const rangeAt = (monaco, model, start, end = start + 1) => {
 
 export function installOracleLanguageProviders({ monaco, editor, client, broker, snapshot, onDefinition, onReveal, onError, onPlscope, definitionModels, acceptanceCommand, onBeforeNavigate, projectUsage }) {
   const disposables = [];
-  let disposed = false, lastRefresh = '';
+  let disposed = false, lastRefresh = '', lastManual = false;
   const prepare = async (model, position, token, mode, manual = false) => {
     const state = snapshot();if(state.languageFeatures?.completion===false)return null;
     const revision = client.revision, version = model.getVersionId(), source = model.getValue(), cursor = model.getOffsetAt(position);
@@ -87,8 +87,11 @@ export function installOracleLanguageProviders({ monaco, editor, client, broker,
   disposables.push(monaco.languages.registerCompletionItemProvider('sql', {
     triggerCharacters: ['.'],
     async provideCompletionItems(model, position, context, token) {
-      const result = await prepare(model, position, token, 'complete', snapshot().manualSuggestion?.());
-      return { suggestions: result ? monacoCompletionItems(monaco, model, result, acceptanceCommand) : [], incomplete: result?.incomplete || false };
+      // Asking again while typing goes on keeps the scope of a list opened with Ctrl+Space.
+      const again = context?.triggerKind === monaco.languages.CompletionTriggerKind?.TriggerForIncompleteCompletions && context?.triggerKind != null;
+      lastManual = !!snapshot().manualSuggestion?.() || again && lastManual;
+      const result = await prepare(model, position, token, 'complete', lastManual);
+      return { suggestions: result ? monacoCompletionItems(monaco, model, result, acceptanceCommand) : [], incomplete: !!(result?.incomplete || result?.refresh) };
     },
     async resolveCompletionItem(item, token) {
       const target = item._oracle?.target, state = snapshot();

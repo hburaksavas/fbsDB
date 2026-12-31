@@ -26,7 +26,7 @@ Query ownership, cancellation requests, script runs, cursor requests, and execut
 
 `DebugExpressions` computes breakpoint conditions and watches. `DBMS_DEBUG` reads and writes single variables only, so the debugger's own session evaluates an expression over typed copies of the variables it names, with the paused session's NLS formats, and rolls back afterwards. Types come from the source (`debugVariables`); an unknown type is taken from the value.
 
-`src/testWindow.js` holds the test window's logic. A test window is an ordinary SQL document with a `testWindow` field (bind types and the unit it calls), so sessions, drafts, window moves, the debugger and the profiler treat it like any SQL tab. Values and results live in the tab's result state and are never written to drafts.
+`src/testWindow.js` holds the test window's logic. A test window is an ordinary SQL document with a `testWindow` field (bind types and the unit it calls), so sessions, drafts, the debugger and the profiler treat it like any SQL tab. Values and results live in the tab's result state and are never written to drafts.
 
 `src/commandWindow.js` interprets command window input without knowing about React or the bridge; `src/useCommandWindow.js` connects it to a tab. Statements go through `executeStatement` with the tab named explicitly, so a script keeps its tab when another one comes to the front. Variables and definitions stay in the window's memory, and a statement that used a hidden `ACCEPT` value, also through a script value or a bind, is left out of query history. `src/oracleHighlighting.js` adapts Monaco's SQL grammar to Oracle; `npm run test:ui` compares its colours with `src/oracleLexer.js`.
 
@@ -78,13 +78,11 @@ Executed SQL, bind values and credentials are never passed to the log. **Open lo
 
 `Main` starts the HTTP host on 127.0.0.1 under a random path and opens the window. `java-host.js` gives the page `window.fbsdbJavaHost`, which posts commands and streams replies; a heartbeat every 15 seconds keeps the page's session alive, and 120 seconds without one closes it and rolls back uncommitted work.
 
-`BrowserSession` belongs to one window. It validates every command, routes file commands to `SourceFiles`, workspace commands to `Workspace`, connection definitions to `ConnectionStore` and window commands to `WindowsDesktop`. Everything else goes to the `SqlTab` of the sending tab, which owns that tab's connection, transaction, cursors and running statement. Commands of one tab run one at a time; cancel commands skip that queue.
+`BrowserSession` belongs to one loaded page. It validates every command, routes file commands to `SourceFiles`, workspace commands to `Workspace`, connection definitions to `ConnectionStore` and the native dialogs to `WindowsDesktop`. Everything else goes to the `SqlTab` of the sending tab, which owns that tab's connection, transaction, cursors and running statement. Commands of one tab run one at a time; cancel commands skip that queue.
 
 `DatabaseTools` answers the `db.*` commands of a tab through a second connection, opened on first use and closed with the dialog. `BrowserSession` handles them before the tab's queue, so a running statement does not hold them up. `SchemaSnapshot` reads a schema's structure once for the comparison and the diagram; `src/schemaCompare.js` and `src/schemaDiagram.js` do the rest without Oracle. `TableImport` is the exception: it uses the tab's own connection, because the rows belong to its transaction. It works after a savepoint, never commits, and `ImportFile` reads CSV and XLSX row by row.
 
 `SqlTab.patient` raises the socket limit to the statement timeout plus 30 seconds while a statement runs, and restores it afterwards.
-
-Moving a tab hands its `SqlTab` to the other window's session after the target accepts the documents. Reads the editor starts by itself are waited for; any other running operation refuses the move.
 
 ## Bridge contract
 
@@ -119,3 +117,4 @@ The suite uses real Monaco, UI shortcuts/controls, the native bridge, and native
 
 `npm run typecheck:domain` checks history retention and query outcome helpers using strict JavaScript/JSDoc types in addition to the generated bridge API. It does not claim full React or coordinator type coverage.
 
+`HostMemory` lets the JVM shrink its heap while it runs, since a JAR cannot carry JVM options: lower free-heap ratios and a periodic collection. There is deliberately no upper limit, so a large export is not cut short. Replies are written to the stream as JSON is formed (`Contract.write`); do not turn a whole reply into a string first.
