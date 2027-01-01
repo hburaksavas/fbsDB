@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4 - 2027-01-02
+
+### Removed
+
+- Five side features: creating related files (test, migration and example drafts) for a package, the reference review before deleting a local procedure or parameter, the completion sound, tab groups, and the export of column metadata as JSON or as an extra XLSX sheet. Find references, the taskbar signal for long queries, selecting several tabs and the exports themselves stay.
+
 ## 0.7.3 - 2027-01-01
 
 ### Changed
