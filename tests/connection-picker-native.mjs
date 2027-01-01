@@ -35,7 +35,8 @@ async function open() { await cdp.click('.connection-control'); await cdp.until(
 const type = text => `(()=>{const input=${picker}.querySelector('.picker-search input');input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}));return input})()`;
 const press = key => `document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true,cancelable:true}))`;
 const signIn = name => cdp.until(`document.querySelector('[aria-label="Connect to Oracle"] h2')?.textContent==='Connect to ${name}'`, `Sign-in window for ${name}`, 4000);
-const cancel = async () => { await cdp.key('Escape'); await cdp.until(`!document.querySelector('.modal-backdrop')`, 'Window closed'); };
+// A window listens for Escape only once its effects ran, a moment after its text is there; by then it holds the focus.
+const cancel = async () => { await cdp.until(`document.activeElement?.closest('.modal-backdrop')`, 'Window holds the focus'); await cdp.key('Escape'); await cdp.until(`!document.querySelector('.modal-backdrop')`, 'Window closed'); };
 try {
   await start(false);
   await check('typing and Enter without a pause opens the typed profile', async () => {

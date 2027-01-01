@@ -6,7 +6,6 @@ import { IdeCommandPalette } from './IdeCommandPalette';
 import { paletteEditorCommand } from './editorCommands.js';
 import { activeGridActions } from './gridActionBridge';
 import { activeResultActions } from './resultActionBridge.js';
-import { relatedFileProposals } from './contextualFiles';
 import { databaseTools } from "./databaseToolList.js";
 import { prepareSelection } from "./subqueryTrial.js";
 import { isNativeHost, sendNativeCommand } from "./nativeBridge";
@@ -20,7 +19,7 @@ export function renderCommandPalette(ctx) {
     newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
     openSqlFile, openStructuralSearch, openWorkspaceDevelopment, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory, queryResult,
     relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected, setCompareSources,
-    setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate, setRelatedSources, setResultTab,
+    setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedSources, setResultTab,
     setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker, setShowProjectRules, setShowRunConsole,
     setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity, settings, showDockPanel, showRuntimePlan,
     smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs, toggleSideEditor, transactionPending, updateLayout,
@@ -60,14 +59,12 @@ export function renderCommandPalette(ctx) {
         paletteEditorCommand('moveDown',editorCommandState,editorCommandRunners.moveDown),
         paletteEditorCommand('embeddedSql',editorCommandState,editorCommandRunners.embeddedSql),
         paletteEditorCommand('quickFix',editorCommandState,editorCommandRunners.quickFix),
-        paletteEditorCommand('deleteReview',editorCommandState,editorCommandRunners.deleteReview),
         paletteEditorCommand('pasteAs',editorCommandState,editorCommandRunners.pasteAs),
         {id:'expandSelection',label:'Expand selection to enclosing SQL structure',detail:'Shift+Alt+Right',run:()=>{editorRef.current?.focus();editorRef.current?.trigger('palette','editor.action.smartSelect.expand',{})}},
         {id:'shrinkSelection',label:'Shrink selection',detail:'Shift+Alt+Left',run:()=>{editorRef.current?.focus();editorRef.current?.trigger('palette','editor.action.smartSelect.shrink',{})}},
         {id:'quickEval',label:'Evaluate the selected expression or subquery…',detail:'Runs only on confirmation',disabled:!isNativeHost||!visibleConnection||visibleConnection.id==='Disconnected',run:()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const text=model&&selection&&!selection.isEmpty()?model.getValueInRange(selection):'';const plan=prepareSelection(text);if(plan.error){notifyFeedback({kind:'warning',title:'Evaluate selection',message:plan.error,scope:documents.activeId});return}setQuickEval({plan,state:null,requestId:null})}},
         {id:'compare',label:'Compare the editor (or selection) with the clipboard, files or a saved version',run:async()=>{const editor=editorRef.current,model=editor?.getModel(),selection=editor?.getSelection();const picked=model&&selection&&!selection.isEmpty(),left={label:picked?'Selection':'Current editor',text:picked?model.getValueInRange(selection):model?.getValue()??sql};let right=null,notice='';try{right={label:'Clipboard',text:await navigator.clipboard.readText()}}catch{notice='The clipboard could not be read. Choose the right side here.'}setCompareSources({left,right,notice})}},
         {id:'localHistory',label:'Local history: compare and restore earlier saved versions of this file',disabled:!isNativeHost||!filePath,run:()=>setCompareSources({left:null,right:{label:'Current editor',text:editorRef.current?.getModel()?.getValue()??sql},history:true})},
-        {id:'relatedFile',label:'Create related file: test draft, migration draft or example call for this package',disabled:!isNativeHost||!workspace.root||activeTabReadonly,run:()=>{const result=relatedFileProposals(documents.active||{name:'',content:''},workspace.projectRules,workspace.files.map(file=>file.relativePath||''));setRelatedFileCreate(result)}},
         {id:'runConsole',label:'Run console: recent executions, output and errors of this tab',run:()=>setShowRunConsole(true)},
         {id:'newScratch',label:'New scratch file (experiment, not added to the project)',run:newScratchFile},
         {id:'sessionInspector',label:'Session inspector: schema, NLS, transaction and cursor of this tab',run:()=>setShowSessionInspector(true)},

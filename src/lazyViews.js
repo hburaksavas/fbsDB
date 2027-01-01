@@ -42,7 +42,6 @@ export const EvaluateDialog = lazy(() => import("./EvaluateDialog.jsx").then(mod
 export const CompareDialog = lazy(() => import("./CompareDialog.jsx").then(module => ({ default: module.CompareDialog })));
 
 
-export const RelatedFileCreateDialog = lazy(() => import("./RelatedFileCreateDialog.jsx").then(module => ({ default: module.RelatedFileCreateDialog })));
 
 export const RunConsoleDialog = lazy(() => import("./RunConsoleDialog.jsx").then(module => ({ default: module.RunConsoleDialog })));
 

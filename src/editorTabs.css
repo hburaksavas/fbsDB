@@ -32,16 +32,4 @@
 .file-tab.preview .file-tab-select{font-style:italic}.file-tab.preview[data-dirty] .file-tab-select{font-style:normal}
 .file-tab.scratch .file-tab-select::before{content:"✎ ";opacity:.7}.file-tab.scratch{border-style:dashed}
 
-.tab-group-chip{display:inline-flex;align-items:center;flex:0 0 auto;align-self:stretch;margin:0 1px 0 4px;padding:0 4px;border-radius:4px 4px 0 0;color:var(--text);font-size:11px;background:var(--panel2)}
-.tab-group-chip[data-group-color=teal]{box-shadow:inset 0 -2px 0 var(--highlight-teal-bg)}
-.tab-group-chip[data-group-color=amber]{box-shadow:inset 0 -2px 0 var(--highlight-amber-bg)}
-.tab-group-chip[data-group-color=rose]{box-shadow:inset 0 -2px 0 var(--highlight-rose-bg)}
-.tab-group-toggle{display:inline-flex;gap:4px;align-items:center;padding:0 4px;font-size:11px;color:inherit;background:transparent;border:0}
-.tab-group-toggle small{color:var(--muted)}
-.tab-group-edit{display:inline-flex;flex-direction:column}
-.tab-group-edit input{width:110px;font-size:11px}
-.tab-group-edit small{color:var(--text);font-size:11px}
-.file-tab[data-group-color=teal]{box-shadow:inset 0 -2px 0 var(--highlight-teal-bg)}
-.file-tab[data-group-color=amber]{box-shadow:inset 0 -2px 0 var(--highlight-amber-bg)}
-.file-tab[data-group-color=rose]{box-shadow:inset 0 -2px 0 var(--highlight-rose-bg)}
 .editor-tabs-menu-separator{height:1px;margin:4px 0;background:var(--line)}

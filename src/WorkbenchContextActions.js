@@ -160,19 +160,6 @@ export function openWorkspaceSearchMatch(ctx, match) {
     activateTab, editorRef, pendingSearchPositionRef, rememberEditorPosition, setShowSearch, tabs
   } = ctx; const cached = tabs.find((tab) => tab.path?.toLowerCase() === match.path.toLowerCase()); if (cached) { activateTab(cached.id); setShowSearch(false); requestAnimationFrame(() => { editorRef.current?.setPosition({ lineNumber: match.lineNumber, column: match.column || 1 }); editorRef.current?.revealLineInCenter(match.lineNumber); editorRef.current?.focus(); }); return; } rememberEditorPosition(); pendingSearchPositionRef.current = { path: match.path, lineNumber: match.lineNumber, column: match.column }; setShowSearch(false); sendNativeCommand("file.openPath", { path: match.path }); }
 
-export async function reviewDeleteImpact(ctx) {
-  const {
-    documents, editorRef, schemaObjects, schemaOwner, setDeleteReview, setSearchQuery, setShowSearch, setWorkspaceSearchScope, workspace
-  } = ctx;
-    const editor=editorRef.current,model=editor?.getModel(),position=editor?.getPosition(),tabId=documents.activeId,version=model?.getVersionId();
-    if(!model||!position||!workspace.root||!isNativeHost){notifyFeedback({kind:'warning',title:'Delete review',message:'Open a workspace in the desktop app to inspect project references.',scope:tabId});return}
-    const source=model.getValue(),cursor=Math.min(source.length,model.getOffsetAt(position)+1),{deleteImpactSeed}=await import('./deleteImpact.js');
-    if(documents.activeId!==tabId||editor.getModel()!==model||model.getVersionId()!==version)return;
-    const impact=deleteImpactSeed(source,cursor,{objects:schemaObjects,currentSchema:schemaOwner});
-    if(impact.error){notifyFeedback({kind:'warning',title:'Delete review',message:impact.error,scope:tabId});return}
-    setDeleteReview(impact);setWorkspaceSearchScope(null);setSearchQuery(impact.name);setShowSearch(true);
-  }
-
 export function saveCustomSqlSnippet(ctx) {
   const {
     allSqlSnippets, setCustomSqlSnippets, setSelectedSnippetTrigger, setSnippetDraft, setSnippetError, setSnippetFilter, setSnippetFormOpen,

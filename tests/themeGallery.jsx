@@ -38,7 +38,7 @@ const analysis={target:object,data:{ddl:'CREATE TABLE APP.ITEMS (ID NUMBER)',ddl
 const aliases=[{id:'DEV',host:'db.example.test',port:'1521',service:'DEVDB',source:'D:/oracle/tnsnames.ora',descriptor:'(DESCRIPTION=...)'}];
 const profile={id:'qa-profile',name:'Development',env:'DEV',host:'db.example.test',port:'1521',service:'DEVDB'};
 const settings=loadSettings({getItem:()=>null});
-const shared={onClose:noop,onChange:noop,onOptionsChange:noop,columns,rows,options:{},onCommand:noop,onGenerateSql:noop,onMetadata:noop,onLookup:noop,onExport:noop,onExportInsert:noop,onServerFilter:noop,onFetchMore:noop,onLoadAll:noop,onStopLoad:noop,onStreamExport:noop};
+const shared={onClose:noop,onChange:noop,onOptionsChange:noop,columns,rows,options:{},onCommand:noop,onGenerateSql:noop,onLookup:noop,onExport:noop,onExportInsert:noop,onServerFilter:noop,onFetchMore:noop,onLoadAll:noop,onStopLoad:noop,onStreamExport:noop};
 function Harness(){
  const[theme,setTheme]=useState('default'),[page,setPage]=useState('appearance'),[version,setVersion]=useState(0),trigger=useRef(null);
  useEffect(()=>{applyDocumentTheme(theme);window.themeGallery={setTheme,show:name=>{setPage(name);setVersion(v=>v+1)}}},[theme]);

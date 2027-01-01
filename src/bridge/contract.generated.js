@@ -1520,9 +1520,6 @@ export const bridgeContract = {
           "hasMore": {
             "type": "boolean"
           },
-          "includeMetadata": {
-            "type": "boolean"
-          },
           "csvOptions": {
             "type": "object"
           },

@@ -11,12 +11,11 @@ export function useWorkspaceState() {
   const [workspaceDevMode, setWorkspaceDevMode] = useState(null);
   const [workspaceDev, setWorkspaceDev] = useState({});
   const [showProjectRules, setShowProjectRules] = useState(false);
-  const [relatedFileCreate, setRelatedFileCreate] = useState(null);
   const [filePanelView, setFilePanelView] = useState('files');
   return {
     showOpenWorkspace, setShowOpenWorkspace, showWorksets, setShowWorksets, showWorkspaceManager, setShowWorkspaceManager,
     workspaceSearchScope, setWorkspaceSearchScope, workspaceReplaceScope, setWorkspaceReplaceScope, workspaceDevMode, setWorkspaceDevMode,
-    workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules, relatedFileCreate, setRelatedFileCreate,
+    workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules,
     filePanelView, setFilePanelView
   };
 }
@@ -58,13 +57,12 @@ export function useConnectionViewState() {
   const [connectionRename, setConnectionRename] = useState(null);
   const [explorerQuery, setExplorerQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState("All groups");
-  const [deleteReview, setDeleteReview] = useState(null);
   const [uncertainCommit, setUncertainCommit] = useState(null);
   return {
     connectionDiagnostics, setConnectionDiagnostics, showSessionInspector, setShowSessionInspector, connectionMenu, setConnectionMenu,
     profileEditor, setProfileEditor, showTnsSources, setShowTnsSources, showPicker, setShowPicker, authProfile, setAuthProfile,
     pendingSwitch, setPendingSwitch, connectionRename, setConnectionRename, explorerQuery, setExplorerQuery, groupFilter, setGroupFilter,
-    deleteReview, setDeleteReview, uncertainCommit, setUncertainCommit
+    uncertainCommit, setUncertainCommit
   };
 }
 

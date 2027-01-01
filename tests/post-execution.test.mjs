@@ -1,19 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {playCompletionTone,postExecutionActions} from '../src/postExecution.js';
+import {postExecutionActions} from '../src/postExecution.js';
 test('notifications require the threshold and respect focus modes',()=>{
- assert.deepEqual(postExecutionActions({elapsedMs:12000,focused:true,sound:'always',attention:'unfocused'}),{sound:true,attention:false});
- assert.deepEqual(postExecutionActions({elapsedMs:12000,focused:false,sound:'unfocused',attention:'unfocused'}),{sound:true,attention:true});
- assert.deepEqual(postExecutionActions({elapsedMs:9999,focused:false,sound:'always',attention:'always'}),{sound:false,attention:false});
- assert.deepEqual(postExecutionActions({elapsedMs:0,focused:false,sound:'always',thresholdSeconds:0}),{sound:true,attention:false});
- assert.deepEqual(postExecutionActions({}),{sound:false,attention:false});
-});
-test('completion tone is generated locally and tolerates a missing audio API',()=>{
- assert.equal(playCompletionTone(true,undefined),false);
- const calls=[];class FakeContext{currentTime=0;destination={};createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}createOscillator(){const tone={frequency:{},connect(){},start(at){calls.push(['start',tone.frequency.value,at])},stop(){}};return tone}close(){}}
- assert.equal(playCompletionTone(false,FakeContext),true);
- assert.deepEqual(calls.map(call=>call[1]),[440,330]);
- assert.equal(playCompletionTone(true,class{constructor(){throw new Error('blocked')}}),false);
+ assert.deepEqual(postExecutionActions({elapsedMs:12000,focused:true,attention:'unfocused'}),{attention:false});
+ assert.deepEqual(postExecutionActions({elapsedMs:12000,focused:false,attention:'unfocused'}),{attention:true});
+ assert.deepEqual(postExecutionActions({elapsedMs:9999,focused:false,attention:'always'}),{attention:false});
+ assert.deepEqual(postExecutionActions({elapsedMs:0,focused:true,attention:'always',thresholdSeconds:0}),{attention:true});
+ assert.deepEqual(postExecutionActions({}),{attention:false});
 });
 import {formatElapsed,taskbarProgressState} from '../src/postExecution.js';
 test('taskbar state is indeterminate while running and shows an unseen failure afterwards',()=>{

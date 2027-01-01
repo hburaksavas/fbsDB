@@ -705,27 +705,25 @@ try {
   await cdp.until(`${editor}.getValue().startsWith('WITH cte_name AS')`,'Extracted CTE');
   assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`),executes);
  });
- await check('post-execution preferences: Results activation can be kept off; enabled sound and taskbar attention follow completion',async()=>{
+ await check('post-execution preferences: Results activation can be kept off; enabled taskbar attention follows completion',async()=>{
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
   const fill=async(selector,value)=>{await cdp.evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`);await cdp.frame()};
-  await cdp.evaluate(`${editor}.focus()`);await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Completion sound');await cdp.key('Enter');
-  await cdp.until(`document.getElementById('notifications.completionSound')`,'Notification settings');
+  await cdp.evaluate(`${editor}.focus()`);await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Flash the taskbar');await cdp.key('Enter');
+  await cdp.until(`document.getElementById('notifications.windowAttention')`,'Notification settings');
   await fill('[aria-label="Search settings"]','Notifications');await cdp.frame();await cdp.frame();assert.ok(await cdp.evaluate(`!!document.getElementById('notifications.activateResults')`),await cdp.evaluate(`JSON.stringify({ids:[...document.querySelectorAll('.default-setting-row [id]')].map(e=>e.id),search:document.querySelector('[aria-label="Search settings"]')?.value})`));
   const choose=(id,value)=>cdp.evaluate(`(()=>{const e=document.getElementById(${JSON.stringify(id)});const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;if(e.type==='checkbox'){if(e.checked!==${JSON.stringify(value)})e.click();return}Object.getOwnPropertyDescriptor(proto,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-  await choose('notifications.completionSound','always');await choose('notifications.windowAttention','always');await choose('notifications.longQuerySeconds',0);await choose('notifications.activateResults',false);
+  await choose('notifications.windowAttention','always');await choose('notifications.longQuerySeconds',0);await choose('notifications.activateResults',false);
   await cdp.textClick('.settings-workspace footer button','Done');
-  await cdp.evaluate(`window.__tones=[];window.AudioContext=class{currentTime=0;destination={};createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}createOscillator(){const tone={frequency:{},connect(){},start(){window.__tones.push(tone.frequency.value)},stop(){}};return tone}close(){}}`);
   await cdp.textClick('button','Output');
   const before=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length`),attention=await cdp.evaluate(`__uxFixture.commands.filter(m=>m.command==='ui.requestAttention').length`);
   await cdp.evaluate(`${editor}.setValue('SELECT 1 FROM dual');${editor}.setPosition({lineNumber:1,column:1});${editor}.focus()`);await cdp.key('Enter',2);
   await cdp.until(`__uxFixture.commands.filter(m=>m.command==='sql.execute').length>${before}`);
   assert.equal(await cdp.evaluate(`[...document.querySelectorAll('button.active')].some(b=>b.textContent.trim()==='Output')`),true,'Output tab kept while running');
   await cdp.evaluate(`(()=>{const request=__uxFixture.commands.filter(m=>m.command==='sql.execute').at(-1);__uxFixture.result(request,[['1','x']],false)})()`);
-  await cdp.until(`window.__tones.join(',')==='660,880'`,'Completion tone');
   await cdp.until(`__uxFixture.commands.filter(m=>m.command==='ui.requestAttention').length===${attention+1}`,'Taskbar attention');
-  await cdp.evaluate(`${editor}.focus()`);await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Completion sound');await cdp.key('Enter');
-  await cdp.until(`document.getElementById('notifications.completionSound')`);await fill('[aria-label="Search settings"]','Notifications');await cdp.until(`document.getElementById('notifications.activateResults')`);
-  await choose('notifications.completionSound','off');await choose('notifications.windowAttention','off');await choose('notifications.activateResults',true);
+  await cdp.evaluate(`${editor}.focus()`);await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','Flash the taskbar');await cdp.key('Enter');
+  await cdp.until(`document.getElementById('notifications.windowAttention')`);await fill('[aria-label="Search settings"]','Notifications');await cdp.until(`document.getElementById('notifications.activateResults')`);
+  await choose('notifications.windowAttention','off');await choose('notifications.activateResults',true);
   await cdp.textClick('.settings-workspace footer button','Done');
  });
  await check('taskbar progress: a running query shows indeterminate progress that clears with the result and reports elapsed time',async()=>{
@@ -986,29 +984,7 @@ try {
   await cdp.until(`document.querySelectorAll('.editor-tabs-track [data-editor-tab]').length===${tabsBefore+1}`,'Loaded into a new tab');
   assert.equal(await cdp.evaluate(`${editor}.getValue()`),sql);
  });
- await check('contextual file creation: package source proposes test, migration and example files and writes the chosen one only on request',async()=>{
-  const fill=async(selector,value)=>{await cdp.evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.focus()})()`);await cdp.frame()};
-  await cdp.evaluate(`__uxFixture.emit({type:'workspace.state',root:'D:/ux-fixture',name:'UX fixture',files:[],entries:[],recent:[]})`);
-  await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');await cdp.until(`${editor}`);
-  const source='CREATE OR REPLACE PACKAGE billing AS\n  FUNCTION total(p_id IN NUMBER) RETURN NUMBER;\n  PROCEDURE reset(p_customer NUMBER);\nEND billing;\n/';
-  await cdp.evaluate(`${editor}.setValue(${JSON.stringify(source)});${editor}.focus()`);
-  await cdp.key('p',2);await cdp.until(`document.querySelector('[aria-label="Search workbench"]')`);await fill('[aria-label="Search workbench"]','test draft, migration draft or example call');await cdp.key('Enter');
-  await cdp.until(`document.querySelector('[aria-label="Create related file"] [role="radiogroup"]')`,'Related file dialog');
-  const paths=await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Create related file"] .related-file-choices code')].map(e=>e.textContent)`);
-  assert.equal(paths.length,3,JSON.stringify(paths));assert.ok(paths.some(path=>/test/i.test(path)&&/billing/.test(path)),JSON.stringify(paths));assert.ok(paths.some(path=>/V001__billing_change\.sql$/.test(path)));
-  await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Create related file"] .related-file-choices label')].find(l=>l.textContent.includes('Example call')).querySelector('input').click()`);
-  await cdp.until(`document.querySelector('[aria-label="File preview"]')?.textContent.includes(':result := billing.total(p_id => :p_id);')`,'Preview');
-  const before=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='workspace.createFile').length`),executes=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`);
-  assert.equal(before,0,'Nothing is written before the user confirms');
-  await cdp.textClick('[aria-label="Create related file"] button','Create and open');
-  await cdp.until(`__uxFixture.commands.filter(c=>c.command==='workspace.createFile').length===1`,'Create requested');
-  const command=await cdp.evaluate(`JSON.stringify(__uxFixture.commands.filter(c=>c.command==='workspace.createFile')[0].payload)`);
-  assert.match(command,/"relativePath":"scripts\/billing_example\.sql"/);assert.match(command,/billing\.reset\(p_customer => :p_customer\)/);
-  const opens=await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='file.openPath').length`);
-  await cdp.evaluate(`(()=>{const request=__uxFixture.commands.filter(c=>c.command==='workspace.createFile')[0];__uxFixture.emit({type:'workspace.changed',requestId:request.id,tabId:request.tabId,root:'D:/ux-fixture',entry:{path:'D:/ux-fixture/scripts/billing_example.sql',relativePath:'scripts/billing_example.sql',name:'billing_example.sql',isDirectory:false}})})()`);
-  await cdp.until(`!document.querySelector('[aria-label="Create related file"]')&&__uxFixture.commands.filter(c=>c.command==='file.openPath').length>${opens}`,'Created file opens');
-  assert.equal(await cdp.evaluate(`__uxFixture.commands.filter(c=>c.command==='sql.execute').length`),executes);
- });
+
  await check('companion bind forms: shared label and default restore the form without running, saving sends definitions only',async()=>{
   const path='D:/ux-fixture/companion.sql';
   await cdp.evaluate(`__uxFixture.emit({type:'workspace.state',root:'D:/ux-fixture',name:'UX fixture',files:[],entries:[],recent:[]})`);
@@ -1248,41 +1224,7 @@ try {
   await cdp.until(`document.querySelector('[aria-label="Evaluation result"] tbody')?.rows.length===2`, 'Rows shown in the window');
   await cdp.textClick('[aria-label="Evaluate selection"] button', 'Close'); await cdp.until(`!document.querySelector('[aria-label="Evaluate selection"]')`);
  });
- await check('tab groups: named groups collapse, rename in place with validation, and ungroup cleanly', async () => {
-  const menu = async (tab, label) => {
-    await cdp.evaluate(`document.querySelector('[data-editor-tab="${tab}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:80}))`);
-    await cdp.until(`document.querySelector('[aria-label="Tab actions"]')`, 'Tab menu');
-    await cdp.evaluate(`[...document.querySelectorAll('[aria-label="Tab actions"] [role="menuitem"]')].find(b=>b.textContent.startsWith(${JSON.stringify(label)})).click()`);
-  };
-  const type = async text => { await cdp.evaluate(`(()=>{const input=document.querySelector('[aria-label="Group name"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(text)});input.dispatchEvent(new Event('input',{bubbles:true}))})()`); };
-  await cdp.evaluate(`localStorage.removeItem('fbsdb.tabGroups')`);
-  const ids = await cdp.evaluate(`[...document.querySelectorAll('[data-editor-tab]')].map(t=>t.dataset.editorTab).slice(0,3)`);
-  assert.equal(ids.length, 3, 'The fixture has at least three tabs');
-  await menu(ids[0], 'Add to new group');
-  await cdp.until(`document.querySelector('[aria-label="Group name"]')`, 'Rename input opens immediately');
-  await type('Validation'); await cdp.key('Enter');
-  await cdp.until(`document.querySelector('[data-tab-group-chip]')?.textContent.startsWith('Validation')`, 'Group renamed');
-  await menu(ids[1], 'Add to “Validation”');
-  await cdp.until(`document.querySelector('[data-tab-group-chip] small')?.textContent==='2'`, 'Two members');
-  assert.equal(await cdp.evaluate(`document.querySelectorAll('[data-tab-group]').length`), 2);
-  await menu(ids[2], 'Add to new group'); await cdp.until(`document.querySelector('[aria-label="Group name"]')`);
-  await type('validation'); await cdp.key('Enter');
-  await cdp.until(`document.querySelector('[role="alert"]')?.textContent.includes('already')`, 'Duplicate name reported in place');
-  await cdp.key('Escape'); await cdp.until(`!document.querySelector('[aria-label="Group name"]')`);
-  assert.match(await cdp.evaluate(`[...document.querySelectorAll('[data-tab-group-chip]')].map(c=>c.textContent).join('|')`), /Validation.*\|Group 2/);
-  await cdp.click('[data-tab-group-chip] .tab-group-toggle');
-  await cdp.until(`document.querySelector('[data-tab-group-chip] .tab-group-toggle').getAttribute('aria-expanded')==='false'`, 'Collapsed');
-  assert.ok(await cdp.evaluate(`document.querySelectorAll('[data-tab-group="'+document.querySelector('[data-tab-group-chip]').dataset.tabGroupChip+'"]').length<2`), 'Collapsed members are hidden');
-  await cdp.click('[data-tab-group-chip] .tab-group-toggle'); await cdp.until(`document.querySelector('[data-tab-group-chip] .tab-group-toggle').getAttribute('aria-expanded')==='true'`);
-  await cdp.evaluate(`document.querySelector('[data-tab-group-chip] .tab-group-toggle').focus()`); await cdp.key('F2');
-  await cdp.until(`document.querySelector('[aria-label="Group name"]')`, 'F2 renames'); await type('Checks'); await cdp.key('Enter');
-  await cdp.until(`document.querySelector('[data-tab-group-chip]')?.textContent.startsWith('Checks')`);
-  for (let round = 0; round < 3 && await cdp.evaluate(`!!document.querySelector('[data-tab-group-chip]')`); round++) {
-    const tab = await cdp.evaluate(`document.querySelector('[data-tab-group]').dataset.editorTab`); await menu(tab, 'Ungroup');
-  }
-  await cdp.until(`!document.querySelector('[data-tab-group-chip]')`, 'All groups removed');
-  await cdp.evaluate(`localStorage.removeItem('fbsdb.tabGroups')`);
- });
+
  await check('streaming export: live rows, file size and transfer rate; completion reports the final size', async () => {
   await cdp.click('[data-editor-tab="tab-1"] [role="tab"]');
   await cdp.evaluate(`__uxFixture.emit({type:'result.exportProgress',requestId:'export-live',tabId:'tab-1',rowsWritten:12000,bytesWritten:3145728,elapsedMs:2000,message:'12,000 rows written…'})`);

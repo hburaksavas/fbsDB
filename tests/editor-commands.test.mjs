@@ -18,12 +18,6 @@ test('the palette ignores the selection; the menu needs one for selection comman
   assert.equal(menuEditorCommand('moveUp', { readOnly: false, selected: false }).disabled, false);
 });
 
-test('workspace commands follow the workspace, not the read-only state', () => {
-  assert.equal(menuEditorCommand('deleteReview', { readOnly: true, workspaceReady: true }).disabled, false);
-  assert.equal(menuEditorCommand('deleteReview', { readOnly: false, workspaceReady: false }).disabled, true);
-  assert.equal(paletteEditorCommand('deleteReview', { workspaceReady: false }).disabled, true);
-});
-
 test('a menu label falls back to the palette label and unknown ids are refused', () => {
   assert.equal(menuEditorCommand('moveDown').label, editorCommands.moveDown.label);
   assert.throws(() => menuEditorCommand('nope'), /Unknown editor command/);

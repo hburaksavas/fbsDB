@@ -243,18 +243,6 @@ try{
     await cdp.evaluate(`monaco.editor.setModelMarkers(${editor}.getModel(),'qa-overview',[])`);
   });
 
-  await check('delete impact: local parameter references and bounded project text search are shown without deleting',async()=>{
-    const source='CREATE OR REPLACE PROCEDURE p_run(p_id IN NUMBER) IS\nBEGIN\n  DBMS_OUTPUT.PUT_LINE(p_id);\nEND;';
-    await cdp.evaluate(`${editor}.setValue(${quote(source)});${editor}.setPosition({lineNumber:1,column:37});${editor}.focus()`);
-    await cdp.key('F10',8);await cdp.until(`document.querySelector('[aria-label="SQL editor actions"]')`,'Editor actions');
-    await cdp.key('Escape');await cdp.paletteCommand('Review references before deleting local procedure or parameter');
-    await cdp.until(`document.querySelector('.workspace-delete-review')`,'Delete review');
-    assert.match(await cdp.evaluate(`document.querySelector('.workspace-delete-review').textContent`),/1 resolved current-document reference/);
-    assert.match(await cdp.evaluate(`document.querySelector('.workspace-delete-review').textContent`),/does not delete code or prove deletion is safe/);
-    await cdp.until(`window.__desktopRegression.commands.some(command=>command.command==='workspace.search')`,'Bounded workspace search');
-    await cdp.textClick('.workspace-search-modal button','Close');
-    assert.equal(await cdp.evaluate(`${editor}.getValue()`),source);
-  });
   await check('call hierarchy: callers and calls come from workspace files, dynamic SQL is listed and a call site opens its file',async()=>{
     const dir=path.join(files,'calls'),bodyPath=path.join(dir,'billing_calls.pkb'),callerPath=path.join(dir,'caller.sql');await mkdir(dir,{recursive:true});
     const source='CREATE OR REPLACE PACKAGE BODY billing_calls AS\n  PROCEDURE note IS BEGIN NULL; END note;\n  PROCEDURE post IS\n  BEGIN\n    note;\n    EXECUTE IMMEDIATE \'BEGIN NULL; END;\';\n  END post;\n  PROCEDURE run IS BEGIN post; END run;\nEND billing_calls;\n/';

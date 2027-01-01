@@ -83,7 +83,6 @@ createRoot(document.getElementById("root")).render(
 
 import './oracleSourceHeader.css';
 import './runConsole.css';
-import './relatedFiles.css';
 import './compare.css';
 import './databaseTools.css';
 import './testVariables.css';

@@ -62,7 +62,6 @@ export function renderResultPanel(ctx) {
                   onPin: pinCurrentResult,
                   onExplain: explainQuery,
                   onViewStateChange: state => { if (resultTab === "Results" && view.selectedResultKey) updateTabResult("resultSets", sets => (sets || []).map(item => item.key === view.selectedResultKey ? { ...item, view: state } : item), activeTabId); else updateTabResult(resultTab === "Explain" ? "planView" : "queryView", state, activeTabId); },
-                  onMetadata: metadata => { const url = URL.createObjectURL(new Blob([JSON.stringify(metadata, null, 2)], { type: "application/json" })), link = document.createElement("a"); link.href = url; link.download = "result-metadata.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 0); },
                   onGenerateSql: sql => sendNativeCommand("result.openSql", { sql }),
                   onSourceDefinition: column => { const owner = documents.activeId; setDefinition(null); const requestId = sendNativeCommand("result.columnDefinition", { column, tabId: owner }); if (requestId) { sourceDefinitionRequestRef.current.set(owner, requestId); operations.owners.set(requestId, owner); } },
                   onUpdateDraft: (columns, rows) => sendNativeCommand("result.updateDraft", { columns, rows }),

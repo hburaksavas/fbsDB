@@ -83,7 +83,7 @@ import {createConsoleEntry,createConsoleStore} from './runConsole';
 import { loadBindDefinitions } from './bindDefinitions';
 import { createSummaryStore } from './executionSummaries';
 import './postfixProvider';
-import {formatElapsed,playCompletionTone,postExecutionActions,taskbarProgressState} from './postExecution';
+import {formatElapsed,postExecutionActions,taskbarProgressState} from './postExecution';
 import './postfixCompletion';
 import './dragToSql';
 import {contextualQuickFixes} from './quickFixes';
@@ -212,7 +212,7 @@ export function App() {
   const {
     showOpenWorkspace, setShowOpenWorkspace, showWorksets, setShowWorksets, showWorkspaceManager, setShowWorkspaceManager,
     workspaceSearchScope, setWorkspaceSearchScope, workspaceReplaceScope, setWorkspaceReplaceScope, workspaceDevMode, setWorkspaceDevMode,
-    workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules, relatedFileCreate, setRelatedFileCreate,
+    workspaceDev, setWorkspaceDev, showProjectRules, setShowProjectRules,
     filePanelView, setFilePanelView
   } = useWorkspaceState();
   const {
@@ -225,7 +225,7 @@ export function App() {
     connectionDiagnostics, setConnectionDiagnostics, showSessionInspector, setShowSessionInspector, connectionMenu, setConnectionMenu,
     profileEditor, setProfileEditor, showTnsSources, setShowTnsSources, showPicker, setShowPicker, authProfile, setAuthProfile,
     pendingSwitch, setPendingSwitch, connectionRename, setConnectionRename, explorerQuery, setExplorerQuery, groupFilter, setGroupFilter,
-    deleteReview, setDeleteReview, uncertainCommit, setUncertainCommit
+    uncertainCommit, setUncertainCommit
   } = useConnectionViewState();
   const {
     paletteMode, setPaletteMode, showHistory, setShowHistory, historyFilter, setHistoryFilter, showSearch, setShowSearch,
@@ -470,7 +470,7 @@ export function App() {
     results.measure(timing);
   }, [results]);
   const quickFixRef=useRef(null);
-  // Optional cues after long runs; nothing is played or flashed unless the user enabled it.
+  // Optional cues after long runs; nothing flashes unless the user enabled it.
   const notifyExecutionFinishedRef=useRef(null),failedUnseenRef=useRef(false),taskbarStateRef=useRef('none');
   const anyExecuting=Object.values(tabSessions).some(session=>session?.executing);
   useEffect(()=>{
@@ -487,10 +487,9 @@ export function App() {
     executionSummaries.current.record(owner,meta.executedSql,{ok:success,elapsedMs:details.elapsedMs??performance.now()-started,rows:details.rows,rowsAffected:details.rowsAffected,hasMore:details.hasMore,message:details.message,profile:meta.executedProfile,executedAt:meta.executedAt});
     runConsoleStore.current.record(owner,createConsoleEntry({sql:meta.executedSql,parameters:meta.executedParameters,output:details.output,ok:success,message:details.message,elapsedMs:details.elapsedMs??performance.now()-started,rows:details.rows,rowsAffected:details.rowsAffected,profile:meta.executedProfile,executedAt:meta.executedAt},{retainValues:resolveSetting(settings,'privacy.consoleBindValues').value}));
     window.dispatchEvent(new Event('fbsdb.refreshRunGutter'));
-    const actions=postExecutionActions({elapsedMs:performance.now()-started,focused:document.hasFocus()&&document.visibilityState==='visible',sound:resolveSetting(settings,'notifications.completionSound').value,attention:resolveSetting(settings,'notifications.windowAttention').value,thresholdSeconds:resolveSetting(settings,'notifications.longQuerySeconds').value});
-    if(actions.sound)playCompletionTone(success);
+    const actions=postExecutionActions({elapsedMs:performance.now()-started,focused:document.hasFocus()&&document.visibilityState==='visible',attention:resolveSetting(settings,'notifications.windowAttention').value,thresholdSeconds:resolveSetting(settings,'notifications.longQuerySeconds').value});
     if(actions.attention&&isNativeHost)sendNativeCommand('ui.requestAttention',{tabId:owner});
-    if(actions.attention||actions.sound)notifyFeedback({kind:success?'success':'error',title:success?'Query finished':'Query failed',message:`Elapsed ${formatElapsed(performance.now()-started)}`,scope:owner});
+    if(actions.attention)notifyFeedback({kind:success?'success':'error',title:success?'Query finished':'Query failed',message:`Elapsed ${formatElapsed(performance.now()-started)}`,scope:owner});
     if(!success&&!document.hasFocus())failedUnseenRef.current=true;
   };
   const notifyExecutionFinished=(owner,success,details)=>notifyExecutionFinishedRef.current?.(owner,success,details);
@@ -707,7 +706,6 @@ export function App() {
     searchTimerRef.current = setTimeout(() => { searchRequestRef.current = sendNativeCommand("workspace.search", { query,scope:workspaceSearchScope,root:workspace.root }); }, 250);
     return () => clearTimeout(searchTimerRef.current);
   }, [showSearch, searchQuery, workspace.root,workspaceSearchScope]);
-  useEffect(()=>{if(!showSearch)setDeleteReview(null)},[showSearch]);
 
   useEffect(() => subscribeWorkbenchMessages({
       activateTab, activeConnectionRef, authProfileRef, authTestRequestRef, beginConnection, cancelQuery, closeTabRef, closedTabsRef,
@@ -1026,11 +1024,6 @@ export function App() {
     setQuickFix({tabId:documents.activeId,model,version:model.getVersionId(),source,fixes});
   }
   quickFixRef.current=openQuickFix;
-  function reviewDeleteImpact(){
-    return contextActions.reviewDeleteImpact({
-      documents, editorRef, schemaObjects, schemaOwner, setDeleteReview, setSearchQuery, setShowSearch, setWorkspaceSearchScope, workspace
-    });
-  }
   // Wraps whole selected lines with a snippet so Tab moves through the placeholders.
   function openSurroundMenu(x,y,trigger) {
     return editorActions.openSurroundMenu({
@@ -1407,18 +1400,18 @@ export function App() {
   const executionTarget=useMemo(()=>({profileName:visibleConnection?.profileName||visibleConnection?.short||'',environment:visibleConnection?.environment||''}),[visibleConnection?.profileName,visibleConnection?.short,visibleConnection?.environment]);
   // Runners for the commands described in editorCommands.js. From the context menu they get the menu's position; the palette opens at the caret.
   const atCaret=open=>{const editor=editorRef.current,position=editor?.getPosition(),point=position&&editor.getScrolledVisiblePosition(position),rect=editor?.getDomNode()?.getBoundingClientRect();const zoom=interfaceZoom();open((rect?.left||0)+(point?.left||0)*zoom,(rect?.top||0)+((point?.top||0)+(point?.height||0))*zoom,editor?.getDomNode())};
-  const editorCommandRunners={localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),deleteReview:()=>{reviewDeleteImpact()},explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),
+  const editorCommandRunners={localRename:()=>openLocalRename(),changeSignature:()=>openChangeSignature(),extractProcedure:()=>openExtractProcedure(),moveUp:()=>moveStatement(-1),moveDown:()=>moveStatement(1),embeddedSql:()=>openEmbeddedSql(),quickFix:()=>openQuickFix(),explainExpression:()=>openExpressionExplain(),extractCte:()=>extractSelectionToCte(),docComment:()=>generateDocComment(),
     surround:context=>context?openSurroundMenu(context.x,context.y,context.trigger):atCaret(openSurroundMenu),pasteAs:context=>context?openPasteAsMenu(context.x,context.y,context.trigger):atCaret(openPasteAsMenu)};
-  const editorCommandState={readOnly:activeTabReadonly,workspaceReady:isNativeHost&&Boolean(workspace.root)};
+  const editorCommandState={readOnly:activeTabReadonly};
   return <ToolbarPrefsContext.Provider value={toolbarPrefs}><ExecutionTargetContext.Provider value={executionTarget}><main className="desktop-shell" data-maximized={maximizedPanel||undefined} data-language={language} data-region={region} data-results-collapsed={bottomCollapsed} data-focus={focusMode} data-density={workbenchDensity} data-reduce-motion={reduceMotion} data-theme={theme} style={{ "--accent": themeConfig.accent, "--syntax-keyword":tokenColors.keyword,"--syntax-string":tokenColors.string,"--syntax-comment":tokenColors.comment,"--syntax-number":tokenColors.number, "--ui-font-family": uiFontStacks[uiFontFamily], "--sidebar-width": `${layout.widths.left}px`, "--results-height": `${resultsHeight}%` }}>
     <GlobalTooltip /><TreeNameOverlay /><KeyTips enabled={resolveSetting(settings,'ui.keyTips').value}/>
     {renderToolDialogs({
       activeConnection, activeTabId, activeTabReadonly, applyWorkspaceReplace, bindStoreVersion, compareSources, completionMetadataRef,
       connectionDiagnostics, documents, editorRef, editorThemeName, executing, fetchingPage, filePath, inlineBindStoreRef, lookupPicker,
       metadataOriginTabId, monaco, newSqlFileNow, openWorkset, openWorkspaceFile, previewWorkspaceReplace, queryResult, queryTimeout, quickEval,
-      recovery, refreshWorkspaceGit, relatedFileCreate, restoreDrafts, reviewPausedScript, runConsoleStore, runQuery, scriptDialog,
+      recovery, refreshWorkspaceGit, restoreDrafts, reviewPausedScript, runConsoleStore, runQuery, scriptDialog,
       setBindStoreVersion, setCompareSources, setConnectionDiagnostics, setLookupPicker, setObjectTabActive, setQueryTimeout, setQuickEval,
-      setRecovery, setRelatedFileCreate, setScriptDialog, setShowOpenWorkspace, setShowRunConsole, setShowSessionInspector,
+      setRecovery, setScriptDialog, setShowOpenWorkspace, setShowRunConsole, setShowSessionInspector,
       setShowWorksets, setShowWorkspaceManager, setWorkspaceDev, setWorkspaceDevMode, settings,
       showOpenWorkspace, showRunConsole, showSessionInspector, showWorksets, showWorkspaceManager, sourceCompile, sql, startScript,
       tabSession, tabSessions, transactionPending, visibleConnection, worksetSnapshot, workspace, workspaceDev, workspaceDevMode,
@@ -1432,7 +1425,7 @@ export function App() {
       newScratchFile, newSqlFileFromLastConnection, objectTabs, openCallHierarchy, openDependencyGraph, openRunConfigurations, openScriptPreview,
       openSqlFile, openStructuralSearch, openWorkspaceDevelopment, paletteMode, plsqlDebugger, plsqlProfiler, queryHistory,
       queryResult, relatedPackage, resetPanelLayout, returnToExecution, reviewSourceForCompilation, runQueryRef, saveSqlFile, sessionConnected,
-      setCompareSources, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval, setRelatedFileCreate,
+      setCompareSources, setFilePanelView, setFocusMode, setPaletteMode, setQuickEval,
       setRelatedSources, setResultTab, setRunState, setShortcutMap, setShowAppearance, setShowBookmarks, setShowPicker,
       setShowProjectRules, setShowRunConsole, setShowSearch, setShowSessionInspector, setShowWorksets, setWorkbenchDensity,
       settings, showDockPanel, showRuntimePlan, smartEnterRef, sql, switchConnection, switchPackageSource, tabSession, tabSessions, tabs,
@@ -1508,7 +1501,7 @@ export function App() {
     })}
     {renderWorkbenchOverlays({
       activeConnection, activeTabReadonly, applySettings, beginConnection, cancelling, connecting, connectionContextAction, connectionGroupNames,
-      connectionMenu, connectionOrg, customSqlSnippets, dbConnections, dbConnectionsRef, deleteCustomSqlSnippet, deleteReview,
+      connectionMenu, connectionOrg, customSqlSnippets, dbConnections, dbConnectionsRef, deleteCustomSqlSnippet,
       disconnectActiveConnection, documents, editorCommandState, editorContext, editorContextAction, executing, favorites, fetchingPage, filePath,
       filteredQueryHistory, filteredSnippets, historyFilter, historyLimit, insertHistorySql, insertSqlSnippet, managementError, newSqlFileNow,
       objectContextAction, objectFavorites, objectMenu, openWorkspaceSearchMatch, previewConnectionOrganization, profileEditor, queryHistory,

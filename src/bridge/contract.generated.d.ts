@@ -323,7 +323,6 @@ export interface CommandPayloads {
   "columns": Array<JsonValue>;
   "rows": Array<JsonValue>;
   "hasMore"?: boolean;
-  "includeMetadata"?: boolean;
   "csvOptions"?: Record<string, JsonValue>;
   "tabId"?: string;
 };

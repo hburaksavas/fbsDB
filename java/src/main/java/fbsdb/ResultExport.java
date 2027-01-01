@@ -32,7 +32,7 @@ final class ResultExport {
             Path target=picker.choose();check();if(target==null)return object("type","result.exportComplete","resultId",id,"consumed",false,"success",false,"cancelled",true,"message","Export cancelled.");
             target=target.toAbsolutePath().normalize();temporary=Files.createTempFile(target.getParent(),".fbsdb-export-",".partial");
             if(format.equals("xlsx")) {
-                try(var file=Files.newOutputStream(temporary)){count=ResultXlsx.write(file,columns,rows,this,tab,flag(data,"includeMetadata"));}
+                try(var file=Files.newOutputStream(temporary)){count=ResultXlsx.write(file,columns,rows,this,tab);}
                 check();progress.accept(progress(id,count,temporary,start));
             }else {
                 try(var file=Files.newOutputStream(temporary);var output=format.equals("csv.gz")?new GZIPOutputStream(file):file;var writer=new OutputStreamWriter(output,csv.charset.newEncoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT))) {

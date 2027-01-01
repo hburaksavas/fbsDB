@@ -118,3 +118,11 @@ The user asked for the startup window of the earlier .NET app back, looking as i
 
 - Borderless, 640 x 400, centered: logo, version, four real startup steps, the database drawing and the progress bar. It uses the theme saved last and respects the Windows animation setting.
 - The main window appears only when the editor is ready, and maximized; Restore gives it its normal size. Closing the startup window closes the application.
+
+## 2027-01-02 — Five side features removed
+
+User-approved product decision. Do not bring these back without asking.
+
+- Removed: Create related file (test, migration and example drafts), Review references before deleting, the completion sound, tab groups, and the column metadata export (JSON file and XLSX sheet). Stored values of the removed settings and saved tab groups are ignored.
+- Result panels that nothing opened any more (derived columns, pivot, collation, execution and fetch metrics in `ResultWorkbenchControls`) went with them. Calculated columns, the pivot panel and the column format popover are the live versions and stay.
+- Left alone by the same decision: run configurations beside the test window, and the run console beside SQL history.

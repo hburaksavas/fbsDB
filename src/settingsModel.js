@@ -17,7 +17,6 @@ export const settingDefinitions={
   'notifications.error':{...select('Error duration (seconds)',15,null,'notifications'),type:'number',min:1,max:300,scopes:['user'],when:'Immediately'},
   'notifications.progress':{...select('Progress duration (seconds)',60,null,'notifications'),type:'number',min:1,max:300,scopes:['user'],when:'Immediately'},
   'notifications.activateResults':{...toggle('Switch to the Results tab when a query runs',true,'notifications'),scopes:['user'],when:'Next execution'},
-  'notifications.completionSound':{...select('Completion sound (off, unfocused, always)','off',['off','unfocused','always'],'notifications'),scopes:['user'],when:'Next execution'},
   'notifications.windowAttention':{...select('Flash the taskbar when a query finishes (off, unfocused, always)','off',['off','unfocused','always'],'notifications'),scopes:['user'],when:'Next execution'},
   'notifications.longQuerySeconds':{...select('Only for queries running at least (seconds)',10,null,'notifications'),type:'number',min:0,max:3600,scopes:['user'],when:'Next execution'},
   'notifications.max':{...select('Maximum notification duration (seconds)',60,null,'notifications'),type:'number',min:1,max:300,scopes:['user'],when:'Immediately'},
@@ -95,7 +94,6 @@ export const settingDefinitions={
   'export.nullValue':{...select('CSV NULL text','',null,'export'),type:'text',maxLength:100},
   'export.bom':toggle('CSV byte order mark',true,'export'),
   'export.formatted':toggle('Loaded exports use displayed text (XLSX cells become text)',false,'export'),
-  'export.includeMetadata':toggle('Include XLSX metadata sheet',false,'export'),
 };
 
 function normalize(id,value){
